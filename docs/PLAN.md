@@ -6,7 +6,9 @@ Klasse: K = kritisch, N = normal (beide mit E19-Review), S = Spike (Manager prü
 Meilensteine gemäß E20 (Softwareversionen). Pakete ab v0.2 sind vorläufig geschnitten und werden vor Beginn des Meilensteins
 präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung in 08).
 
-**Startfreigabe:** Implementierung und Codex-Sessions erst nach ausdrücklicher Startfreigabe des Nutzers (Stand 05.12.2026: ausstehend).
+**Startfreigabe:** erteilt am 05.12.2026 (E35). Blockierte Pakete werden geparkt, unabhängige Pakete mit erfüllten Voraussetzungen laufen weiter.
+**Meilenstein-Kickoff:** Vor Beginn jedes Meilensteins präzisiert der Manager Pakete und Abnahmekriterien in diesem Plan (E35).
+**Modellwahl:** KI- und Embedding-Modelle nach gemessener Qualität, Zuverlässigkeit und Ressourcen, nicht nach Größe oder Geschwindigkeit allein (E35).
 
 ## W0 – Vorbereitung
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
@@ -14,7 +16,7 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | W0.0 | Steuerdateien | Workflow einpassen, Doku anpassen, PLAN/HANDOFF/STATUS, `.env.example`, initialer Commit, `develop` | D | – | FERTIG (siehe HANDOFF) |
 | W0.1 | Workflow-Werkzeuge | Kontext-Hook sichert PLAN/STATUS/08 statt nicht vorhandener Dateien, Hook-README vom Vorprojekt bereinigt, Hook-Tests grün, `.gitattributes` (LF für `*.sh`/`*.py`, da Git autocrlf sonst Shell-Skripte mit CRLF auscheckt) | N | W0.0 | offen |
 | W0.2 | Projektgerüst | `pyproject.toml`, Paket `src/research/` laut 02, venv, Python-Version entschieden, pytest/Ruff/mypy/Coverage/pre-commit, Marker `live` (Standard aus), lokales Prüfskript, fester Testtemp, typisierte Konfiguration aus `.env` mit Maskierung vertraulicher Felder (E32: `SEC_CONTACT_EMAIL` nie in Logs/Repr/Fehlern, Test dazu) und Sperre für SEC-Live-Abrufe bei Platzhalter | N | W0.0 | offen |
-| W0.3 | Codex-Praxistest | `codex exec` schreibend/lesend, Session-ID, `resume`, Hintergrundmeldung, Sandbox unter Windows (kein Netz, Temp) mit trivialer Aufgabe nachweisen; Skripte ggf. korrigieren | D | W0.2 | offen |
+| W0.3 | Codex-Praxistest | `codex exec` schreibend/lesend, Session-ID, `resume`, Hintergrundmeldung, Sandbox unter Windows (kein Netz, Temp) nachweisen; Skripte ggf. korrigieren | D | – | read-only, Netzsperre, Session-ID, resume: OK 05.12.2026 (E37); schreibend wird mit W0.1 nachgewiesen |
 
 ## v0.1 – Machbarkeit (P0)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
@@ -52,6 +54,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | offen |
 | M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | offen |
 | M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | offen |
+| M2.11 | Frühe Datenansicht | Einfache Streamlit-Ansicht als reiner API-Client: Firmen der Testliste, Fakten mit Periode/Einheit/Quelle/Abrufzeit, Kurse, Datenqualität, Jobstatus – für frühes Nutzerfeedback (E36) | N | M2.8 | offen |
 | M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.8 | offen |
 
 ## v0.3 – Fundamentalanalyse
@@ -63,6 +66,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M3.4 | Sektoren und Profile | Offene 11-Sektoren-Taxonomie, Unterprofile, Nichtanwendbarkeit Banken/Versicherer/REIT | K | M3.2 | offen |
 | M3.5 | Scores | Quality, Growth, Financial Health, Risk, Data Quality mit Abdeckung und effektiven Gewichten, Profile konfigurierbar | K | M3.3, M3.4 | offen |
 | M3.6 | API Kennzahlen/Scores | Endpunkte und Vertragstests | K | M3.5 | offen |
+| M3.7 | Kennzahlenansicht | Datenansicht um Kennzahlen, Trends, Scores mit Formel/Inputs/Quelle erweitern; Nutzerfeedback v0.3 (E36) | N | M3.6, M2.11 | offen |
 
 ## v0.4 – Quantitatives MVP
 | ID | Paket | Ziel | Klasse | Abhängig | Status |
@@ -73,7 +77,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M4.4 | Reverse DCF, EPV, Renditeprojektion | 3/5/10 Jahre, Sicherheitsmarge | K | M4.3 | offen |
 | M4.5 | Valuation-/Investment-Score | Optionaler Investment Score, Profile, keine externen Meinungen | K | M4.1–M4.4 | offen |
 | M4.6 | Analyse-Snapshots | Reproduzierbare Läufe, Neuberechnungsregeln E11 (max. täglich kursgetrieben) | K | M4.5 | offen |
-| M4.7 | Streamlit-UI | Übersicht, Fundamentaldaten, Bewertung, Datenqualität/Quellen; reiner API-Client, Handy-tauglich | N | M4.6 | offen |
+| M4.7 | Streamlit-UI | Frühe Ansicht zum MVP ausbauen: Übersicht, Fundamentaldaten, Bewertung, Datenqualität/Quellen; reiner API-Client, Handy-tauglich | N | M4.6, M3.7 | offen |
 | M4.8 | LAN-Betrieb | Start/Stop-Skripte, Bindung, Zugriffsschutz, Backup/Restore Grundstufe | K | M4.7 | offen |
 | M4.9 | Abnahme v0.4 | Volle Suite, Zwischenbericht, Nutzertest des klickbaren MVP (E06-Feedback), Merge nach `main` nach Freigabe | D | M4.1–M4.8 | offen |
 
@@ -88,12 +92,29 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | v1.0 US-Plattform | Ressourcenmessung, Entscheidungsvorlage S&P 500 (Nutzerfreigabe), US-Abnahme 07 |
 | v2.0 Europa | ESEF/IFRS, ISIN, Mehrwährung |
 
+## Backlog (vereinbart, nach v1.0 bzw. ohne festen Meilenstein – bleibt erhalten, E35)
+| Thema | Herkunft |
+|---|---|
+| Unternehmenschat mit RAG, strukturierten Finanzdaten, Quellen und Stichtagen | D17, 12 |
+| Alternative lokale KI-Laufzeiten (llama.cpp, llama-cpp-python, LM Studio, MLX-LM), kleines Modell ohne Ollama-PC, lokales Query-Embedding | D18, 12 |
+| Backtesting mit Point-in-time-Daten, Analystentrefferquote | 05, 06, E20 |
+| Portfolioanalyse, kurzfristige/technische Analyse, weltweite Abdeckung | F09, P6 |
+| Weitere Benachrichtigungskanäle (E-Mail, Telegram, ntfy) | E16 |
+| SOTP, Residual Income, weitere Bewertungsmodelle | E04/05 |
+| Nasdaq 100, Russell 1000/2000, historische Indexmitgliedschaft | E09 |
+| Weitere Datenanbieter (Finnhub, FMP u. a.) nach Prüfung von Lizenz/Limits | 03, 06 |
+| Weitere Nachrichtenmedien über offizielle Quellen hinaus | E15 |
+| Alternative Web-Oberfläche (React/Vue) auf derselben API | E06 |
+| Europa (v2.0) | E20 |
+
 ## Nutzertests / Freigaben
 | Wann | Inhalt | Vorbedingung | Status |
 |---|---|---|---|
-| vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | offen |
+| vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | erteilt 05.12.2026 |
 | vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) vom Nutzer in `.env` + Freigabe; blockiert nur echte SEC-Abrufe | – | offen |
 | vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden | – | erledigt 05.12.2026 (3 Modelle geladen) |
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
+| nach M2.11 | Frühe Datenansicht ansehen, Rückmeldung (optional, blockiert nicht) | Testlisten-Daten importiert | offen |
+| nach M3.7 | Kennzahlenansicht ansehen, Rückmeldung (optional) | – | offen |
 | M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | offen |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |
