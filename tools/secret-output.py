@@ -91,9 +91,9 @@ def main() -> int:
         guard = [vpy, "-m", "research.secret_guard", *env_args]
         commands = (
             [
-                [vpy, "-m", "ruff", "check", "src", "tests"],
-                [vpy, "-m", "ruff", "format", "--check", "src", "tests"],
-                [vpy, "-m", "mypy", "src"],
+                [vpy, "-m", "ruff", "check", "src", "tests", "spikes"],
+                [vpy, "-m", "ruff", "format", "--check", "src", "tests", "spikes"],
+                [vpy, "-m", "mypy", "src", "spikes"],
                 [vpy, "-m", "pytest", "--cov=research", "--cov-report=term-missing"],
                 [*guard, "scan", "--git-history", "--ignore-test-contact"],
             ]
