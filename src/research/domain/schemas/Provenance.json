@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "Provider": {
+      "enum": [
+        "sec",
+        "yfinance",
+        "ir",
+        "manual"
+      ],
+      "title": "Provider",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "accession": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Accession"
+    },
+    "filed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Filed At"
+    },
+    "original_field": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Original Field",
+      "type": "string"
+    },
+    "provider": {
+      "$ref": "#/$defs/Provider"
+    },
+    "retrieved_at": {
+      "format": "date-time",
+      "title": "Retrieved At",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Snapshot Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "provider",
+    "original_field",
+    "retrieved_at"
+  ],
+  "title": "Provenance",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}

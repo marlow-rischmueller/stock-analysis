@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "origin": {
+      "enum": [
+        "official_filing",
+        "manual_confirmed"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "predecessor_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Predecessor Id",
+      "type": "string"
+    },
+    "reason": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Reason",
+      "type": "string"
+    },
+    "successor_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Successor Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "predecessor_id",
+    "successor_id",
+    "reason",
+    "origin"
+  ],
+  "title": "CompanyLink",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}

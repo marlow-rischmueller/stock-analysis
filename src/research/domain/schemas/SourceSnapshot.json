@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "Provider": {
+      "enum": [
+        "sec",
+        "yfinance",
+        "ir",
+        "manual"
+      ],
+      "title": "Provider",
+      "type": "string"
+    },
+    "SnapshotStatus": {
+      "enum": [
+        "success",
+        "http_error",
+        "source_error"
+      ],
+      "title": "SnapshotStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "byte_count": {
+      "minimum": 0,
+      "title": "Byte Count",
+      "type": "integer"
+    },
+    "endpoint": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Endpoint",
+      "type": "string"
+    },
+    "fetched_at": {
+      "format": "date-time",
+      "title": "Fetched At",
+      "type": "string"
+    },
+    "http_status": {
+      "anyOf": [
+        {
+          "maximum": 599,
+          "minimum": 100,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Http Status"
+    },
+    "id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Id",
+      "type": "string"
+    },
+    "library_version": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Library Version"
+    },
+    "provider": {
+      "$ref": "#/$defs/Provider"
+    },
+    "raw_path": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Raw Path",
+      "type": "string"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/SnapshotStatus"
+    }
+  },
+  "required": [
+    "id",
+    "provider",
+    "endpoint",
+    "fetched_at",
+    "sha256",
+    "byte_count",
+    "raw_path",
+    "status"
+  ],
+  "title": "SourceSnapshot",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}
