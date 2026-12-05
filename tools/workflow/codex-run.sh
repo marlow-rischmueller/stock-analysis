@@ -2,7 +2,7 @@
 # Codex-Lauf mit festen Dateinamen. Im Claude-Code-Hintergrundmodus starten (Prozessende meldet sich selbst),
 # nie mit nohup/& und Warteschleife.
 #   codex-run.sh impl   <name> <worktree>            Auftrag .local/prompts/<name>.md, schreibend
-#   codex-run.sh review <name> <worktree>            Auftrag .local/prompts/<name>.md, nur lesend
+#   codex-run.sh review <name> <worktree>            nur prüfen, workspace-write für Testtemp (E41)
 #   codex-run.sh resume <name> <worktree> <session-id> "<text>"
 # Ergebnis: .local/reviews/<name>.out (Bericht) und .log (Protokoll). Umgebung: CODEX_MODEL, CODEX_EFFORT (Standard medium).
 set -u
@@ -18,7 +18,7 @@ prompts="$root/.local/prompts"; out="$root/.local/reviews"; mkdir -p "$out"
 cd "$wt" || exit 1
 case "$mode" in
   impl)   codex exec -m "$model" -s workspace-write -c "$writable_roots" -c model_reasoning_effort="$effort" -c approval_policy="never" -o "$out/$name.out" - < "$prompts/$name.md" > "$out/$name.log" 2>&1 ;;
-  review) codex exec -m "$model" -s read-only -c model_reasoning_effort="$effort" -c approval_policy="never" -o "$out/$name.out" - < "$prompts/$name.md" > "$out/$name.log" 2>&1 ;;
+  review) codex exec -m "$model" -s workspace-write -c model_reasoning_effort="$effort" -c approval_policy="never" -o "$out/$name.out" - < "$prompts/$name.md" > "$out/$name.log" 2>&1 ;;
   resume) sid=${4:?session-id}; text=${5:?text}
           codex exec resume "$sid" -c "$writable_roots" -c model_reasoning_effort="$effort" -c approval_policy="never" -o "$out/$name.out" "$text" > "$out/$name.log" 2>&1 ;;
   *) echo "unbekannter Modus: $mode" >&2; exit 2 ;;

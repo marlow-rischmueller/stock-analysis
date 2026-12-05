@@ -35,11 +35,12 @@ def _secrets(path: Path, keys: Sequence[str]) -> dict[str, tuple[bytes, ...]]:
     if not path.exists():
         return {}
     found: dict[str, tuple[bytes, ...]] = {}
+    selected = {key.lower(): key for key in keys}
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         match = re.fullmatch(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)", line)
-        if not match or match[1] not in keys:
+        if not match or match[1].lower() not in selected:
             continue
-        key, value = match[1], match[2].strip()
+        key, value = selected[match[1].lower()], match[2].strip()
         if value.startswith(("'", '"')):
             end = value.find(value[0], 1)
             tail = value[end + 1 :].strip()
@@ -120,9 +121,19 @@ def _history() -> Iterator[tuple[str, bytes]]:
 
 def _scan(items: Iterator[tuple[str, bytes]], secrets: dict[str, tuple[bytes, ...]]) -> int:
     result = 0
+    # Byte-Suche statt Gesamtdokument-Dekodierung: auch gemischte Binärdaten,
+    # ungerade Offsets und UTF-16 ohne BOM zuverlässig prüfen.
+    encoded = {
+        key: tuple(
+            pattern.decode("utf-8").encode(encoding).lower()
+            for pattern in patterns
+            for encoding in ("utf-8", "utf-16-le", "utf-16-be")
+        )
+        for key, patterns in secrets.items()
+    }
     for location, data in items:
         lowered = data.lower()
-        for key, patterns in secrets.items():
+        for key, patterns in encoded.items():
             if any(pattern in lowered for pattern in patterns):
                 # Auch ein Dateiname/Schlüssel könnte den vertraulichen Wert enthalten.
                 label = f"{location} ({key})"
@@ -152,11 +163,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         scan = modes.add_parser("scan", parents=[shared])
         scan.add_argument("paths", nargs="*")
         scan.add_argument("--git-history", action="store_true")
+        scan.add_argument("--ignore-test-contact", action="store_true")
         args = parser.parse_args(argv)
         if args.mode == "scan" and bool(args.paths) == args.git_history:
             raise ValueError("Scan-Ziel fehlt oder ist mehrdeutig")
+        if args.mode == "scan" and args.ignore_test_contact and not args.git_history:
+            raise ValueError("Testwert-Ausnahme nur für Historien-Scans")
         env = Path(args.env_file) if hasattr(args, "env_file") else _default_env()
         secrets = _secrets(env, getattr(args, "key", ["SEC_CONTACT_EMAIL"]))
+        if args.mode == "scan" and args.ignore_test_contact:
+            # Ausschließlich der reservierte synthetische SEC-Testkontakt.
+            reserved = ("kontakt.test" + "@example.invalid").encode("ascii")
+            secrets = {
+                key: patterns
+                for key, patterns in secrets.items()
+                if not (key.lower() == "sec_contact_email" and reserved in patterns)
+            }
         if not secrets:
             print("kein vertraulicher Wert konfiguriert")
             return 0
