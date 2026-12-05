@@ -1,0 +1,21 @@
+{
+  "cik": 5,
+  "facts": {"us-gaap": {
+    "StockholdersEquity": {"units": {"USD": [
+      {"end":"2022-12-31","val":70,"fy":2022,"fp":"FY","form":"10-K","accn":"0000000005-23-000001","filed":"2023-02-01"},
+      {"end":"2023-12-31","val":80,"fy":2023,"fp":"FY","form":"10-K","accn":"0000000005-24-000001","filed":"2024-02-01"}
+    ]}},
+    "MinorityInterest": {"units": {"USD": [
+      {"end":"2022-12-31","val":3,"fy":2022,"fp":"FY","form":"10-K","accn":"0000000005-23-000001","filed":"2023-02-01"},
+      {"end":"2024-12-31","val":5,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000005-25-000001","filed":"2025-02-01"}
+    ]}},
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": {"units": {"USD": [
+      {"end":"2024-12-31","val":90,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000005-25-000001","filed":"2025-02-01"}
+    ]}},
+    "LiabilitiesAndStockholdersEquity": {"units": {"USD": [
+      {"end":"2022-12-31","val":200,"fy":2022,"fp":"FY","form":"10-K","accn":"0000000005-23-000001","filed":"2023-02-01"},
+      {"end":"2023-12-31","val":210,"fy":2023,"fp":"FY","form":"10-K","accn":"0000000005-24-000001","filed":"2024-02-01"},
+      {"end":"2024-12-31","val":220,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000005-25-000001","filed":"2025-02-01"}
+    ]}}
+  }}
+}

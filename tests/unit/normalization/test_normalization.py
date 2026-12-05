@@ -309,7 +309,15 @@ def test_latest_instant_not_summed_and_no_inclusive_equity_substitute(load_facts
     without_inclusive = [
         f for f in facts if not f.concept.startswith("StockholdersEquityIncluding")
     ]
-    assert metric(normalize(without_inclusive, AS_OF), "liabilities").ttm.value is None
+    # A reported historical minority tag forbids assuming inclusive equity equals equity.
+    minority = equity.model_copy(
+        update={
+            "concept": "MinorityInterest",
+            "period_end": date(2023, 12, 31),
+            "value": Decimal(3),
+        }
+    )
+    assert metric(normalize((*without_inclusive, minority), AS_OF), "liabilities").ttm.value is None
 
 
 def test_rolling_ttm_does_not_return_stale_chain(load_facts):

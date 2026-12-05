@@ -1,0 +1,21 @@
+{
+  "cik": 4,
+  "facts": {
+    "us-gaap": {
+      "StockholdersEquity": {"units": {"USD": [
+        {"end":"2024-12-31","val":70,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000004-25-000001","filed":"2025-02-01"}
+      ]}},
+      "LiabilitiesAndStockholdersEquity": {"units": {"USD": [
+        {"end":"2024-12-31","val":200,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000004-25-000001","filed":"2025-02-01"}
+      ]}},
+      "MinorityInterest": {"units": {"USD": [
+        {"end":"2023-12-31","val":0,"fy":2025,"fp":"FY","form":"10-K/A","accn":"0000000004-26-000001","filed":"2026-02-01"}
+      ]}}
+    },
+    "issuer": {
+      "NoncontrollingHoldings": {"units": {"USD": [
+        {"end":"2023-12-31","val":1,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000004-25-000001","filed":"2025-02-01"}
+      ]}}
+    }
+  }
+}
