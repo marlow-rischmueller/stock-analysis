@@ -10,3 +10,4 @@ fi
 "$VPY" -m ruff format --check src tests
 "$VPY" -m mypy src
 "$VPY" -m pytest --cov=research --cov-report=term-missing
+VPY="$VPY" bash tools/secret-guard.sh scan --git-history
