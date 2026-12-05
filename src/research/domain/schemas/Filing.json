@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "accession": {
+      "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$",
+      "title": "Accession",
+      "type": "string"
+    },
+    "cik": {
+      "pattern": "^[0-9]{10}$",
+      "title": "Cik",
+      "type": "string"
+    },
+    "filed_at": {
+      "format": "date-time",
+      "title": "Filed At",
+      "type": "string"
+    },
+    "form": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Form",
+      "type": "string"
+    },
+    "period_end": {
+      "format": "date",
+      "title": "Period End",
+      "type": "string"
+    },
+    "primary_document": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Primary Document",
+      "type": "string"
+    },
+    "sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sha256"
+    },
+    "url": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "accession",
+    "cik",
+    "form",
+    "period_end",
+    "filed_at",
+    "primary_document",
+    "url"
+  ],
+  "title": "Filing",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}

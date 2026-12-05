@@ -1,0 +1,63 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "cik": {
+      "pattern": "^[0-9]{10}$",
+      "title": "Cik",
+      "type": "string"
+    },
+    "id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Id",
+      "type": "string"
+    },
+    "lei": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z0-9]{20}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lei"
+    },
+    "name": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Name",
+      "type": "string"
+    },
+    "reporting_currency": {
+      "pattern": "^[A-Z]{3}$",
+      "title": "Reporting Currency",
+      "type": "string"
+    },
+    "sector": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sector"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "cik",
+    "reporting_currency"
+  ],
+  "title": "Company",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}

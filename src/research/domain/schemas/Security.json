@@ -1,0 +1,62 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "company_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Company Id",
+      "type": "string"
+    },
+    "id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Id",
+      "type": "string"
+    },
+    "isin": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Isin"
+    },
+    "mic": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z0-9]{4}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mic"
+    },
+    "share_class": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Share Class",
+      "type": "string"
+    },
+    "trading_currency": {
+      "pattern": "^[A-Z]{3}$",
+      "title": "Trading Currency",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "company_id",
+    "share_class",
+    "trading_currency"
+  ],
+  "title": "Security",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}
