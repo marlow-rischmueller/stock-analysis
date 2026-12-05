@@ -24,3 +24,5 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 
 ## Umgebung (gesehen 05.12.2026, nicht gemessen)
 Codex CLI 0.172.0, Python 3.13.16, Git, Firefox vorhanden. App-Host = Entwicklungs-PC (E24).
+| M1.4 Dokumentkonvertierung | develop 4f331fe | 5 Dokumente × Engines, 2 Läufe, Phrasen 100 %; Wahl E46 | LIVE (lokal, IR-PDFs E23) | `var/spikes/docs/vergleich-1.md` |
+| M1.6 RAG BM25 offline | develop 4fe0c6b | 9 Fragen: Recall@10 2/6 (DE 0/3), Enthaltung nicht trennbar | LIVE (lokal, ohne Embeddings) | `var/spikes/rag/eval-pypdf-bm25/` |
