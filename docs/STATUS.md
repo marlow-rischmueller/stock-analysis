@@ -6,8 +6,9 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 ## Tests
 | Prüfung | Stand | Ergebnis | Status | Beleg |
 |---|---|---|---|---|
-| volle Suite | – | noch kein Code | NOT_RUN | – |
-| Hook-Tests `.claude/hooks/tests` | – | – | NOT_RUN | – |
+| volle Suite (`tools/check.sh`) | develop 2fcc4b2 | 114 passed, Coverage 96 %, Ruff/mypy grün, Historien-Scan 0 | SIMULIERT (Fixtures) | Manager-Lauf außerhalb Sandbox 05.12.2026 |
+| Hook-Tests `.claude/hooks/tests` | develop 2fcc4b2 | 40 OK | SIMULIERT | Manager-Lauf 05.12.2026 |
+| Leak-Scan mit echter `.env` | develop 2fcc4b2 | Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 erwarteter Fund | LIVE | `tools/secret-guard.sh scan`, Wert nie ausgegeben |
 
 ## Spikes v0.1
 | Spike | Ergebnis | Status | Beleg |
