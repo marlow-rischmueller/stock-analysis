@@ -1,0 +1,5 @@
+{
+  "us": {"currency": "USD", "exchangeName": "NMS", "exchangeTimezoneName": "America/New_York"},
+  "europe": {"currency": "EUR", "exchangeName": "GER", "exchangeTimezoneName": "Europe/Berlin"},
+  "missing_currency": {"exchangeName": "GER", "exchangeTimezoneName": "Europe/Berlin"}
+}
