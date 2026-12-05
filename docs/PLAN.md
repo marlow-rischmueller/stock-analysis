@@ -24,11 +24,11 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | M1.3 | yfinance-Spike (E17) | Nutzungsbedingungen prüfen und melden; Feldmatrix verifiziert/unverifiziert/fehlend/veraltet für Kurse, Splits, Dividenden, Fundamentaldaten, Konsens, Ratings, Ziele, Schätzungen; wiederholte Abrufe an ≥ 3 Tagen, Stichproben gegen datierte Originalmeldungen | S | W0.2 | offen |
 | M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | offen (IR-PDFs vorab möglich) |
 | M1.5 | Ollama-Spike (E28) | Strukturierte JSON-Ausgabe (mit/ohne Thinking) und identisches Aufgabenset (Extraktion, belegte Qualitativanalyse mit Gegenbelegen, Klassifikation, Zusammenfassung) für die Kandidaten unten: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/CPU-Auslagerung je Kontextlänge (`/api/ps`) | S | W0.2 | offen (Ollama erreichbar, Bestand gesichtet 05.12.2026) |
-| M1.6 | RAG-Spike (E28) | Embedding-Kandidaten vergleichen (DE/EN, Finanztexte), Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | wartet: Embedding-Modell auf Ollama-PC (Freigabe zum Laden) |
+| M1.6 | RAG-Spike (E28) | Embedding-Kandidaten vergleichen (DE/EN, Finanztexte), Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | offen (Embedding-Modelle geladen 05.12.2026) |
 | M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | offen |
 
 ### Ollama-Modellkandidaten (vorläufig, E33 – Einschätzung, nicht gemessen)
-Bestand 05.12.2026: Ollama 0.40.13, 13 Modelle, **kein Embedding-Modell**. GPU 24 GB VRAM: Modelle ab ca. 19 GB lassen wenig Platz für Kontext.
+Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (nach Freigabe geladen). GPU 24 GB VRAM: Modelle ab ca. 19 GB lassen wenig Platz für Kontext.
 | Aufgabe | Kandidaten in M1.5 | Begründung |
 |---|---|---|
 | Qualitative Analyse mit Belegen (Moat, Management, Risiken, Gegenanalyse) | `qwen3.8:27b`, `gemma4:26b-a4b-it-qat`, `gpt-oss:20b`, `gemma4:31b-it-q4_K_M` | stärkste Allzweckmodelle; 26b-a4b und gpt-oss als MoE schnell mit Platz für langen Kontext; 31b dicht, aber knapp im VRAM |
@@ -38,7 +38,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Modelle, **kein Embedding-Modell**. GPU 2
 | Späterer Chat (D17/D18) | `gpt-oss:20b`, `gemma4:26b-a4b-it-qat`; ohne Ollama-PC: `gemma4:e4b` als Referenz | Antwortzeit, Größe |
 | Nur Vergleich/Referenz | `nemotron-cascade-2:30b-a3b`, `deepseek-r1:14b` | Nemotron 22,6 GB sehr knapp; R1 älter, langes Thinking |
 | Nicht für App-Aufgaben | `qwen3-coder:30b`, `devstral-small-2:24b`, `north-mini-code-1.0` | Code-Modelle |
-| Embeddings (RAG) | fehlt – Vorschlag zum Laden: `bge-m3`, `qwen3-embedding` (kleine Variante), `embeddinggemma` | mehrsprachig DE/EN; Auswahl per Retrieval-Test in M1.6 |
+| Embeddings (RAG) | `bge-m3` (1,08 GB), `qwen3-embedding:0.6b` (0,60 GB), `embeddinggemma` (0,58 GB) – geladen 05.12.2026 | mehrsprachig DE/EN; Auswahl per Retrieval-Test in M1.6 |
 
 ## v0.2 – Daten (P1)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
@@ -93,7 +93,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Modelle, **kein Embedding-Modell**. GPU 2
 |---|---|---|---|
 | vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | offen |
 | vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) vom Nutzer in `.env` + Freigabe; blockiert nur echte SEC-Abrufe | – | offen |
-| vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden (je ca. 0,3–1,5 GB) | – | offen |
+| vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden | – | erledigt 05.12.2026 (3 Modelle geladen) |
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
 | M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | offen |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |
