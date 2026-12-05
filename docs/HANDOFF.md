@@ -4,17 +4,18 @@ Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERS
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
 ## Aktueller Stand (2026-12-05)
-- Branch `develop`; M0, M1.2–M1.6, M2.1, M2.2 gemergt; letzte volle Suite 362 passed, 1 skipped (Symlink-Recht).
-- **Läuft:** M2.3 SEC-Adapter (Worktree `.local/worktrees/M2.3`, Branch `feature/M2.3-sec`).
-- **Nächster Schritt:** M2.3 Review/Merge; danach M2.4 XBRL-Normalisierung (Effort high, E44). Sobald Nutzer Ollama-PC freigibt: (1) M1.5 `python -m spikes.ollama.run … --tasks spikes/ollama/tasks/sec-v1.json --out var/spikes/ollama/lauf-1`; (2) M1.6 `spikes.rag.index --chunks var/spikes/rag/chunks-pypdf/chunks.json --models bge-m3 qwen3-embedding:0.6b embeddinggemma` + `eval --questions var/spikes/rag/fragen-1.json --thresholds var/spikes/rag/schwellen-0.json`. Danach M1.7 Spike-Bericht. yfinance Tag 2/3 ab 06.12.2026.
+- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.3 gemergt; letzte volle Suite 410 passed, 1 skipped (Symlink-Recht).
+- **Läuft:** M2.4 XBRL-Normalisierung (Worktree `.local/worktrees/M2.4`, Effort high); Ollama-Live-Lauf M1.5 (`.local/tmp/ollama-lauf.sh`, Log `.local/tmp/ollama-lauf.log`, Ausgabe `var/spikes/ollama/lauf-1`). M1.6-Embedding-Index scheiterte an Netzfehler beim ersten Request → nach M1.5 wiederholen (+ Eval `fragen-1-en.json`, E51).
+- **Nächster Schritt:** M2.4 Review/Merge; nach M1.5 Embeddings wiederholen, dann Nutzer melden, dass Ollama-PC frei ist (Nutzerwunsch); Zwischenbericht 3 (M1.2-Lücken 179/192, M1.3-Lücken, E51) ; M1.7.
 - **Wartet auf Nutzer:**
-  - Bereitstellung + Freigabe Ollama-PC für M1.5-Livelauf (angefragt 05.12.2026). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
+  - Ollama-PC freigegeben (E50); Nutzer will Bescheid, sobald nicht mehr benötigt. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
-- Offene Worktrees/Branches: M2.3 (`feature/M2.3-sec`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
+- Offene Worktrees/Branches: M2.4 (`feature/M2.4-xbrl`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-05 M2.3 Codex `01a24809`, Review `01a2481a` FREIGABE, Merge `06d2b92`; 410 Tests. E50 (Ollama frei), E51 (Sprachstrategie). M2.4 gestartet.
 - 2026-12-05 M2.2 Codex `01a24791` (Limit-Unterbrechung, resume), Review `01a24800` KEINE FREIGABE (Prüfsumme CRLF) → Fix, Review `01a24806` FREIGABE, Merge `55d9534`; 362 Tests. E49. M2.3 gestartet.
 - 2026-12-05 M2.1 Codex `01a24786`, Review `01a2478e` FREIGABE, Merge `e5a8dc4`; 314 Tests. M2.2 gestartet (E48).
 - 2026-12-05 M1.4-Vergleich ausgewertet → E46 (HTML MarkItDown, PDF pypdf, PyMuPDF optional). W0.6 LIMIT-Fehlalarm behoben (Codex `01a2477e`, Review `01a24783` FREIGABE); Hook-Tests 41.
