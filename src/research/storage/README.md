@@ -94,8 +94,11 @@ bleibt zusätzlich aktiv. Datenbank und Sidecar gehören auf das lokale Dateisys
 nicht auf SMB/NAS (02/11).
 
 `migrations/NNNN_name.sql` sind vertrauenswürdige Paketressourcen und werden auch
-in Distributionen mitgeliefert. SHA-256 wird über die unveränderten SQL-Bytes
-gebildet. Lücken, Namens-/Prüfsummenänderungen und eine neuere Datenbankhistorie
+in Distributionen mitgeliefert. Vor SHA-256 und Ausführung werden CRLF- und
+CR-Zeilenenden zu LF kanonisiert; alle übrigen SQL-Bytes bleiben unverändert.
+So bleiben bereits mit LF gebildete Prüfsummen bei einem anderen Checkout gültig.
+Zusätzlich schreibt `.gitattributes` für SQL-Dateien LF vor.
+Lücken, Namens-/Prüfsummenänderungen und eine neuere Datenbankhistorie
 führen vor Änderungen zum Fehler. Neue DDL und `schema_migrations`-Einträge werden
 gemeinsam in einer Transaktion angewandt. SQL-Text kommt ausschließlich aus diesen
 Migrationen oder privaten Abfragen im Paket; dynamische Nutzereingaben sind Werte.

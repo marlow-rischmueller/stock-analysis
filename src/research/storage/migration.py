@@ -18,7 +18,8 @@ def migrate(connection: duckdb.DuckDBPyConnection, directory: Path | None = None
             match = re.fullmatch(r"([0-9]{4})_[a-zA-Z0-9_]+\.sql", path.name)
             if match is None:
                 raise MigrationError("invalid migration name")
-            content = path.read_bytes()
+            # A checkout's line endings must not change migration identity.
+            content = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
             scripts.append(
                 (
                     int(match[1]),
