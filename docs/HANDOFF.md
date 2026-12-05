@@ -4,7 +4,7 @@ Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERS
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
 ## Aktueller Stand (2026-12-05)
-- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.5 gemergt; letzte volle Suite 522 passed, 1 skipped.
+- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.5 gemergt; volle Suite auf develop-Checkout: 1 Fehlschlag (M2.5-Test abhängig von Zeilenenden der Fixtures, CRLF) – Fix im M2.6-Paket; Lehre: nach jedem Merge volle Suite auf develop selbst laufen lassen.
 - **Läuft:** M2.6 Datenqualität (Worktree `.local/worktrees/M2.6`).
 - **Nächster Schritt:** M2.6 Review/Merge; dann M2.7 Jobs (+ Nachtrag yfinance-Logging aus M2.5-Review 2 als kleines Paket); Merge v0.1 nach `main` wartet auf Freigabe (Zwischenbericht 3).
 - **Wartet auf Nutzer:**
