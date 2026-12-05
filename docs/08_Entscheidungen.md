@@ -1,0 +1,81 @@
+# Entscheidungslog
+
+| ID | Status | Entscheidung |
+|---|---|---|
+| D01 | bestätigt | Lokale Python-Lösung als Zielrichtung; Windows wahrscheinlich |
+| D02 | bestätigt | Separater bestehender Ollama-PC im LAN, RTX 3090 Ti, 32 GB RAM |
+| D03 | bestätigt | USA zuerst, Europa danach, Welt später |
+| D04 | bestätigt | Anlagehorizont 5+ Jahre; kurzfristig später |
+| D05 | bestätigt | Offizielle Berichte bevorzugt; Yahoo interessant; Analystenmodul erwünscht |
+| D06 | bestätigt | Claude Code und Codex übernehmen primär Entwicklung |
+| D07 | vorgeschlagen | Streamlit, DuckDB, Python-Provider, Plotly, Git, Markdown |
+| D08 | vorgeschlagen | MarkItDown plus seitenbezogener Fallback; XBRL für Zahlen |
+| D09 | vorgeschlagen | Quantitative Analyse getrennt von KI und externem Konsens |
+| D10 | vorgeschlagen | Null Pflichtabos, lokale KI ohne Cloud-Fallback, keine öffentlichen Ports |
+| D11 | vorgeschlagen | Ein koordinierter Writer, persistente Jobs, Browser-MVP |
+
+## Offene Fragen
+- App-PC CPU/RAM/Speicher, Windows-Version, Betriebszeiten, IP/Hostname; Ollama-IP, Version und verfügbare Modell-Tags, Kontextlänge.
+- SEC-Kontaktadresse für User-Agent, Internetzugriff, Datenlizenzbedingungen, Auswahl der ersten Testfirmen.
+- Exakte Kennzahlendefinitionen, Branchenprofile, Score-Grenzen, Mindestabdeckung, DCF-Defaults, Risikoskala.
+- Datenanbieter für belastbare Einzelkursziele, zulässige IR-Automatisierung; kostenlose Abdeckung praktisch prüfen.
+- Authentifizierung für LAN, Backup-Ort, UI-Sprache (Deutsch naheliegend; englische Originalbelege beibehalten), Benachrichtigungen und Exportformate.
+
+Stand 05.12.2026: Detailfragen (Definitionen, Grenzen, Defaults) entscheiden die Agenten gemäß E25; Hostdaten werden in M1.1 gemessen; SEC-Kontakt ergänzt der Nutzer (E23); Ollama-Adresse in lokaler `.env` (E24). Keine dieser offenen Fragen verhindert die Konzeptplanung. Kein Zugriff auf tatsächliche PCs oder Datenfeeds getestet. Entscheidungen mit Datum und Begründung ergänzen, sobald Nutzer sie bestätigt oder Tests sie klären.
+
+## Nutzerentscheidungen 2026-12-04 (E01–E08 angenommen)
+| ID | Status | Entscheidung |
+|---|---|---|
+| E01 | bestätigt | Breite Kennzahlen- und Rohdatenhaltung unabhängig von UI/Score, möglichst 10 Jahre und TTM; versionierter Katalog |
+| E02 | bestätigt | Separate Scores, optionaler Investment Score, veränderbare Gewichte, einfache verständliche Bewertungsmethoden zusätzlich, Buffett-inspirierte Methode |
+| E03 | bestätigt | Sektorbasierte Profile, Unterkategorien bei Bedarf, Peer Groups, Nicht-Finanzunternehmen zuerst |
+| E04 | bestätigt | 10-Jahres-DCF, Szenarien, Reverse DCF, Sensitivität, Renditeprojektion; Monte Carlo vorerst weglassen |
+| E05 | bestätigt | Standardisierte KI-Module, Quellenpflicht, Gegenanalyse, Dokumentenvergleich; RAG konkret angefragt |
+| E06 | bestätigt | Strikte Backend-/Frontend-Trennung, Streamlit zunächst, UI-Feedback nach klickbarer Version |
+| E07 | bestätigt | Versionierte Datenhaltung, DuckDB bevorzugt, SQLite bei Bedarf, lokales Archiv |
+| E08 | bestätigt | Qualitätssicherung und verbindliches Test Driven Development |
+| D12 | bestätigt | Erklärbarkeit, Überprüfbarkeit, Belegbarkeit und möglichst reproduzierbare Historie |
+| D13 | vorgeschlagen | FastAPI ab MVP, Streamlit nur API-Client |
+| D14 | vorgeschlagen | Hybrid-RAG, konkrete Indextechnik und Embedding-Modell nach Benchmark |
+| D15 | vorgeschlagen | Buffett-Owner-Earnings-Modell und einfache Bewertungsformeln gemäß 05 |
+| D16 | vorgeschlagen | 11 übliche Sektoren als eigene offene Taxonomie; keine lizenzpflichtige GICS-Datenbasis voraussetzen |
+Die konkreten Gewichte, Schwellen, Definitionen und Modellparameter sind weiterhin unvalidierte Startvorschläge; keine endgültige Kalibrierung behaupten. E02 ersetzt frühere Score-Gewichte; E06 ersetzt rein UI-gekoppelte Architektur. Offene Punkte aus früherem Log bleiben soweit nicht entschieden.
+
+## Ergänzung 2026-12-04
+- D17 (bestätigt): Interaktiver Unternehmenschat mit Quellen als ausdrückliche spätere Erweiterung, nicht MVP.
+- D18 (vorgeschlagen): Kleines lokales Chatmodell ohne dedizierten Ollama-PC als Option; Laufzeit/Modell nach Hardware und Qualitätstest auswählen. Kein Cloud-Fallback.
+- D13 war zu diesem Zeitpunkt Vorschlag; durch E20 nun als MVP-Backend bestätigt.
+
+## E09–E20 (2026-12-04, angenommen mit Ergänzungen)
+| ID | Status | Entscheidung |
+|---|---|---|
+| E09 | bestätigt | Kurze Testliste zuerst; S&P 500 erst nach Ressourcenmessung und Nutzerfreigabe; manuelles Hinzufügen; KI/zusätzliche Dokumente nur manuell außer Testliste |
+| E10 | bestätigt | Konfigurierbare Intervalle und Catch-up; nur bei laufender App |
+| E11 | bestätigt | Ereignisbasierte Analysen; kursgetriebene Berechnung höchstens täglich oder manuell; Detailansicht als möglicher Auslöser |
+| E12 | bestätigt | Versioniertes Regelwerk, verständliche Kennzahlen, konfigurierbare Profile; exakte Definitionen offen |
+| E13 | bestätigt | Historische, Management- und Analystenprognosen getrennt, je drei Szenarien |
+| E14 | bestätigt | Individuelle/dynamische Watchlists, Notizen und Zielwerte |
+| E15 | bestätigt mit offener Abgrenzung | Einfach abrufbare offizielle Nachrichten priorisieren; Nutzersatz unvollständig, weitere Medien optional |
+| E16 | bestätigt | Individuelle In-App-Benachrichtigungen, weitere Kanäle später |
+| E17 | bestätigt | yfinance vor Modulimplementierung auf tatsächliche Aktualität, Richtigkeit und Abdeckung testen |
+| E18 | bestätigt | Installation, Betrieb, Backups, Restore und LAN-Schutz |
+| E19 | bestätigt | Claude Opus Medium als Manager, sequenzielle Codex-Sessions, keine Subagenten, Resume zur Nachbesserung, zweite unabhängige Review, Eskalation an Manager |
+| E20 | bestätigt | Stufenplan, quantitatives MVP v0.4, US v1.0, Europa v2.0; FastAPI/Streamlit |
+Details in 13 und 14 sowie 07. Diese Entscheidungen ersetzen widersprüchliche frühere Vorschläge. Offen: exakte Formeln, Prognoseparameter, Ressourcenmessung, Live-Provider-Tests, genaue Nachrichtenabgrenzung und CLI-Orchestrierung.
+
+## E21–E31 (2026-12-05, Freigabe des Vorgehens)
+Grundlage: Entwurf `.local/berichte/vorgehen-entwurf.html` (lokal) und Nutzerantwort vom 05.12.2026. Umsetzung in 14, 07, 13, PLAN.md.
+
+| ID | Status | Auslöser | Entscheidung |
+|---|---|---|---|
+| E21 | bestätigt | Nutzer (Frage 1: A) | Erprobter Workflow (`docs/workflow/DEVELOPMENT_WORKFLOW.md`) übernommen inkl. Zwischenberichten, Handoff, Kontextmanagement, TDD, sequenziellen Codex-Sessions und Git-Strategie; Abweichungen in 14. Unabhängige Codex-Review (E19) für **alle Codepakete**; nur Doku und Spike-Berichte prüft der Manager. Verworfen: risikobasierte Review nur für kritische Pakete (widerspräche E19). |
+| E22 | bestätigt | Nutzer (Frage 2: A) | Initialer Commit auf `main`, Integrationsbranch `develop`, Paketbranches in jeweils einem Worktree; Commits auf `develop`/Paketbranches ohne Einzelrückfrage; Merge nach `main` nur an Meilensteinen mit Nutzerfreigabe, Tag `v0.x`; kein Push. Verworfen: direkte Merges nach `main`. |
+| E23 | bestätigt | Nutzer (Frage 3: A) | Live-Zugriffe in P0 durch den Manager im Rahmen: Testliste, SEC ≤ 2/s mit User-Agent, yfinance nach Prüfung der Nutzungsbedingungen, wenige IR-Beispieldokumente, Ollama-PC nur lesend/Testanfragen nach Bereitschaft. Codex bleibt offline. Nutzer: „Den SEC Kontakt bzw. die Email Adresse ergänze ich später, erstelle erstmal einen Platzhalter in der .env Datei und warte mit den ersten Zugriffen hier bis ich eine passende Adresse ergänzt habe und die Freigabe gebe.“ |
+| E24 | bestätigt | Nutzer (Frage 4) | Der aktuelle Entwicklungs-PC ist zunächst auch App-Host. Ollama-PC-Adresse liegt nur lokal in `.env` (nicht in Git). |
+| E25 | bestätigt | Nutzer | „Fachliche und technische Detailentscheidungen sollen möglichst eigenständig getroffen werden. Anerkannte Finanzformeln, geeignete Berechnungsmethoden, vorläufige Standardparameter und Schwellenwerte dürfen von den Agenten recherchiert, begründet, getestet und dokumentiert werden. Sie sollen konfigurierbar und später veränderbar sein. Eine vorherige Freigabe durch mich ist nur erforderlich, wenn grundlegende bestätigte Anforderungen, die Bewertungsphilosophie, der Funktionsumfang oder andere wesentliche Rahmenbedingungen verändert werden.“ Ersetzt in 13 (E12) „keine erfundenen Formeln durch Agenten“ im Sinne von: keine unbelegten Formeln; recherchierte, begründete Standards sind zulässig. Offene Detailfragen aus D-Log/08 (Kennzahldefinitionen, Score-Grenzen, Mindestabdeckung, DCF-Defaults, Risikoskala) entscheiden die Agenten so. |
+| E26 | bestätigt | Nutzer | „Nach einer zweiten fehlgeschlagenen unabhängigen Review muss der Manager den Auftrag und die Fehlerursachen überprüfen und den Auftrag gegebenenfalls präziser formulieren oder neu zuschneiden. Anschließend erfolgt eine erneute Bearbeitung mit unabhängiger Review. Eine Ausnahme für ungeprüfte Restkorrekturen vor dem Merge soll es nicht geben.“ Ergänzung Manager: scheitert auch der neue Zyklus, Paket parken und im Zwischenbericht melden (keine endlose Schleife, 14). |
+| E27 | bestätigt | Nutzer | „Die vollständige Testsuite soll spätestens bei Abschluss jedes Meilensteins und vor einem Merge nach main erfolgreich ausgeführt werden. Darüber hinaus entscheidest du eigenständig, wann vollständige oder gezielte Testläufe erforderlich sind.“ |
+| E28 | bestätigt | Nutzer | „Die Machbarkeitstests für Ollama, MarkItDown und RAG sollen neben der technischen Funktionsfähigkeit auch die tatsächliche Ergebnisqualität, Quellenzuordnung, Geschwindigkeit, Stabilität und den Ressourcenverbrauch untersuchen. Vorhandene KI-Modelle sollen anhand vergleichbarer Aufgaben getestet werden.“ Umsetzung in 07 und PLAN (M1.4–M1.6). |
+| E29 | bestätigt | Nutzer | `.env.example` mit allen benötigten Feldern im Repo; „Persönliche Angaben, Zugangsdaten und lokale Konfigurationen dürfen nicht in Git gelangen.“ Lokale `.env` mit Platzhaltern, per `.gitignore` ausgeschlossen. |
+| E30 | Manager | Manager | Steuerdateien: `docs/PLAN.md` einziger Plan, `docs/HANDOFF.md`, `docs/STATUS.md`, `docs/BEREINIGUNG.md`, `docs/archiv/`; 08 bleibt einziges Entscheidungslog (kein separates DECISIONS.md, Fortsetzung E21 ff.). Workflow-Paket nach `docs/workflow/`, Skripte nach `tools/workflow/`. Paket-IDs `W0.x` (Vorbereitung) und `M<Meilenstein>.<n>` (z. B. M1.2 = v0.1). Grund: keine konkurrierenden Pläne/Logs. |
+| E31 | Manager | Manager | Codex mit konfiguriertem Standardmodell, Effort je Lauf ausdrücklich `medium`; `high` nur begründet (XBRL/As-of, Zustandsmaschinen, Sicherheit, Ursachenanalyse). UI-Sprache Deutsch, englische Originalbelege bleiben erhalten (bis auf Widerspruch). Python-Version (installiert 3.13, Doku 3.12) entscheidet W0.2 nach Kompatibilitätsprüfung. |
