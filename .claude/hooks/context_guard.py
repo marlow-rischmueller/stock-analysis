@@ -42,8 +42,8 @@ GIT_TIMEOUT = 10          # Sekunden je Git-Befehl
 GIT_BUDGET = 45           # Sekunden für den gesamten Git-Teil
 MAX_PATCH_BYTES = 2_000_000
 MAX_HOOK_TEXT = 9_000     # Grenze von Claude Code: 10.000 Zeichen je Hook
-DOC_FILES = ("docs/HANDOFF.md", "docs/STATUS.md", "docs/TASKS.md",
-             "docs/DECISIONS.md", "CLAUDE.md")
+DOC_FILES = ("docs/HANDOFF.md", "docs/PLAN.md", "docs/STATUS.md",
+             "docs/08_Entscheidungen.md", "CLAUDE.md", "AGENTS.md")
 PROC_NAMES = ("codex", "claude", "python", "node", "pytest", "git")
 GUARD_ENV = "CONTEXT_GUARD_ACTIVE"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -525,7 +525,8 @@ def status_markdown(meta: dict) -> str:
          "Automatisch erzeugt von `.claude/hooks/context_guard.py`. Rein technisch: "
          "enthält nur, was in Git, Dateien und Prozessliste vorlag. Entscheidungen, die "
          "weder dokumentiert noch committet sind, stehen hier nicht. Maßgeblich bleiben "
-         "`docs/HANDOFF.md`, `STATUS.md`, `TASKS.md`, `DECISIONS.md`.",
+         "`docs/HANDOFF.md`, `docs/PLAN.md`, `docs/STATUS.md`, "
+         "`docs/08_Entscheidungen.md`, `CLAUDE.md`, `AGENTS.md`.",
          "",
          f"- Session: `{meta['session_id']}`",
          f"- Zeit: {meta['created_local']} (UTC {meta['created_utc']})",
@@ -599,7 +600,7 @@ def precompact_instructions(meta: dict, snap_rel: str) -> str:
          "1. Aktives Arbeitspaket, Ziel und die Kernforderungen der Nutzeraufträge dieser Session.",
          "2. Bereits durchgeführte Änderungen (Dateien, Commits) und was davon noch uncommittet ist.",
          "3. Entscheidungen dieser Session mit Begründung und verworfenen Alternativen; markiere "
-         "ausdrücklich, welche noch NICHT in docs/DECISIONS.md oder docs/HANDOFF.md stehen.",
+         "ausdrücklich, welche noch NICHT in docs/08_Entscheidungen.md oder docs/HANDOFF.md stehen.",
          "4. Laufende oder möglicherweise noch laufende Hintergrundbefehle, Codex- und "
          "Agenten-Sessions mit IDs, Auftrags-, Protokoll- und Berichtspfaden.",
          "5. Ausstehende Tests und Reviews sowie die letzten Testergebnisse mit Zahlen.",
@@ -831,7 +832,7 @@ def on_sessionstart(data: dict, proj: Path, base: Path) -> dict:
     L += ["Vorgehen: (1) Zusammenfassung mit dem aktuellen Abschnitt von docs/HANDOFF.md "
           "abgleichen; bei Widerspruch gelten Git und Dateien. (2) Hintergrundbefehle und "
           "Agenten prüfen, bevor neue gestartet werden. (3) Entscheidungen aus der "
-          "Zusammenfassung, die noch nicht in docs/DECISIONS.md oder docs/HANDOFF.md stehen, "
+          "Zusammenfassung, die noch nicht in docs/08_Entscheidungen.md oder docs/HANDOFF.md stehen, "
           "dort nachtragen. Das Originaltranskript nur gezielt durchsuchen, nicht ganz lesen."]
     excerpt = handoff_excerpt(proj, 4500)
     if excerpt:

@@ -146,6 +146,18 @@ class HandoffBase(unittest.TestCase):
 
 
 class TestPrepareLaunch(HandoffBase):
+    def test_successor_prompt_uses_project_control_files(self):
+        hdir, _ = self.prepared()
+        rc, res = self.run_ho("launch", str(hdir))
+        self.assertEqual(rc, 0, res)
+        prompt = [c for c in self.calls() if "--bg" in c][0][-1]
+        for rel in ("docs/HANDOFF.md", "docs/PLAN.md", "docs/STATUS.md",
+                    "docs/08_Entscheidungen.md", "CLAUDE.md", "AGENTS.md"):
+            with self.subTest(file=rel):
+                self.assertIn(rel, prompt)
+        self.assertNotIn("DECISIONS.md", prompt)
+        self.assertNotIn("TASKS.md", prompt)
+
     def test_handoff_without_agents_launches_fresh_session(self):
         hdir, out = self.prepared()
         self.assertEqual(out["predecessor"]["kind"], "background")

@@ -4,7 +4,7 @@ description: Schließt die aktuelle Manager-Session sauber ab (Doku, Snapshot, K
 disable-model-invocation: true
 ---
 
-# /handoff – Sessionwechsel mit frischem Kontext (E-36)
+# /handoff – Sessionwechsel mit frischem Kontext
 
 Der Nutzer hat `/handoff` eingegeben. Arbeite die drei Phasen **in dieser Reihenfolge** ab.
 Technik und Grenzen: `.claude/hooks/README.md`, Abschnitt „/handoff“.
@@ -31,10 +31,11 @@ Technik und Grenzen: `.claude/hooks/README.md`, Abschnitt „/handoff“.
    - `docs/HANDOFF.md`: aktueller Stand, laufende Agenten mit IDs und Pfaden, Worktrees mit
      uncommitteten Änderungen, nächster sicherer Schritt. Pflicht – `launch` lehnt ab, wenn
      die Datei älter als 2 Stunden ist.
-   - `docs/STATUS.md`, `docs/TASKS.md`: nur wenn sich etwas geändert hat.
-   - `docs/DECISIONS.md`: neue Entscheidungen dieser Session, die dort noch fehlen.
+   - `docs/STATUS.md`, `docs/PLAN.md`: nur wenn sich etwas geändert hat.
+   - `docs/08_Entscheidungen.md`: neue Entscheidungen dieser Session, die dort noch fehlen.
+   - `CLAUDE.md`, `AGENTS.md`: nur bei geänderten Arbeitsregeln.
 5. Optional, wenn der aktuelle Branch nicht `main` ist: nur diese Doku-Dateien committen,
-   z. B. `git commit -m "Docs: handoff <Thema>" -- docs/HANDOFF.md docs/STATUS.md docs/TASKS.md docs/DECISIONS.md`
+   z. B. `git commit -m "Docs: handoff <Thema>" -- docs/HANDOFF.md docs/PLAN.md docs/STATUS.md docs/08_Entscheidungen.md CLAUDE.md AGENTS.md`
    (nur Dateien angeben, die geändert wurden). Nie andere Dateien stagen oder committen.
 6. Snapshot und Handoff-Ordner anlegen:
    `python -I .claude/hooks/session_handoff.py prepare`
