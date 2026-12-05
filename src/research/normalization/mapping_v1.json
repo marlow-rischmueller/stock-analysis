@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "sources": [
+    "https://xbrl.fasb.org/us-gaap/2025/",
+    "https://www.sec.gov/info/edgar/siccodes.htm"
+  ],
+  "metrics": [
+    {"metric":"revenue","tags":["us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax","us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax","us-gaap:Revenues","us-gaap:SalesRevenueNet"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"cost_of_revenue","tags":["us-gaap:CostOfRevenue","us-gaap:CostOfGoodsAndServicesSold","us-gaap:CostOfGoodsSold"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"gross_profit","tags":["us-gaap:GrossProfit"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"operating_income","tags":["us-gaap:OperatingIncomeLoss"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"pretax_income","tags":["us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest","us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"income_tax","tags":["us-gaap:IncomeTaxExpenseBenefit"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"net_income","tags":["us-gaap:NetIncomeLoss"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"eps_basic","tags":["us-gaap:EarningsPerShareBasic"],"unit_type":"per_share","period_type":"duration"},
+    {"metric":"eps_diluted","tags":["us-gaap:EarningsPerShareDiluted"],"unit_type":"per_share","period_type":"duration"},
+    {"metric":"weighted_shares_diluted","tags":["us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding"],"unit_type":"shares","period_type":"duration"},
+    {"metric":"shares_outstanding","tags":["dei:EntityCommonStockSharesOutstanding","us-gaap:CommonStockSharesOutstanding"],"unit_type":"shares","period_type":"instant"},
+    {"metric":"assets","tags":["us-gaap:Assets"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"current_assets","tags":["us-gaap:AssetsCurrent"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"liabilities","tags":["us-gaap:Liabilities"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"current_liabilities","tags":["us-gaap:LiabilitiesCurrent"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"equity","tags":["us-gaap:StockholdersEquity"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"equity_including_noncontrolling","tags":["us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"liabilities_and_equity","tags":["us-gaap:LiabilitiesAndStockholdersEquity"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"cash","tags":["us-gaap:CashAndCashEquivalentsAtCarryingValue"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"long_term_debt","tags":["us-gaap:LongTermDebt","us-gaap:LongTermDebtAndCapitalLeaseObligations","us-gaap:LongTermDebtNoncurrent","us-gaap:LongTermDebtAndCapitalLeaseObligationsNoncurrent"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"cfo","tags":["us-gaap:NetCashProvidedByUsedInOperatingActivities"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"capex","tags":["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment","us-gaap:PaymentsToAcquireProductiveAssets"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"depreciation_amortization","tags":["us-gaap:DepreciationDepletionAndAmortization","us-gaap:DepreciationDepletionAndAmortizationPropertyPlantAndEquipment","us-gaap:DepreciationAmortizationAndAccretionNet"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"sbc","tags":["us-gaap:ShareBasedCompensation"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"dividends_paid","tags":["us-gaap:PaymentsOfDividends","us-gaap:PaymentsOfDividendsCommonStock"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"buybacks","tags":["us-gaap:PaymentsForRepurchaseOfCommonStock"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"interest_expense","tags":["us-gaap:InterestExpense","us-gaap:InterestAndDebtExpense"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"research_development","tags":["us-gaap:ResearchAndDevelopmentExpense"],"unit_type":"monetary","period_type":"duration"},
+    {"metric":"goodwill","tags":["us-gaap:Goodwill"],"unit_type":"monetary","period_type":"instant"}
+  ]
+}

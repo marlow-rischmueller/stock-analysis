@@ -1,0 +1,133 @@
+# M2.4 – XBRL-Normalisierung v1
+
+`normalize(facts, as_of, sic=None, config=None, mapping=None)` verarbeitet die
+`FinancialFact`-Verträge einer Firma. `date` schließt den ganzen UTC-Tag ein,
+`datetime` verlangt eine Zeitzone. Revisionsauswahl entspricht `facts_as_of`:
+letztes `filed_at`, dann höchste Accession, dann letzter Eingabeeintrag.
+Fakten mit künftigem Periodenende bleiben ausgeschlossen. Die Ausgabe enthält
+Stichtag, vollständiges Mapping, Konfiguration und `NORMALIZATION_VERSION=1.0.0`.
+Alle Ergebnis- und Konfigurationsmodelle sind frozen, `extra=forbid`; enthaltene
+Sammlungen sind Tupel. Domain-Verträge bleiben 1.0.0; keine Speicherung/Migration.
+Nur `load_mapping` liest eine Datei; der übrige Kern benötigt keine Infrastruktur.
+
+```python
+from datetime import date
+from research.normalization import normalize, NormalizationConfig
+
+result = normalize(
+    facts, date(2025, 12, 31), sic=3571, config=NormalizationConfig(derive_gross_profit=True)
+)
+revenue = next(m for m in result.metrics if m.metric == "revenue")
+```
+
+## Perioden und Geschäftsjahre
+
+Die vorläufigen, konfigurierbaren Fenster übernehmen den fachlichen Vorschlag
+aus `spikes/sec/analyze.py` (kein Laufzeitimport): inklusive Tage Q 75–105,
+H1 160–200, 9M 250–290, FY 350–380. Sie schließen Kalenderquartale und
+52/53-Wochen-Jahre ein und sind disjunkt validiert. `fy`/`fp` werden nie zur
+Klassifikation verwendet. Unpassende Dauern erhalten `unsupported_period`.
+
+FY-Spannen stammen ausschließlich aus am Stichtag bekannten 10-K/10-K/A-Fakten
+mit FY-Dauer, auch aus Vergleichszahlen. Das Geschäftsjahr heißt nach dem
+Kalenderjahr seines Endes (Januar/Februar-Ende also ausdrücklich nach diesem Jahr,
+unabhängig von der Benennung des Emittenten). Bei demselben Enddatum und
+abweichendem Start gewinnt die häufigste Spanne, bei Gleichstand der spätere
+Start. Beobachtete Spannen haben Vorrang. Quartalsnummern folgen der kumulierten
+Dauer seit Geschäftsjahresbeginn; H1/9M müssen genau dort beginnen.
+
+Für anschließende/vorangehende, noch nicht vollständig berichtete Jahre wird das
+Enddatum höchstens ein Jahr fortgeschrieben (`fiscal_projection_years`, 0–2).
+Ein anschließendes Jahr beginnt am Tag nach dem beobachteten FY-Ende; ein
+vorangehendes endet am Tag vor dem beobachteten FY-Beginn. Kalenderjahre erhalten
+Monat/Tag bzw. Monatsende, bei beobachteten 364/371 Tagen den gleichen Wochentag
+am nächsten Jahrestag (Abstand höchstens drei Tage). Nur Jahre mit tatsächlichen
+Fakten werden zugeordnet; Projektionen erzeugen keine berichteten FY-Werte.
+Der zukünftige 53-Wochen-Kalender ist damit nicht verbindlich bekannt. Für
+Rumpfjahre, Kalenderwechsel und widersprüchliche Spannen ist eine spätere,
+explizite Kalenderquelle erforderlich. Ohne FY-Anker bleiben Geschäftsjahr und
+TTM unbekannt (`fiscal_calendar_unknown`), vorhandene Originalperioden sichtbar.
+
+## Auswahl, Formeln und Vorzeichen
+
+`mapping_v1.json` enthält geordnete Tag-Ketten, Einheitstyp und Periodenart.
+USD / USD/shares / shares / pure sind die einzigen v1-Einheiten; keine
+Währungsumrechnung. Pro exakter Start-/Endperiode gewinnt das erste Tag mit
+passendem numerischem Wert und passender Einheit/Währung. Einheitenkonflikte
+ergeben eine begründete Lücke. Die Tag-Kette ist eine Auswahl, keine Addition:
+insbesondere Debt-Varianten und Abschreibungsdefinitionen unterscheiden sich
+inhaltlich; der gewählte Originaltag bleibt sichtbar. Eigenkapital mit und ohne
+Minderheiten sind getrennte Kennzahlen und ersetzen einander nicht.
+
+Tag-Referenz: FASB US-GAAP Financial Reporting Taxonomy,
+<https://xbrl.fasb.org/us-gaap/2025/>; ältere Companyfacts verwenden auch
+historische US-GAAP-Tags (z. B. `SalesRevenueNet`), siehe FASB-Taxonomiearchiv
+<https://www.fasb.org/page/PageContent?pageId=/projects/fasb-taxonomies.html>.
+`dei:EntityCommonStockSharesOutstanding` stammt aus SEC DEI, siehe
+<https://www.sec.gov/info/edgar/edgartaxonomies.shtml>.
+Diese Referenzen wurden im Offline-Auftrag nicht abgerufen; Prioritäten sind
+vorläufige fachliche Auswahlregeln gemäß Auftrag/E44, keine FASB-Empfehlung.
+
+Direkt berichtete Quartale haben Vorrang. Sonst Q2 = H1 − Q1,
+Q3 = 9M − H1, Q4 = FY − 9M oder FY − (Q1 + Q2 + Q3). Alle Inputs müssen
+dieselbe Kennzahl, Einheit und gewählte Tag-Familie besitzen; v1 definiert eine
+Familie konservativ als identische gewählte Tags (bei Formeln das identische
+Tag-Tupel). Der gemeinsame YTD-Start, lückenlose Anschlüsse und eine verbleibende
+Quartalsdauer sind Pflicht. Unterschiedliche Filings sind erlaubt: jeder Input
+ist seine letzte zum Stichtag bekannte Revision, nicht zwingend dasselbe Filing.
+Keine Subtraktion für per_share, shares oder instant. TTM erfordert vier
+lückenlose diskrete Quartale derselben Familie bis zum neuesten bekannten
+Unternehmensquartal; ältere vollständige Ketten werden nicht als aktuell
+ausgegeben. EPS-TTM summiert ausschließlich vier direkt berichtete Quartale;
+Aktienzahlen werden nie summiert. Instant liefert den letzten Stand; ein neuerer
+Einheitenkonflikt bleibt eine Lücke, statt einen älteren USD-Wert zurückzugeben.
+
+Zwei abschaltbare Fallbacks (Auftrag):
+`liabilities = liabilities_and_equity - equity_including_noncontrolling` und
+`gross_profit = revenue - cost_of_revenue`, ausschließlich identische Perioden
+und Einheiten. Keine Ersetzung der Minderheiten durch null. `derived`, Formel
+und unveränderte Eingangsfakten einschließlich Tag, Accession, filed und
+Snapshot-Provenienz machen jede Ableitung nachvollziehbar. Decimal-Arithmetik
+richtet alle Nachkommastellen aus und ist unabhängig vom Aufrufer-Kontext (E49).
+
+Vorzeichen bleiben unverändert, auch Verluste und negative Capex. US-GAAP
+`PaymentsTo...` ist normalerweise ein positiver Zahlungsabfluss: bei späterem
+FCF ist dieser abzuziehen. Hier erfolgt keine `abs`- oder Vorzeichenkorrektur;
+abweichende negative Quellwerte bleiben prüfbar, spätere Qualitätsregeln M2.6.
+
+## Sektoren und Lücken
+
+Konfigurierbare `SectorProfile`-Tabelle: Banken 6020–6029/6035–6036, REIT 6798,
+Versicherer 6311–6399 einschließlich BRK 6331. SIC-Referenz:
+<https://www.sec.gov/info/edgar/siccodes.htm>; das Kennzahlenprofil folgt E44
+und dem Auftrag, nicht einer Klassifikationsempfehlung der SEC. Fehlende
+operating_income, capex, gross_profit und current_assets/current_liabilities
+sind hier `not_applicable`; sie werden nicht geschätzt. Explizit berichtete
+Werte bleiben `reported`. Sonst fehlend: `not_reported`, niemals null als Zahl.
+SIC muss separat übergeben werden; M2.3 liefert es nicht im typisierten Ergebnis.
+Je Kennzahl enthält `values` Originalperioden, diskrete Quartale und begründete
+Lücken; fehlende Quartalsgrenzen bleiben `None`. `ttm` enthält die aktuelle
+Vierquartalssumme, den letzten Instant-Stand oder eine Lücke. Gesamtstatus
+priorisiert vorhandene `reported`, dann `derived`, dann sektorale Anwendbarkeit.
+
+## Abdeckungsbericht (nur lokale Eingaben)
+
+```text
+python -m research.normalization.report --companyfacts <folder> --sic <sic.json> --as-of 2025-12-31 --out <new.md|csv>
+```
+
+Der Ordner enthält je Ticker genau eine `companyfacts.json` oder
+`companyfacts.json.gz` (gzip-Erkennung anhand Magic Bytes). Optionales SIC-JSON:
+Ticker → SIC-Zahl oder Ziffernfolge aus Submissions. Der M2.3-Parser wird direkt
+verwendet; übersprungene Fakten werden als Statistik ausgewiesen. Status,
+FY-Anzahl, ältestes/neuestes FY und Tag-Wechsel zählen vorhandene FY-Werte;
+Instant zählt ausschließlich Stände an bekannten FY-Enden. Tag-Historie enthält
+bei Ableitungen alle verwendeten Tags. Keine belegten FY-Werte bedeutet null
+Abdeckung, nicht null als Finanzwert. Berichte enthalten keine Rohantworten.
+Die Ausgabe wird exklusiv neu angelegt, vorhandene Dateien nie überschrieben;
+Elternverzeichnis muss existieren. Fehler liefern CLI-Exitcode 2 ohne Rohdaten.
+Keine Settings, Speicherverbindungen, Downloads oder Kontaktinformationen.
+
+Offen für spätere Pakete: Dimensionen/Aktienklassen und individuelle Tags über
+Filing-iXBRL, Fremdwährungen, belastbare Kalender bei Umstellungen, Persistenz
+(Entscheidung M3). Companyfacts ohne konsolidierte EPS ergeben `not_reported`.
