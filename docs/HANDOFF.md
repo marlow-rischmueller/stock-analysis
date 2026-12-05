@@ -5,14 +5,14 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** W0.2 Codex-Implementierung (Auftrag `.local/prompts/W0.2-impl-1.md`, Protokoll `.local/reviews/W0.2-impl-1.log`), Worktree `.local/worktrees/W0.2`.
-- **Nächster Schritt:** W0.1 Review → Merge; W0.2 (Auftrag bereit); W0.4 Secret-Schutz; dann Zwischenbericht (Secret-Schutz erklären); dann M1.3/M1.4/M1.5/M1.2.
+- **Läuft:** W0.2 Review 1 (Auftrag `.local/prompts/W0.2-review-1.md`, Protokoll `.local/reviews/W0.2-review-1.log`); Impl-Session `01a246f1-6371-7393-b796-f8858fddee85`, Commits df00150/3ad45e1 durch Manager (E40), Worktree `.local/worktrees/W0.2`.
+- **Nächster Schritt:** W0.2 Review auswerten → Merge; W0.4 Secret-Schutz; dann Zwischenbericht (Secret-Schutz erklären); dann M1.3/M1.4, Spike-Skripte M1.5 offline; Ollama-PC beim Nutzer anfragen, wenn Skripte fertig.
 - **Wartet auf Nutzer:**
   - nichts Blockierendes. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
 - **Blocker/Limits:** keine.
-- Offene Worktrees/Branches: keine.
+- Offene Worktrees/Branches: W0.2 (`feature/W0.2-geruest`).
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
