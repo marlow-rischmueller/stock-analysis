@@ -1,0 +1,20 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "reason": {
+      "enum": [
+        "not_reported",
+        "not_applicable",
+        "source_error"
+      ],
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "MissingValue",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}

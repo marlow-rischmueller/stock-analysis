@@ -1,0 +1,62 @@
+[project]
+name = "research"
+version = "0.0.0"
+description = "Lokales Aktienresearch – unabhängig testbares Backend"
+requires-python = ">=3.13"
+dependencies = [
+    "duckdb==2.0.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "python-dotenv==1.2.4",
+]
+
+[project.optional-dependencies]
+spikes = [
+    "yfinance==1.8.0",
+    "markitdown[pdf]==0.1.10",
+    "pypdf==7.2.0",
+    "pymupdf==2.2",
+    "pdfplumber==0.11.11",
+]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "coverage==7.18.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "pre-commit==4.7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"research.storage" = ["migrations/*.sql"]
+"research.normalization" = ["mapping_v1.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "--strict-markers -m 'not live'"
+markers = ["live: echte Netzwerkzugriffe; nur explizit mit -m live starten"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.13"
+mypy_path = "src"
+files = ["src", "spikes"]
+strict = true
+explicit_package_bases = true
+
+[tool.coverage.run]
+source = ["research"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true

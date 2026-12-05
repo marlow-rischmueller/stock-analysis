@@ -4,16 +4,33 @@ Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERS
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
 ## Aktueller Stand (2026-12-05)
-- Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** nichts (keine Codex-Session, keine Hintergrundaufgaben).
-- **Nächster Schritt:** nach Startfreigabe W0.1 (Hook-Anpassung) und W0.2 (Projektgerüst), dann W0.3 Codex-Praxistest; danach M1.1/M1.3/M1.4 (IR-PDFs).
+- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.4 gemergt; letzte volle Suite 480 passed, 1 skipped (Symlink-Recht).
+- **Läuft:** M2.5 Nachbesserung nach Review 1 (resume `01a2484b`, Befund Kursrevision A→B→A, Split-Brüche; Migration 0002 erlaubt). Ollama-PC NICHT mehr benötigt (Nutzer informiert 05.12.2026 ~23:45).
+- **Nächster Schritt:** M2.5 Review 2 (letztes) → Merge; M2.6 Datenqualität; M2.7 Jobs. Zwischenbericht 3/Spike-Bericht `.local/berichte/zwischenbericht-03.html` versendet; Merge v0.1 nach `main` wartet auf Freigabe.
 - **Wartet auf Nutzer:**
-  1. Startfreigabe für Implementierung und Codex-Sessions (ausdrücklich, noch nicht erteilt).
-  2. SEC-Kontaktadresse in lokaler `.env` (`SEC_USER_AGENT`) + Freigabe → erst dann M1.2 / SEC-Zugriffe (E23).
-  3. Ollama-PC bereit (an, Dienst läuft auch ohne Anmeldung oder Benutzer angemeldet, LAN-Zugriff) → M1.5.
-- **Blocker/Limits:** keine.
-- Offene Worktrees/Branches: keine.
-- Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Platzhalter; Entwurf `.local/berichte/vorgehen-entwurf.html`.
+  - Freigabe Merge v0.1 nach `main` (angefragt 05.12.2026 im Zwischenbericht 3). Ollama-PC erledigt (E50, M1.5/M1.6 gelaufen). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
+- **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
+- **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
+- Offene Worktrees/Branches: M2.5 (`feature/M2.5-prices`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
+- Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-05 M1.5 Lauf 1 (288 Läufe) und M1.6 Embeddings (nach Kontextfehler: Chunks > 2000 Zeichen geteilt) ausgewertet → E54/E55, D07/D08/D14; volle Suite 480 grün (`.local/verify-60f86b1`); Zwischenbericht 3 = Spike-Bericht. M2.5 Review `01a24859` KEINE FREIGABE → Fix läuft.
+- 2026-12-05 M2.4 Codex `01a2481d` (+ Manager-Echtdatenbefunde AMZN/CAT), Review `01a24837` KEINE FREIGABE (GJ-Kennung 52/53 Wochen, Rumpfjahr, TTM) → Fix, Review `01a24847` FREIGABE, Merge `aec263e`; 480 Tests. Echtdaten: `var/spikes/sec/norm-v1c-20261205.md`. E52, E53. M2.5 gestartet.
+- 2026-12-05 M2.3 Codex `01a24809`, Review `01a2481a` FREIGABE, Merge `06d2b92`; 410 Tests. E50 (Ollama frei), E51 (Sprachstrategie). M2.4 gestartet.
+- 2026-12-05 M2.2 Codex `01a24791` (Limit-Unterbrechung, resume), Review `01a24800` KEINE FREIGABE (Prüfsumme CRLF) → Fix, Review `01a24806` FREIGABE, Merge `55d9534`; 362 Tests. E49. M2.3 gestartet.
+- 2026-12-05 M2.1 Codex `01a24786`, Review `01a2478e` FREIGABE, Merge `e5a8dc4`; 314 Tests. M2.2 gestartet (E48).
+- 2026-12-05 M1.4-Vergleich ausgewertet → E46 (HTML MarkItDown, PDF pypdf, PyMuPDF optional). W0.6 LIMIT-Fehlalarm behoben (Codex `01a2477e`, Review `01a24783` FREIGABE); Hook-Tests 41.
+- 2026-12-05 M1.6 Codex `01a24768`, Review `01a24773` FREIGABE, Merge `4fe0c6b`; 258 Tests. Fragenset `var/spikes/rag/fragen-1.json` (9 Fragen DE/EN, 3× fehlt). BM25 offline: Recall@10 2/6 (nur EN-Fragen treffen, DE 0/3), Enthaltung über BM25-Score nicht trennbar; 551 Chunks, 3 Chunks >10k Zeichen (Tabellen) → Produktiv-Chunker braucht Tabellenbehandlung.
+- 2026-12-05 M1.4 Codex `01a24751`, Review `01a2475c` FREIGABE, Merge `4f331fe`; 236 Tests. Prüfliste `var/spikes/ir/checks-1.json` (CAT-Phrasen aus pypdf-Ausgabe gewählt → mögliche Begünstigung pypdf).
+- 2026-12-05 M1.5b Fix IncompleteRead (resume `01a2473e`), Review `01a24750` FREIGABE, Merge `56e9fc0`; 219 Tests. E45 (M1.4-Bibliotheken, PyMuPDF AGPL nur Spike). M1.4 gestartet.
+- 2026-12-05 M1.5 Codex `01a2473e`, Review `01a24749` FREIGABE (Befund IncompleteRead → M1.5b), Merge `2a694c5`; 196 Tests. Benchmark `spikes/ollama/tasks/sec-v1.json` (6 Aufgaben, Gold vom Manager). Ollama-PC beim Nutzer angefragt.
+- 2026-12-05 M1.2 Codex `01a24733`, Review `01a2473c` FREIGABE (Restrisiko: CLI Exit 0 nach 3×403 – Manager prüft Ausgaben selbst), Merge `3903437`; 153 Tests. Erster SEC-Livelauf gestartet (E39).
+- 2026-12-05 M1.3 Codex `01a24721`, Review `01a24730` FREIGABE, Merge `813aeca`; 134 Tests (mit/ohne TEMP). E43: pre-commit nur Secret-Sperre. Zwischenbericht 1 an Nutzer (Firefox).
+- 2026-12-05 W0.5 Review 2 `01a2471b` FREIGABE (Restrisiko E42), Merge `2fcc4b2`; 114 Tests + 40 Hook-Tests grün außerhalb Sandbox; pre-commit installiert. Zwischenbericht 1 erstellt (`.local/berichte/zwischenbericht-01.html`).
+- 2026-12-05 W0.5 Review 1 `01a2470d` KEINE FREIGABE (stdout-Leak über Werkzeugausgaben); 7 Auftragspunkte bestätigt behoben. Nebenbefund Werkzeug: codex-run.sh meldet „LIMIT“, wenn das Protokoll Testtext mit „usage limit“ enthält → später enger fassen.
+- 2026-12-05 W0.4 Codex `01a246f8`, Review `01a246fe` FREIGABE mit 4 Restrisiken; Merge `5baccb4`. Nach Merge auf develop 59/60 (Test hängt von Sandbox ab) → W0.5. Leak-Scan mit echter `.env`: Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 Fund (erwartete Chat-Zusammenfassung), Wert nicht ausgegeben.
+- 2026-12-05 W0.2 Codex `01a246f1` (Commits Manager), Review `01a246f5` FREIGABE mit 2 Restrisiken (Exception-Kette/`model_validate*` können Kontakt in `.errors()` zeigen) → in W0.4 behoben; Merge `736427c`; check.sh 21/21, Coverage 100 %.
+- 2026-12-05 W0.1 impl+fix Codex `01a246e4` (Commits durch Manager, E40), Review `01a246ee` FREIGABE, Merge `a745454`; Hook-Tests 40/40 auf develop.
+- 2026-12-05 Ollama-Bestand live gelesen (nur lesend), Kandidaten je Aufgabe in PLAN (E33); SEC-Konfiguration auf `SEC_APP_NAME`/`SEC_CONTACT_EMAIL` umgestellt (E32).
 - 2026-12-05 W0.0: Dokumente und Workflow gesichtet, Vorgehen als HTML vorgelegt, Nutzerfreigabe mit Anpassungen (E21–E29) und Manager-Entscheidungen (E30, E31) in 08. 14 neu gefasst; 07, 13, README, CHANGELOG (0.5.0) angepasst; PLAN, STATUS, BEREINIGUNG, `.env.example` angelegt; Workflow nach `docs/workflow/`, Skripte nach `tools/workflow/`. Initialer Commit auf `main`, Branch `develop`.

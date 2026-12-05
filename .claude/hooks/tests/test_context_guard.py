@@ -73,7 +73,9 @@ class Base(unittest.TestCase):
         e = dict(os.environ)
         e.pop("CONTEXT_GUARD_ACTIVE", None)
         e.update(CLAUDE_PROJECT_DIR=str(self.repo), CLAUDE_HANDOFF_DIR=str(self.handoffs),
-                 TMP=str(self.fallback_tmp), TEMP=str(self.fallback_tmp))
+                 TMP=str(self.fallback_tmp), TEMP=str(self.fallback_tmp),
+                 # Auch bei TEMP im Checkout kein übergeordnetes Repository finden.
+                 GIT_CEILING_DIRECTORIES=str(self.tmp))
         e.update(extra)
         return e
 
@@ -103,6 +105,42 @@ class Base(unittest.TestCase):
 
 
 class PreCompactTests(Base):
+    def test_project_control_files_are_backed_up_and_cited(self):
+        expected = (
+            "docs/HANDOFF.md", "docs/PLAN.md", "docs/STATUS.md",
+            "docs/08_Entscheidungen.md", "CLAUDE.md", "AGENTS.md",
+        )
+        contents = {}
+        for rel in expected:
+            contents[rel] = ("# Gesicherter Stand: " + rel + "\r\n").encode("utf-8")
+            (self.repo / rel).write_bytes(contents[rel])
+        for name in ("TASKS.md", "DECISIONS.md"):
+            (self.repo / "docs" / name).write_text("Veraltet\n", encoding="utf-8")
+        # Die Altdateien sollen als Kontrollfixture existieren, ohne als
+        # uncommittete Dateien im technischen Git-Status zitiert zu werden.
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "Steuerdateien als Testfixture")
+        before = tree_digest(self.repo)
+
+        pre = self.run_hook("precompact", self.pre())
+        snap = Path(self.latest()["snapshot_dir"])
+        meta = json.loads((snap / "meta.json").read_text(encoding="utf-8"))
+        self.assertEqual({doc["file"] for doc in meta["docs"]}, set(expected))
+        for rel, content in contents.items():
+            with self.subTest(file=rel):
+                self.assertEqual((snap / "docs" / Path(rel).name).read_bytes(), content)
+        self.assertEqual({p.name for p in (snap / "docs").iterdir()},
+                         {Path(rel).name for rel in expected})
+        status = (snap / "status.md").read_text(encoding="utf-8")
+        resumed = self.run_hook("sessionstart", {
+            "session_id": "sess-1", "source": "compact", "cwd": str(self.repo),
+        })
+        for text in (pre, status, resumed):
+            self.assertIn("docs/08_Entscheidungen.md", text)
+            self.assertNotIn("DECISIONS.md", text)
+            self.assertNotIn("TASKS.md", text)
+        self.assertEqual(before, tree_digest(self.repo))
+
     def test_auto_snapshot_with_dirty_tree_worktree_and_spaces(self):
         (self.repo / "app.py").write_text("print(2)\n", encoding="utf-8")
         (self.repo / "neu datei.txt").write_text("x", encoding="utf-8")

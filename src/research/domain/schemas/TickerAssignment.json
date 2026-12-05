@@ -1,0 +1,50 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "exchange": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Exchange",
+      "type": "string"
+    },
+    "security_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Security Id",
+      "type": "string"
+    },
+    "ticker": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Ticker",
+      "type": "string"
+    },
+    "valid_from": {
+      "format": "date",
+      "title": "Valid From",
+      "type": "string"
+    },
+    "valid_to": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid To"
+    }
+  },
+  "required": [
+    "security_id",
+    "ticker",
+    "exchange",
+    "valid_from"
+  ],
+  "title": "TickerAssignment",
+  "type": "object",
+  "x-contract-version": "1.0.0"
+}

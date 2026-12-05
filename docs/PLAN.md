@@ -6,39 +6,58 @@ Klasse: K = kritisch, N = normal (beide mit E19-Review), S = Spike (Manager prü
 Meilensteine gemäß E20 (Softwareversionen). Pakete ab v0.2 sind vorläufig geschnitten und werden vor Beginn des Meilensteins
 präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung in 08).
 
-**Startfreigabe:** Implementierung und Codex-Sessions erst nach ausdrücklicher Startfreigabe des Nutzers (Stand 05.12.2026: ausstehend).
+**Startfreigabe:** erteilt am 05.12.2026 (E35). Blockierte Pakete werden geparkt, unabhängige Pakete mit erfüllten Voraussetzungen laufen weiter.
+**Meilenstein-Kickoff:** Vor Beginn jedes Meilensteins präzisiert der Manager Pakete und Abnahmekriterien in diesem Plan (E35).
+**Modellwahl:** KI- und Embedding-Modelle nach gemessener Qualität, Zuverlässigkeit und Ressourcen, nicht nach Größe oder Geschwindigkeit allein (E35).
 
 ## W0 – Vorbereitung
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
 | W0.0 | Steuerdateien | Workflow einpassen, Doku anpassen, PLAN/HANDOFF/STATUS, `.env.example`, initialer Commit, `develop` | D | – | FERTIG (siehe HANDOFF) |
-| W0.1 | Workflow-Werkzeuge | Kontext-Hook sichert PLAN/STATUS/08 statt nicht vorhandener Dateien, Hook-README vom Vorprojekt bereinigt, Hook-Tests grün | N | W0.0 | offen |
-| W0.2 | Projektgerüst | `pyproject.toml`, Paket `src/research/` laut 02, venv, Python-Version entschieden, pytest/Ruff/mypy/Coverage/pre-commit, Marker `live` (Standard aus), lokales Prüfskript, fester Testtemp, Konfiguration aus `.env` | N | W0.0 | offen |
-| W0.3 | Codex-Praxistest | `codex exec` schreibend/lesend, Session-ID, `resume`, Hintergrundmeldung, Sandbox unter Windows (kein Netz, Temp) mit trivialer Aufgabe nachweisen; Skripte ggf. korrigieren | D | W0.2 | offen |
+| W0.1 | Workflow-Werkzeuge | Kontext-Hook sichert PLAN/STATUS/08 statt nicht vorhandener Dateien, Hook-README vom Vorprojekt bereinigt, Hook-Tests grün, `.gitattributes` (LF für `*.sh`/`*.py`, da Git autocrlf sonst Shell-Skripte mit CRLF auscheckt) | N | W0.0 | FERTIG a745454 |
+| W0.2 | Projektgerüst | `pyproject.toml`, Paket `src/research/` laut 02, venv, Python-Version entschieden, pytest/Ruff/mypy/Coverage/pre-commit, Marker `live` (Standard aus), lokales Prüfskript, fester Testtemp, typisierte Konfiguration aus `.env` mit Maskierung vertraulicher Felder (E32: `SEC_CONTACT_EMAIL` nie in Logs/Repr/Fehlern, Test dazu) und Sperre für SEC-Live-Abrufe bei Platzhalter | N | W0.0 | FERTIG 736427c |
+| W0.4 | Secret-Schutz | Lokale Commit-Sperre: pre-commit-Prüfung liest vertrauliche Werte (z. B. `SEC_CONTACT_EMAIL`) zur Laufzeit aus `.env` und blockiert Commits, deren Inhalt sie enthält; Scan-Werkzeug für Git-Historie, Berichte und Logs unter `.local/` (gibt nur Fundorte aus, nie den Wert); Tests mit Testwerten (E39) | K | W0.2 | FERTIG 5baccb4 |
+| W0.6 | LIMIT-Erkennung `codex-run.sh` nur bei Exit≠0 und Treffer am Logende | N | W0.5 | FERTIG 05.12.2026 |
+| W0.5 | Secret-Schutz Nachbesserung | Restrisiken Review W0.4 (UTF-16, Schlüssel-Schreibweise, .env-Dekodierfehler, stderr-Filter in Skripten), Test-Isolation (Regression außerhalb Sandbox), Review-Modus codex-run.sh `workspace-write` (E41), Scan vs. Testfixtures | K | W0.4 | FERTIG 2fcc4b2 |
+| W0.3 | Codex-Praxistest | `codex exec` schreibend/lesend, Session-ID, `resume`, Hintergrundmeldung, Sandbox unter Windows (kein Netz, Temp) nachweisen; Skripte ggf. korrigieren | D | – | read-only, Netzsperre, Session-ID, resume: OK 05.12.2026 (E37); schreibend wird mit W0.1 nachgewiesen |
 
 ## v0.1 – Machbarkeit (P0)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
-| M1.1 | Host-Messung | CPU/RAM/Speicher/Windows des App-Hosts und freier Platz für `var/` erfassen | S | W0.2 | offen |
-| M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2 | wartet: SEC-Kontakt in `.env` + Nutzerfreigabe (E23) |
-| M1.3 | yfinance-Spike (E17) | Nutzungsbedingungen prüfen und melden; Feldmatrix verifiziert/unverifiziert/fehlend/veraltet für Kurse, Splits, Dividenden, Fundamentaldaten, Konsens, Ratings, Ziele, Schätzungen; wiederholte Abrufe an ≥ 3 Tagen, Stichproben gegen datierte Originalmeldungen | S | W0.2 | offen |
-| M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | offen (IR-PDFs vorab möglich) |
-| M1.5 | Ollama-Spike (E28) | Verbindung, Modellliste, strukturierte JSON-Ausgabe; alle vorhandenen Modelle mit identischen Aufgaben: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/GPU (`ollama ps`) | S | W0.2 | wartet: Bereitschaft Ollama-PC |
-| M1.6 | RAG-Spike (E28) | Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | offen |
-| M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | offen |
+| M1.1 | Host-Messung | CPU/RAM/Speicher/Windows des App-Hosts und freier Platz für `var/` erfassen | S | – | FERTIG (STATUS, 05.12.2026) |
+| M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2, W0.4 | Skripte FERTIG 3903437; Lauf 1 LIVE 05.12.2026 (STATUS, E44) |
+| M1.3 | yfinance-Spike (E17) | Nutzungsbedingungen prüfen und melden; Feldmatrix verifiziert/unverifiziert/fehlend/veraltet für Kurse, Splits, Dividenden, Fundamentaldaten, Konsens, Ratings, Ziele, Schätzungen; wiederholte Abrufe an ≥ 3 Tagen, Stichproben gegen datierte Originalmeldungen | S | W0.2 | Skripte FERTIG 813aeca; Livelauf Tag 1 05.12.2026 (weitere Tage folgen) |
+| M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | Skripte FERTIG 4f331fe; Livelauf 05.12.2026 |
+| M1.5 | Ollama-Spike (E28) | Strukturierte JSON-Ausgabe (mit/ohne Thinking) und identisches Aufgabenset (Extraktion, belegte Qualitativanalyse mit Gegenbelegen, Klassifikation, Zusammenfassung) für die Kandidaten unten: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/CPU-Auslagerung je Kontextlänge (`/api/ps`) | S | W0.2 | fertig: Lauf 1 ausgewertet (E54) |
+| M1.6 | RAG-Spike (E28) | Embedding-Kandidaten vergleichen (DE/EN, Finanztexte), Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | fertig: BM25 + Embeddings DE/EN (E51, E55) |
+| M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | Bericht fertig (Zwischenbericht 3), Merge nach `main` wartet auf Freigabe |
+
+### Ollama-Modellkandidaten (vorläufig, E33 – Einschätzung, nicht gemessen)
+Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (nach Freigabe geladen). GPU 24 GB VRAM: Modelle ab ca. 19 GB lassen wenig Platz für Kontext.
+| Aufgabe | Kandidaten in M1.5 | Begründung |
+|---|---|---|
+| Qualitative Analyse mit Belegen (Moat, Management, Risiken, Gegenanalyse) | `qwen3.8:27b`, `gemma4:26b-a4b-it-qat`, `gpt-oss:20b`, `gemma4:31b-it-q4_K_M` | stärkste Allzweckmodelle; 26b-a4b und gpt-oss als MoE schnell mit Platz für langen Kontext; 31b dicht, aber knapp im VRAM |
+| Strukturierte Extraktion (Analystenmeldungen, Guidance, Tabellen ins Schema) | `gemma4:26b-a4b-it-qat`, `gpt-oss:20b`, `ministral-3:14b`, `glm-4.7-flash` | schnell, Tool-/JSON-fähig |
+| Klassifikation/Relevanz (Nachrichtenkategorien, Chunk-Vorauswahl) | `gemma4:e4b-it-q4_K_M`, `gemma4:12b-it-q4_K_M`, `ministral-3:14b` | klein und schnell |
+| Lange Dokumente zusammenfassen | `gemma4:26b-a4b-it-qat`, `gpt-oss:20b` | wenig VRAM-Bedarf, damit großer Kontext ohne Auslagerung |
+| Späterer Chat (D17/D18) | `gpt-oss:20b`, `gemma4:26b-a4b-it-qat`; ohne Ollama-PC: `gemma4:e4b` als Referenz | Antwortzeit, Größe |
+| Nur Vergleich/Referenz | `nemotron-cascade-2:30b-a3b`, `deepseek-r1:14b` | Nemotron 22,6 GB sehr knapp; R1 älter, langes Thinking |
+| Nicht für App-Aufgaben | `qwen3-coder:30b`, `devstral-small-2:24b`, `north-mini-code-1.0` | Code-Modelle |
+| Embeddings (RAG) | `bge-m3` (1,08 GB), `qwen3-embedding:0.6b` (0,60 GB), `embeddinggemma` (0,58 GB) – geladen 05.12.2026 | mehrsprachig DE/EN; Auswahl per Retrieval-Test in M1.6 |
 
 ## v0.2 – Daten (P1)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
-| M2.1 | Datenverträge | Typisierte Domänenmodelle (Company, Security, Filing, Fact, Price, CorporateAction, SourceSnapshot, Provenienz) | K | M1.7 | offen |
-| M2.2 | Speicher | DuckDB-Schema mit Migrationen, ein koordinierter Writer-Service, Rohdatenarchiv mit Hash, Revisionen, As-of-Abfrage | K | M2.1 | offen |
-| M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | offen |
-| M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | offen |
-| M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | offen |
+| M2.1 | Datenverträge | Typisierte Domänenmodelle (Company, Security, Filing, Fact, Price, CorporateAction, SourceSnapshot, Provenienz) | K | M1.7 | FERTIG e5a8dc4 |
+| M2.2 | Speicher | DuckDB-Schema mit Migrationen, ein koordinierter Writer-Service, Rohdatenarchiv mit Hash, Revisionen, As-of-Abfrage | K | M2.1 | fertig (55d9534) |
+| M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | fertig (06d2b92) |
+| M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | fertig (E52) |
+| M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | läuft (E53) |
 | M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | offen |
 | M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | offen |
 | M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | offen |
 | M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | offen |
+| M2.11 | Frühe Datenansicht | Einfache Streamlit-Ansicht als reiner API-Client: Firmen der Testliste, Fakten mit Periode/Einheit/Quelle/Abrufzeit, Kurse, Datenqualität, Jobstatus – für frühes Nutzerfeedback (E36) | N | M2.8 | offen |
 | M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.8 | offen |
 
 ## v0.3 – Fundamentalanalyse
@@ -50,6 +69,7 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | M3.4 | Sektoren und Profile | Offene 11-Sektoren-Taxonomie, Unterprofile, Nichtanwendbarkeit Banken/Versicherer/REIT | K | M3.2 | offen |
 | M3.5 | Scores | Quality, Growth, Financial Health, Risk, Data Quality mit Abdeckung und effektiven Gewichten, Profile konfigurierbar | K | M3.3, M3.4 | offen |
 | M3.6 | API Kennzahlen/Scores | Endpunkte und Vertragstests | K | M3.5 | offen |
+| M3.7 | Kennzahlenansicht | Datenansicht um Kennzahlen, Trends, Scores mit Formel/Inputs/Quelle erweitern; Nutzerfeedback v0.3 (E36) | N | M3.6, M2.11 | offen |
 
 ## v0.4 – Quantitatives MVP
 | ID | Paket | Ziel | Klasse | Abhängig | Status |
@@ -60,7 +80,7 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | M4.4 | Reverse DCF, EPV, Renditeprojektion | 3/5/10 Jahre, Sicherheitsmarge | K | M4.3 | offen |
 | M4.5 | Valuation-/Investment-Score | Optionaler Investment Score, Profile, keine externen Meinungen | K | M4.1–M4.4 | offen |
 | M4.6 | Analyse-Snapshots | Reproduzierbare Läufe, Neuberechnungsregeln E11 (max. täglich kursgetrieben) | K | M4.5 | offen |
-| M4.7 | Streamlit-UI | Übersicht, Fundamentaldaten, Bewertung, Datenqualität/Quellen; reiner API-Client, Handy-tauglich | N | M4.6 | offen |
+| M4.7 | Streamlit-UI | Frühe Ansicht zum MVP ausbauen: Übersicht, Fundamentaldaten, Bewertung, Datenqualität/Quellen; reiner API-Client, Handy-tauglich | N | M4.6, M3.7 | offen |
 | M4.8 | LAN-Betrieb | Start/Stop-Skripte, Bindung, Zugriffsschutz, Backup/Restore Grundstufe | K | M4.7 | offen |
 | M4.9 | Abnahme v0.4 | Volle Suite, Zwischenbericht, Nutzertest des klickbaren MVP (E06-Feedback), Merge nach `main` nach Freigabe | D | M4.1–M4.8 | offen |
 
@@ -75,11 +95,29 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | v1.0 US-Plattform | Ressourcenmessung, Entscheidungsvorlage S&P 500 (Nutzerfreigabe), US-Abnahme 07 |
 | v2.0 Europa | ESEF/IFRS, ISIN, Mehrwährung |
 
+## Backlog (vereinbart, nach v1.0 bzw. ohne festen Meilenstein – bleibt erhalten, E35)
+| Thema | Herkunft |
+|---|---|
+| Unternehmenschat mit RAG, strukturierten Finanzdaten, Quellen und Stichtagen | D17, 12 |
+| Alternative lokale KI-Laufzeiten (llama.cpp, llama-cpp-python, LM Studio, MLX-LM), kleines Modell ohne Ollama-PC, lokales Query-Embedding | D18, 12 |
+| Backtesting mit Point-in-time-Daten, Analystentrefferquote | 05, 06, E20 |
+| Portfolioanalyse, kurzfristige/technische Analyse, weltweite Abdeckung | F09, P6 |
+| Weitere Benachrichtigungskanäle (E-Mail, Telegram, ntfy) | E16 |
+| SOTP, Residual Income, weitere Bewertungsmodelle | E04/05 |
+| Nasdaq 100, Russell 1000/2000, historische Indexmitgliedschaft | E09 |
+| Weitere Datenanbieter (Finnhub, FMP u. a.) nach Prüfung von Lizenz/Limits | 03, 06 |
+| Weitere Nachrichtenmedien über offizielle Quellen hinaus | E15 |
+| Alternative Web-Oberfläche (React/Vue) auf derselben API | E06 |
+| Europa (v2.0) | E20 |
+
 ## Nutzertests / Freigaben
 | Wann | Inhalt | Vorbedingung | Status |
 |---|---|---|---|
-| vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | offen |
-| vor M1.2 | SEC-Kontakt in `.env` + Freigabe | – | offen |
-| vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | offen |
+| vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | erteilt 05.12.2026 |
+| vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) in `.env` | – | erledigt 05.12.2026 (E39) |
+| vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden | – | erledigt 05.12.2026 (3 Modelle geladen) |
+| vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
+| nach M2.11 | Frühe Datenansicht ansehen, Rückmeldung (optional, blockiert nicht) | Testlisten-Daten importiert | offen |
+| nach M3.7 | Kennzahlenansicht ansehen, Rückmeldung (optional) | – | offen |
 | M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | offen |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |

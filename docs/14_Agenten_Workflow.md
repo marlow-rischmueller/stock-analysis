@@ -55,7 +55,8 @@ pytest, Ruff, mypy, Coverage.py, pre-commit, lokales Prüfskript (keine Remote-C
 ## Netzwerk und Live-Zugriffe (E23)
 Codex arbeitet ohne Netzwerk. Live-Abrufe der Spikes startet der Manager im freigegebenen Rahmen (Testliste, SEC ≤ 2 Anfragen/s
 mit User-Agent, yfinance nach Prüfung der Nutzungsbedingungen, wenige IR-Beispieldokumente, Ollama-PC nur nach
-Bereitschaftsmeldung). **SEC-Zugriffe erst, wenn der Nutzer die Kontaktadresse in `.env` ergänzt und freigegeben hat.**
+Bereitschaftsmeldung). **SEC-Zugriffe erst, wenn der Nutzer die Kontaktadresse in `.env` ergänzt und freigegeben hat** (E32: Adresse nie in Git,
+Berichten, Logs; die übrige Entwicklung wird dadurch nicht blockiert). Änderungen am Ollama-PC (z. B. Modelle laden) nur mit Freigabe.
 Rohantworten unverändert unter `var/` (nicht in Git); daraus geprüfte kleine Fixtures. Paketinstallation (pip) durch den Manager,
 nur kostenfreie Open-Source-Pakete, gepinnt; neue Abhängigkeiten im Auftrag benannt.
 
