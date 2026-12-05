@@ -5,7 +5,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** W0.5 Nachbesserung per resume (Session `01a24702-c440-7173-95c2-4ef9f18846bf`, `.local/prompts/W0.5-fix-1.md`): 2 Tests scheitern außerhalb Sandbox (GIT_CEILING_DIRECTORIES wirkt nicht, wenn cwd selbst die Grenze ist). Commits 1–2 von W0.5 bereits durch Manager.
+- **Läuft:** W0.5 Nachbesserung 2 per resume (Session `01a24702`, `.local/prompts/W0.5-fix-2.md`): Review 1 (`01a2470d`) KEINE FREIGABE – Ruff/pytest zitieren Quelltext inkl. Kontaktwert auf stdout → alle Ausgaben von check.sh/secret-guard.sh filtern, secret-guard-Hook zuerst. Danach Review 2. Zwischenbericht-Entwurf `.local/berichte/zwischenbericht-01.html`.
 - **Nächster Schritt:** W0.5 Review → Merge → Zwischenbericht (Secret-Schutz); dann M1.3 (Auftrag `.local/prompts/M1.3-impl-1.md` bereit, yfinance 1.8.0 in .venv), M1.4, M1.5-Skripte offline; Ollama-PC beim Nutzer anfragen, wenn Skripte fertig.
 - **Wartet auf Nutzer:**
   - nichts Blockierendes. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
@@ -16,6 +16,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-05 W0.5 Review 1 `01a2470d` KEINE FREIGABE (stdout-Leak über Werkzeugausgaben); 7 Auftragspunkte bestätigt behoben. Nebenbefund Werkzeug: codex-run.sh meldet „LIMIT“, wenn das Protokoll Testtext mit „usage limit“ enthält → später enger fassen.
 - 2026-12-05 W0.4 Codex `01a246f8`, Review `01a246fe` FREIGABE mit 4 Restrisiken; Merge `5baccb4`. Nach Merge auf develop 59/60 (Test hängt von Sandbox ab) → W0.5. Leak-Scan mit echter `.env`: Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 Fund (erwartete Chat-Zusammenfassung), Wert nicht ausgegeben.
 - 2026-12-05 W0.2 Codex `01a246f1` (Commits Manager), Review `01a246f5` FREIGABE mit 2 Restrisiken (Exception-Kette/`model_validate*` können Kontakt in `.errors()` zeigen) → in W0.4 behoben; Merge `736427c`; check.sh 21/21, Coverage 100 %.
 - 2026-12-05 W0.1 impl+fix Codex `01a246e4` (Commits durch Manager, E40), Review `01a246ee` FREIGABE, Merge `a745454`; Hook-Tests 40/40 auf develop.
