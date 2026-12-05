@@ -13,19 +13,32 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 |---|---|---|---|---|---|
 | W0.0 | Steuerdateien | Workflow einpassen, Doku anpassen, PLAN/HANDOFF/STATUS, `.env.example`, initialer Commit, `develop` | D | – | FERTIG (siehe HANDOFF) |
 | W0.1 | Workflow-Werkzeuge | Kontext-Hook sichert PLAN/STATUS/08 statt nicht vorhandener Dateien, Hook-README vom Vorprojekt bereinigt, Hook-Tests grün, `.gitattributes` (LF für `*.sh`/`*.py`, da Git autocrlf sonst Shell-Skripte mit CRLF auscheckt) | N | W0.0 | offen |
-| W0.2 | Projektgerüst | `pyproject.toml`, Paket `src/research/` laut 02, venv, Python-Version entschieden, pytest/Ruff/mypy/Coverage/pre-commit, Marker `live` (Standard aus), lokales Prüfskript, fester Testtemp, Konfiguration aus `.env` | N | W0.0 | offen |
+| W0.2 | Projektgerüst | `pyproject.toml`, Paket `src/research/` laut 02, venv, Python-Version entschieden, pytest/Ruff/mypy/Coverage/pre-commit, Marker `live` (Standard aus), lokales Prüfskript, fester Testtemp, typisierte Konfiguration aus `.env` mit Maskierung vertraulicher Felder (E32: `SEC_CONTACT_EMAIL` nie in Logs/Repr/Fehlern, Test dazu) und Sperre für SEC-Live-Abrufe bei Platzhalter | N | W0.0 | offen |
 | W0.3 | Codex-Praxistest | `codex exec` schreibend/lesend, Session-ID, `resume`, Hintergrundmeldung, Sandbox unter Windows (kein Netz, Temp) mit trivialer Aufgabe nachweisen; Skripte ggf. korrigieren | D | W0.2 | offen |
 
 ## v0.1 – Machbarkeit (P0)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
 | M1.1 | Host-Messung | CPU/RAM/Speicher/Windows des App-Hosts und freier Platz für `var/` erfassen | S | W0.2 | offen |
-| M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2 | wartet: SEC-Kontakt in `.env` + Nutzerfreigabe (E23) |
+| M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2 | Offline-Teile offen; echte SEC-Abrufe wartet: Adresse in `.env` + Freigabe (E23, E32) |
 | M1.3 | yfinance-Spike (E17) | Nutzungsbedingungen prüfen und melden; Feldmatrix verifiziert/unverifiziert/fehlend/veraltet für Kurse, Splits, Dividenden, Fundamentaldaten, Konsens, Ratings, Ziele, Schätzungen; wiederholte Abrufe an ≥ 3 Tagen, Stichproben gegen datierte Originalmeldungen | S | W0.2 | offen |
 | M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | offen (IR-PDFs vorab möglich) |
-| M1.5 | Ollama-Spike (E28) | Verbindung, Modellliste, strukturierte JSON-Ausgabe; alle vorhandenen Modelle mit identischen Aufgaben: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/GPU (`ollama ps`) | S | W0.2 | offen (Ollama-PC bereit gemeldet 05.12.2026) |
-| M1.6 | RAG-Spike (E28) | Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | offen |
+| M1.5 | Ollama-Spike (E28) | Strukturierte JSON-Ausgabe (mit/ohne Thinking) und identisches Aufgabenset (Extraktion, belegte Qualitativanalyse mit Gegenbelegen, Klassifikation, Zusammenfassung) für die Kandidaten unten: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/CPU-Auslagerung je Kontextlänge (`/api/ps`) | S | W0.2 | offen (Ollama erreichbar, Bestand gesichtet 05.12.2026) |
+| M1.6 | RAG-Spike (E28) | Embedding-Kandidaten vergleichen (DE/EN, Finanztexte), Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | wartet: Embedding-Modell auf Ollama-PC (Freigabe zum Laden) |
 | M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | offen |
+
+### Ollama-Modellkandidaten (vorläufig, E33 – Einschätzung, nicht gemessen)
+Bestand 05.12.2026: Ollama 0.40.13, 13 Modelle, **kein Embedding-Modell**. GPU 24 GB VRAM: Modelle ab ca. 19 GB lassen wenig Platz für Kontext.
+| Aufgabe | Kandidaten in M1.5 | Begründung |
+|---|---|---|
+| Qualitative Analyse mit Belegen (Moat, Management, Risiken, Gegenanalyse) | `qwen3.8:27b`, `gemma4:26b-a4b-it-qat`, `gpt-oss:20b`, `gemma4:31b-it-q4_K_M` | stärkste Allzweckmodelle; 26b-a4b und gpt-oss als MoE schnell mit Platz für langen Kontext; 31b dicht, aber knapp im VRAM |
+| Strukturierte Extraktion (Analystenmeldungen, Guidance, Tabellen ins Schema) | `gemma4:26b-a4b-it-qat`, `gpt-oss:20b`, `ministral-3:14b`, `glm-4.7-flash` | schnell, Tool-/JSON-fähig |
+| Klassifikation/Relevanz (Nachrichtenkategorien, Chunk-Vorauswahl) | `gemma4:e4b-it-q4_K_M`, `gemma4:12b-it-q4_K_M`, `ministral-3:14b` | klein und schnell |
+| Lange Dokumente zusammenfassen | `gemma4:26b-a4b-it-qat`, `gpt-oss:20b` | wenig VRAM-Bedarf, damit großer Kontext ohne Auslagerung |
+| Späterer Chat (D17/D18) | `gpt-oss:20b`, `gemma4:26b-a4b-it-qat`; ohne Ollama-PC: `gemma4:e4b` als Referenz | Antwortzeit, Größe |
+| Nur Vergleich/Referenz | `nemotron-cascade-2:30b-a3b`, `deepseek-r1:14b` | Nemotron 22,6 GB sehr knapp; R1 älter, langes Thinking |
+| Nicht für App-Aufgaben | `qwen3-coder:30b`, `devstral-small-2:24b`, `north-mini-code-1.0` | Code-Modelle |
+| Embeddings (RAG) | fehlt – Vorschlag zum Laden: `bge-m3`, `qwen3-embedding` (kleine Variante), `embeddinggemma` | mehrsprachig DE/EN; Auswahl per Retrieval-Test in M1.6 |
 
 ## v0.2 – Daten (P1)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
@@ -79,7 +92,8 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | Wann | Inhalt | Vorbedingung | Status |
 |---|---|---|---|
 | vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | offen |
-| vor M1.2 | SEC-Kontakt in `.env` + Freigabe | – | offen |
+| vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) vom Nutzer in `.env` + Freigabe; blockiert nur echte SEC-Abrufe | – | offen |
+| vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden (je ca. 0,3–1,5 GB) | – | offen |
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
 | M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | offen |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |

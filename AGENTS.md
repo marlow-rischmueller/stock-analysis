@@ -13,7 +13,8 @@ Anerkannte Finanzformeln, Methoden, vorläufige Standardparameter und Schwellenw
 - Einfachster tragfähiger Ansatz zuerst, Tests zuerst, kleine Commits mit sprechender Nachricht (Paket-ID).
 - Kein Push, kein Merge, keine neuen Abhängigkeiten außer im Auftrag genannten, keine Netzwerkzugriffe, keine Hardware.
 - Nicht ändern: `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/STATUS.md`, `docs/BEREINIGUNG.md`, `docs/08_Entscheidungen.md`, `CLAUDE.md`, `AGENTS.md` (nur der Manager).
-- Nie ändern/löschen: `var/` (Rohdaten, Datenbank), `.env`.
+- Nie ändern/löschen: `var/` (Rohdaten, Datenbank), `.env`. `.env` nie lesen, ausgeben oder in Tests verwenden; Tests nutzen Platzhalterwerte.
+- `SEC_CONTACT_EMAIL` und daraus gebildete User-Agents nie loggen, in Berichte, Fehlermeldungen, Rohdaten-Metadaten oder Fixtures schreiben (E32); Konfiguration maskiert sie.
 - Testtemp: den im Auftrag genannten `TEMP`/`TMP` verwenden, kein eigenes `--basetemp`.
 - Browser: nur Firefox; nie Edge/Chrome/Chromium starten (Windows-Kontosperre). Eine Instanz je Testsitzung.
 - Bericht kurz laut Auftrag: Commits, Red/Green-Nachweis (Befehl + Kurzausgabe), Testzahlen, Abweichungen, gewählte Parameter mit Quelle, offene Punkte.

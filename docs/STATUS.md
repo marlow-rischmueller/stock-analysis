@@ -16,6 +16,7 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 | M1.2 SEC | – | NOT_RUN | – |
 | M1.3 yfinance-Feldmatrix | – | NOT_RUN | – |
 | M1.4 MarkItDown | – | NOT_RUN | – |
+| M1.5 Ollama erreichbar, Bestand | Ollama 0.40.13, 13 Modelle (Liste in PLAN), kein Embedding-Modell, kein Modell geladen | LIVE 2026-12-05 | `/api/version`, `/api/tags`, `/api/show`, `/api/ps` vom App-Host |
 | M1.5 Ollama-Modellvergleich | – | NOT_RUN | – |
 | M1.6 RAG | – | NOT_RUN | – |
 
