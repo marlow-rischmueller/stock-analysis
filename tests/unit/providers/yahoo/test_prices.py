@@ -5,7 +5,7 @@ import os
 import socket
 import subprocess
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -130,9 +130,12 @@ def test_week_bases_rounding_provenance_archive_and_idempotence(setup):
     actions = repo.corporate_actions("security")
     assert len(actions) == 1 and actions[0].dividend == Decimal("0.5")
     assert actions[0].provenance.original_field == "Dividends"
-    service.update(SECURITY)
+    second = service.update(SECURITY)
     assert len(repo.prices("security", basis=PriceBasis.UNADJUSTED)) == 5
     assert len(repo.corporate_actions("security")) == 1
+    history = repo.price_revisions("security", date(2025, 1, 10), basis=PriceBasis.UNADJUSTED)
+    assert len(history) == 2
+    assert history[-1].provenance.snapshot_id == second.snapshots[0].id
     assert source.calls[3][2] == date(2024, 12, 27)  # 10 weekdays before Jan 10
     assert clock.time >= 5
 
@@ -142,17 +145,28 @@ def test_revision_preserves_old_adjusted_close_and_uses_one_batch(setup, monkeyp
     calls = []
     write = repo.write_batch
     monkeypatch.setattr(repo, "write_batch", lambda models: (calls.append(1), write(models)))
-    service.update(SECURITY)
+    original = service.update(SECURITY)
     source.value = response("revision")
-    service.update(SECURITY)
-    service.update(SECURITY)
+    service.now = lambda: NOW + timedelta(days=1)
+    revised = service.update(SECURITY)
+    source.value = response()
+    service.now = lambda: NOW + timedelta(days=2)
+    returned = service.update(SECURITY)
     assert len(calls) == 3
-    adjusted = repo.prices("security", basis=PriceBasis.SPLIT_AND_DIVIDEND_ADJUSTED)
-    assert [p.close for p in adjusted if p.trading_day == date(2025, 1, 10)] == [
+    basis = PriceBasis.SPLIT_AND_DIVIDEND_ADJUSTED
+    adjusted = repo.price_revisions("security", date(2025, 1, 10), basis=basis)
+    assert [p.close for p in adjusted] == [
         Decimal("104"),
         Decimal("103.5"),
+        Decimal("104"),
     ]
-    assert len({p.provenance.snapshot_id for p in adjusted}) == 2
+    assert [p.provenance.snapshot_id for p in adjusted] == [
+        original.snapshots[0].id,
+        revised.snapshots[0].id,
+        returned.snapshots[0].id,
+    ]
+    assert repo.prices("security", basis=basis)[-1] == adjusted[-1]
+    assert repo.prices_as_of("security", NOW + timedelta(days=1), basis=basis)[-1] == adjusted[1]
 
 
 def test_splits_nan_eur_and_exchange_date(setup):
@@ -177,6 +191,25 @@ def test_exact_split(value, expected):
 def test_invalid_split(value):
     with pytest.raises(PriceError):
         split_ratio(value)
+
+
+@pytest.mark.parametrize("value", [0.3333333, "1001", "0.0001"])
+def test_split_must_be_a_simple_exact_fraction(value):
+    with pytest.raises(PriceError):
+        split_ratio(value)
+
+
+def test_split_limit_configurable_and_applied_after_reduction(setup):
+    assert split_ratio("1500/1000", max_component=3) == (3, 2)
+    assert split_ratio("1001", max_component=1001) == (1001, 1)
+    with pytest.raises(PriceError):
+        split_ratio(1.5, max_component=2)
+    service, source, repo, archive, clock = setup
+    source.value = response("edge", "europe")
+    service.split_max_component = 2
+    with pytest.raises(PriceError):
+        service.update(SECURITY)
+    assert repo.corporate_actions("security") == ()
 
 
 def test_missing_currency_archived_without_partial_prices(setup):
