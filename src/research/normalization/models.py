@@ -107,6 +107,14 @@ class NormalizationConfig(NormalizationModel):
     windows: PeriodWindows = PeriodWindows()
     derive_liabilities: bool = True
     derive_gross_profit: bool = True
+    derive_equity: bool = True
+    noncontrolling_interest_tags: tuple[Text, ...] = (
+        "us-gaap:MinorityInterest",
+        "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+        "us-gaap:NetIncomeLossAttributableToNoncontrollingInterest",
+        "us-gaap:ComprehensiveIncomeNetOfTaxAttributableToNoncontrollingInterest",
+        "us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount",
+    )
     sector_profiles: tuple[SectorProfile, ...] = DEFAULT_PROFILES
     fiscal_projection_years: Annotated[int, Field(strict=True, ge=0, le=2)] = 1
 
@@ -149,6 +157,7 @@ class NormalizedValue(NormalizationModel):
     formula: Text | None = None
     selected_tags: tuple[Text, ...] = ()
     inputs: tuple[FinancialFact, ...] = ()
+    assumptions: tuple[Text, ...] = ()
 
     @model_validator(mode="after")
     def consistent_value(self) -> Self:

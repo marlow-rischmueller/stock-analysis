@@ -101,6 +101,7 @@ def _derived(
     formula: str,
     *,
     subtract: bool,
+    assumptions: tuple[str, ...] = (),
 ) -> NormalizedValue:
     decimals = tuple(v.value for v in inputs)
     assert all(isinstance(v, Decimal) for v in decimals)
@@ -125,6 +126,9 @@ def _derived(
         formula=formula,
         selected_tags=tuple(dict.fromkeys(t for v in inputs for t in v.selected_tags)),
         inputs=tuple(facts),
+        assumptions=tuple(
+            dict.fromkeys((*assumptions, *(a for v in inputs for a in v.assumptions)))
+        ),
     )
 
 
@@ -195,6 +199,9 @@ def _cross_metric(
     left: str,
     right: str,
     na_metrics: frozenset[str],
+    *,
+    subtract: bool = True,
+    reported_only: bool = False,
 ) -> None:
     if target in na_metrics or not {target, left, right} <= all_series.keys():
         return
@@ -206,13 +213,72 @@ def _cross_metric(
             _present(lhs)
             and rhs is not None
             and _present(rhs)
+            and (not reported_only or lhs.status == rhs.status == "reported")
             and lhs.unit == rhs.unit == definitions[target].unit
             and (current is None or not _present(current))
         ):
             _store(
                 output,
                 _derived(
-                    definitions[target], period, (lhs, rhs), f"{left} - {right}", subtract=True
+                    definitions[target],
+                    period,
+                    (lhs, rhs),
+                    f"{left} {'-' if subtract else '+'} {right}",
+                    subtract=subtract,
+                ),
+            )
+
+
+def _equity(
+    series: dict[str, Series],
+    definitions: dict[str, MetricMapping],
+    published: tuple[FinancialFact, ...],
+    config: NormalizationConfig,
+    na_metrics: frozenset[str],
+) -> None:
+    # Both directions require original reported inputs, so no circular inference is possible.
+    _cross_metric(
+        series,
+        definitions,
+        "equity",
+        "equity_including_noncontrolling",
+        "noncontrolling_interest",
+        na_metrics,
+        reported_only=True,
+    )
+    _cross_metric(
+        series,
+        definitions,
+        "equity_including_noncontrolling",
+        "equity",
+        "noncontrolling_interest",
+        na_metrics,
+        subtract=False,
+        reported_only=True,
+    )
+    target = "equity_including_noncontrolling"
+    if target in na_metrics or not {target, "equity"} <= series.keys():
+        return
+    detection_tags = set(config.noncontrolling_interest_tags)
+    # Mapping overrides must also guard assumptions if they introduce another NCI tag.
+    for metric in (target, "noncontrolling_interest"):
+        if metric in definitions:
+            detection_tags.update(definitions[metric].tags)
+    if any(_tag(f) in detection_tags for f in published):
+        return
+    assumption = "no_noncontrolling_interest_reported"
+    for period, equity in series["equity"].items():
+        current = series[target].get(period)
+        if equity.status == "reported" and (current is None or not _present(current)):
+            _store(
+                series[target],
+                _derived(
+                    definitions[target],
+                    period,
+                    (equity,),
+                    f"equity (assumption: {assumption})",
+                    subtract=False,
+                    assumptions=(assumption,),
                 ),
             )
 
@@ -460,6 +526,14 @@ def normalize(
         )
         for d in mapping.metrics
     }
+    if config.derive_equity:
+        _equity(
+            series,
+            definitions,
+            tuple(f for f in original if f.filed_at <= cutoff),
+            config,
+            na_metrics,
+        )
     if config.derive_liabilities:
         _cross_metric(
             series,

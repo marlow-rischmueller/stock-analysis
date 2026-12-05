@@ -57,7 +57,7 @@ passendem numerischem Wert und passender Einheit/Währung. Einheitenkonflikte
 ergeben eine begründete Lücke. Die Tag-Kette ist eine Auswahl, keine Addition:
 insbesondere Debt-Varianten und Abschreibungsdefinitionen unterscheiden sich
 inhaltlich; der gewählte Originaltag bleibt sichtbar. Eigenkapital mit und ohne
-Minderheiten sind getrennte Kennzahlen und ersetzen einander nicht.
+Minderheiten sind getrennte Kennzahlen; ihre zulässigen Ableitungen stehen unten.
 
 Tag-Referenz: FASB US-GAAP Financial Reporting Taxonomy,
 <https://xbrl.fasb.org/us-gaap/2025/>; ältere Companyfacts verwenden auch
@@ -75,7 +75,7 @@ Familie konservativ als identische gewählte Tags (bei Formeln das identische
 Tag-Tupel). Der gemeinsame YTD-Start, lückenlose Anschlüsse und eine verbleibende
 Quartalsdauer sind Pflicht. Unterschiedliche Filings sind erlaubt: jeder Input
 ist seine letzte zum Stichtag bekannte Revision, nicht zwingend dasselbe Filing.
-Keine Subtraktion für per_share, shares oder instant. TTM erfordert vier
+Keine Quartalsdifferenzbildung für per_share, shares oder instant. TTM erfordert vier
 lückenlose diskrete Quartale derselben Familie bis zum neuesten bekannten
 Unternehmensquartal; ältere vollständige Ketten werden nicht als aktuell
 ausgegeben. EPS-TTM summiert ausschließlich vier direkt berichtete Quartale;
@@ -89,6 +89,34 @@ und Einheiten. Keine Ersetzung der Minderheiten durch null. `derived`, Formel
 und unveränderte Eingangsfakten einschließlich Tag, Accession, filed und
 Snapshot-Provenienz machen jede Ableitung nachvollziehbar. Decimal-Arithmetik
 richtet alle Nachkommastellen aus und ist unabhängig vom Aufrufer-Kontext (E49).
+
+Eigenkapital-Fallbacks nach Manager-Befund AMZN/CAT (`derive_equity`, abschaltbar):
+Berichtetes `equity_including_noncontrolling` hat je Periode Vorrang. Sonst wird
+es aus berichtetem `equity + noncontrolling_interest` berechnet;
+`noncontrolling_interest` verwendet `us-gaap:MinorityInterest`. Umgekehrt darf
+`equity = equity_including_noncontrolling - noncontrolling_interest` nur aus
+zwei berichteten Werten berechnet werden. Beide Formeln verlangen dieselbe
+Periode und Einheit; abgeleitete Gegenstücke werden nicht als Inputs eingesetzt.
+
+Fehlt der Minderheitenwert, darf berichtetes `equity` nur dann als inklusives
+Eigenkapital übernommen werden, wenn **kein bis zum Stichtag veröffentlichter
+Eingangsfakt der Firma** einen konfigurierten Minderheiten-Tag enthält, auch
+nicht in einer anderen Periode oder Einheit. Auch ein berichteter Nullwert
+sperrt diese Annahme; erst später veröffentlichte Tags beeinflussen frühere
+Stichtage nicht. Die konfigurierbare Liste `noncontrolling_interest_tags` enthält
+standardmäßig `MinorityInterest`,
+`StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest`,
+`NetIncomeLossAttributableToNoncontrollingInterest`,
+`ComprehensiveIncomeNetOfTaxAttributableToNoncontrollingInterest` und
+`RedeemableNoncontrollingInterestEquityCarryingAmount`, jeweils mit `us-gaap:`.
+Zusätzlich sperren die Tags der aktiven Mappings für inklusives Eigenkapital
+und Minderheiten die Annahme. Individuelle Tags lassen sich ausdrücklich in
+die Liste aufnehmen. Diese Übernahme bleibt `derived`; die Formel benennt
+`no_noncontrolling_interest_reported`, ebenso das Herkunftsfeld `assumptions`.
+Die Annahme wird an Folgeableitungen wie `liabilities` weitergegeben.
+Es wird kein numerischer Minderheitenwert null erzeugt. Grundlage ist die
+beobachtete Tag-Abdeckung der übergebenen Fakten, kein Nachweis fehlender
+Minderheitsbeteiligungen in sämtlichen Originalberichten.
 
 Vorzeichen bleiben unverändert, auch Verluste und negative Capex. US-GAAP
 `PaymentsTo...` ist normalerweise ein positiver Zahlungsabfluss: bei späterem
@@ -127,6 +155,15 @@ Abdeckung, nicht null als Finanzwert. Berichte enthalten keine Rohantworten.
 Die Ausgabe wird exklusiv neu angelegt, vorhandene Dateien nie überschrieben;
 Elternverzeichnis muss existieren. Fehler liefern CLI-Exitcode 2 ohne Rohdaten.
 Keine Settings, Speicherverbindungen, Downloads oder Kontaktinformationen.
+
+Offene Parser-Grenze (Manager-Echtdatenbefund): M2.3 überspringt Fakten ohne `fy`
+als `missing_fy`, vor allem 8-K-Neudarstellungen, DEF 14A und
+424B2-Gebührentabellen. Die Normalisierung erhält diese Fakten daher nicht;
+8-K-Recasts fehlen auch bei passendem Stichtag in der Revisionsauswahl.
+Ältere, eingelesene 10-K/10-Q-Werte bleiben maßgeblich, bis eine eingelesene
+Revision vorliegt. Ebenso ist die Minderheiten-Tag-Prüfung auf die eingelesenen
+Fakten begrenzt. Das erfordert später eine ausdrückliche Parser-/Vertragsentscheidung;
+M2.3 und seine Überspringstatistik bleiben in diesem Paket unverändert.
 
 Offen für spätere Pakete: Dimensionen/Aktienklassen und individuelle Tags über
 Filing-iXBRL, Fremdwährungen, belastbare Kalender bei Umstellungen, Persistenz

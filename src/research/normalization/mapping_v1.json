@@ -22,6 +22,7 @@
     {"metric":"current_liabilities","tags":["us-gaap:LiabilitiesCurrent"],"unit_type":"monetary","period_type":"instant"},
     {"metric":"equity","tags":["us-gaap:StockholdersEquity"],"unit_type":"monetary","period_type":"instant"},
     {"metric":"equity_including_noncontrolling","tags":["us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],"unit_type":"monetary","period_type":"instant"},
+    {"metric":"noncontrolling_interest","tags":["us-gaap:MinorityInterest"],"unit_type":"monetary","period_type":"instant"},
     {"metric":"liabilities_and_equity","tags":["us-gaap:LiabilitiesAndStockholdersEquity"],"unit_type":"monetary","period_type":"instant"},
     {"metric":"cash","tags":["us-gaap:CashAndCashEquivalentsAtCarryingValue"],"unit_type":"monetary","period_type":"instant"},
     {"metric":"long_term_debt","tags":["us-gaap:LongTermDebt","us-gaap:LongTermDebtAndCapitalLeaseObligations","us-gaap:LongTermDebtNoncurrent","us-gaap:LongTermDebtAndCapitalLeaseObligationsNoncurrent"],"unit_type":"monetary","period_type":"instant"},
