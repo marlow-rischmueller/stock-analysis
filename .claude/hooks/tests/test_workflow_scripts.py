@@ -30,13 +30,52 @@ class WorkflowScriptTests(unittest.TestCase):
         prompts.mkdir(parents=True)
         (prompts / "test.md").write_text("Testauftrag\n", encoding="utf-8")
 
-    def run_script(self, script, *args, prelude=""):
+    def run_script(self, script, *args, prelude="", check=True):
         env = dict(os.environ, WORKFLOW_SCRIPT=(ROOT / "tools/workflow" / script).as_posix(),
-                   WORKFLOW_CAPTURE=(self.tmp / "arguments.bin").as_posix())
+                   WORKFLOW_CAPTURE=(self.tmp / "arguments.bin").as_posix(),
+                   WORKFLOW_FAKE_LOG=(self.tmp / "fake.log").as_posix(),
+                   WORKFLOW_FAKE_BIN=(self.tmp / "bin").as_posix())
         return subprocess.run(
             ["bash", "-c", prelude + '\nsource "$WORKFLOW_SCRIPT" "$@"', "test", *args],
-            cwd=self.repo, env=env, capture_output=True, encoding="utf-8", check=True,
+            cwd=self.repo, env=env, capture_output=True, encoding="utf-8", check=check,
         )
+
+    def test_run_reports_limit_only_on_failure_in_last_40_lines(self):
+        fake_bin = self.tmp / "bin"
+        fake_bin.mkdir()
+        fake_codex = fake_bin / "codex"
+        cases = (
+            ("early_success", 0, "usage limit\n" + "Quelltext\n" * 40, False),
+            ("late_failure", 1, "You've hit your usage limit\n", True),
+            ("other_failure", 1, "Anderer Fehler\n", False),
+            ("late_success", 0, "usage limit\n", False),
+            ("early_failure", 1, "usage limit\n" + "Quelltext\n" * 40, False),
+            ("line_40", 1, "USAGE LIMIT\n" + "Quelltext\n" * 39, True),
+        )
+        for mode in ("impl", "review", "resume"):
+            for name, rc, log, limited in cases:
+                with self.subTest(mode=mode, case=name):
+                    fake_codex.write_text(
+                        '#!/usr/bin/env bash\ncat "$WORKFLOW_FAKE_LOG"\n'
+                        f"exit {rc}\n", encoding="utf-8", newline="\n",
+                    )
+                    fake_codex.chmod(0o755)
+                    (self.tmp / "fake.log").write_text(
+                        "session id: abc123\n" + log, encoding="utf-8",
+                    )
+                    (self.reviews / "test.out").write_text("Bericht\n", encoding="utf-8")
+                    result = self.run_script(
+                        "codex-run.sh", mode, "test", self.wt.as_posix(), "abc123", "Weiter",
+                        prelude='export PATH="$(cd -- "$WORKFLOW_FAKE_BIN" && pwd):$PATH"',
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, rc)
+                    self.assertIn(f"exit {rc}\n", result.stdout)
+                    self.assertIn("session id: abc123\n", result.stdout)
+                    self.assertEqual(
+                        any(line.startswith("LIMIT:") for line in result.stdout.splitlines()),
+                        limited,
+                    )
 
     def test_status_reports_limit_only_on_match(self):
         (self.reviews / "test.out").write_text("Bericht\n", encoding="utf-8")
