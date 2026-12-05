@@ -1,0 +1,10 @@
+# Systemwerkzeuge müssen lokal vorhanden sein; keine Hook-Repositories laden.
+repos:
+  - repo: local
+    hooks:
+      - id: research-check
+        name: W0.2 lokale Prüfungen
+        entry: bash tools/check.sh
+        language: system
+        pass_filenames: false
+        always_run: true
