@@ -63,9 +63,36 @@ erhalten. Weitere Abrufe mit anderen Snapshot-/Abruf-/Begleitmetadaten ersetzen
 diesen nicht. Andere Werte, Quellen oder Accessions bleiben eigene Revisionen.
 Bei Stammdaten-/Snapshot-/Filing-Primärschlüsseln sind identische Wiederholungen
 idempotent; abweichende Wiederverwendung desselben Schlüssels scheitert atomar.
-Kurs- und Aktionsidentität umfasst sämtliche fachlichen Felder einschließlich
-Preisbasis und Quelle, ohne Snapshot-ID/Abrufzeit. Auch deren Änderungen bleiben
-erhalten; `prices` verlangt immer eine explizite `PriceBasis`.
+Für Kurse und Actions gilt seit Migration 0002 eine Beobachtungsidentität:
+Security/Handelstag/Preisbasis/Snapshot-ID bzw. Security/Ex-Tag/Art/Snapshot-ID.
+Jeder neue Snapshot bleibt eine eigene Revision, auch bei gleichen Werten und
+bei Rückkehr auf einen früheren Wert. Identische Wiederholung desselben Snapshots
+ist idempotent; widersprüchliche Wiederverwendung desselben Beobachtungsschlüssels
+führt zum atomaren Batch-Rollback. Provenienz einschließlich Snapshot und Abrufzeit
+bleibt vollständig erhalten; Faktenidentität und Domain-Verträge ändern sich nicht.
+
+`prices(security_id, basis=...)` und `corporate_actions(security_id)` wählen je
+Handelstag/Basis bzw. Ex-Tag/Art die größte Abrufzeit `provenance.retrieved_at`.
+Bei exakt gleicher Abrufzeit gewinnt die höchste `seq`; erneutes Einfügen einer
+schon vorhandenen Beobachtung verschiebt diesen Gleichstand nicht.
+`prices_as_of(security_id, as_of, basis=...)` und
+`corporate_actions_as_of(security_id, as_of)` filtern zuerst inklusiv nach
+`retrieved_at <= as_of`; naive Stichtage sind unzulässig. Auswahl unabhängig von
+der Commit-Reihenfolge, Ergebnis nach erster sichtbarer Einfügung je Schlüssel.
+`price_revisions(security_id, trading_day, basis=...)` und
+`corporate_action_revisions(security_id, ex_date, kind=...)` liefern alle
+Beobachtungen aufsteigend nach Abrufzeit und `seq`. Preisabfragen verlangen eine
+explizite `PriceBasis`.
+
+Migration 0002 ergänzt Snapshot-ID/Abrufzeit als interne SQL-Spalten aus der
+vorhandenen Provenienz und eindeutige Beobachtungsindizes. Legacy-IDs, Werte,
+Provenienz und Reihenfolge bleiben erhalten; Wiederholung eines alten Snapshots
+bleibt auch nach dem Upgrade idempotent. Der Repository-Schreibpfad befüllt die
+Zusatzspalten ausschließlich aus dem validierten Vertrag. Die Indizes werden
+vor dem Backfill angelegt, da DuckDB 2.0.1 keine Indexanlage nach Updates innerhalb
+derselben Migrationstransaktion erlaubt. Migration 0001 bleibt unverändert.
+Durch die frühere Wert-Deduplizierung bereits verlorene Beobachtungen lassen sich
+aus den vorhandenen Datenbankzeilen nicht nachträglich rekonstruieren.
 
 Die monotone `seq` hält die Reihenfolge erfolgreicher Einfügungen fest; Lücken
 durch Rollbacks sind zulässig. SQL-As-of filtert zuerst `filed_at <= as_of`,
@@ -74,7 +101,8 @@ partitioniert exakt nach `fact_key` (auch NULL-Periodenbeginn), wählt größtes
 `seq` je Schlüssel. Damit entspricht das Ergebnis der reinen M2.1-Funktion über
 persistierte Fakten in Einfügereihenfolge. `revisions(key)` sortiert aufsteigend
 nach Zeitpunkt, Accession und `seq`. Abrufzeiten entscheiden keine As-of-Auswahl.
-Alle externen Werte werden gebunden, einschließlich beliebiger Konzeptnamen.
+Diese Fakten-As-of-Regel bleibt von den abrufzeitbasierten Kurs-/Action-Abfragen
+getrennt. Alle externen Werte werden gebunden, einschließlich beliebiger Konzeptnamen.
 
 ## Eigentum und Migrationen
 
