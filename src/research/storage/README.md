@@ -1,0 +1,127 @@
+# M2.2 – Lokaler Speicher
+
+Verträge bleiben unverändert auf M2.1 / 1.0.0. `Repository` ist das typisierte
+Backend-Interface; `DuckDBRepository` implementiert es. UI und Provider benötigen
+weder SQL noch eine DuckDB-Verbindung. `put(model)` und `write_batch(models)`
+akzeptieren die neun persistierten Entitätstypen. `MissingValue` und `Provenance`
+werden innerhalb ihrer übergeordneten Verträge gespeichert.
+
+```python
+from research.config import Settings
+from research.storage import DuckDBRepository, RawArchive, WriterService
+
+settings = Settings(_env_file=None)
+with WriterService(settings=settings) as writer:
+    repository = DuckDBRepository(writer)
+    companies = repository.companies()
+    archive = RawArchive(settings=settings)
+```
+
+`Settings.data_dir` bestimmt standardmäßig `db/research.duckdb` und die Archivwurzel
+(Default `var/`). Alternativ `WriterService(path)` und `RawArchive(root)` verwenden.
+Der Speicher lädt keine `.env` und führt keine Netzwerkzugriffe aus. Tests verwenden
+ausschließlich temporäre Verzeichnisse. Konstruktion von `WriterService` öffnet
+die Datenbank und führt nötige Migrationen aus; `RawArchive` legt erst beim
+Speichern Dateien an. Anwendung muss den Writer durch Context-Manager oder `close`
+beenden.
+
+## Schema und Genauigkeit
+
+Jedes Vertragsfeld hat eine Spalte; verschachtelte Provenienz bleibt als validiertes
+JSON in einer VARCHAR-Spalte erhalten. Fehlende Fakten verwenden `missing_reason`
+und `value IS NULL`; ein CHECK erzwingt genau eine der beiden Varianten. Es gibt
+keine separate MissingValue-Identität. Alle Entitäten besitzen Primärschlüssel,
+Firmen zusätzlich eindeutige CIK/LEI, Securities eindeutige ISIN (NULL erlaubt).
+Referenz-IDs bleiben erhalten; Fremdschlüssel werden nicht erzwungen, damit
+unabhängige Quellen und noch unvollständige Importreihenfolgen speicherbar bleiben.
+Ticker-Überlappungen werden in der Schreibtransaktion gemäß M2.1 geprüft.
+
+Decimal wird als `str(Decimal)` in VARCHAR gespeichert und vom unveränderten
+Vertrag zurückgelesen. So bleiben Vorzeichen einschließlich negativem Nullwert,
+Exponent, beliebige vertragsgültige Präzision und Nachkommastellen exakt erhalten.
+Kein float, keine Quantisierung und kein begrenztes SQL-DECIMAL(38,s). SQL-Arithmetik
+auf diesen Spalten benötigt künftig eine ausdrücklich gewählte, validierte
+Konvertierung; Finanzberechnungen gehören in die Domain. Unbeschränkte
+Vertrags-Integer (Volumen, Splitverhältnis, Geschäftsjahr, Bytezahl) verwenden
+ebenfalls Text. Nicht darstellbare/ungültige Werte führen zum vollständigen
+Batch-Rollback. Python-/DuckDB-Ressourcenlimits werden nicht durch Rundung umgangen.
+
+Bekannte Vertragsgrenze: Die M2.1-Finite-Prüfung weist auch den mathematisch
+endlichen `Decimal("1E+100000")` zurück. Das Paket korrigiert dies nicht still;
+auch per `model_copy` eingeschleuste Werte werden erneut validiert und abgelehnt.
+Round-trip-Tests prüfen unter anderem `1E+308`, `1E-100000` und mehr als 38 Ziffern.
+Zeitpunkte sind TIMESTAMPTZ, Writer und Lesecursor verwenden UTC. Ausgaben externer
+SQL-Verbindungen folgen deren eigener Zeitzone; TIMESTAMPTZ speichert den Zeitpunkt.
+
+## Revisionen, Identität und As-of
+
+Fakten werden ausschließlich angefügt. Ihr SHA-256-Identitätsschlüssel umfasst
+`fact_key`, Accession, Quelle (Provider und Originalfeld) und Wert/Fehlgrund.
+Numerisch gleiche Decimal-Darstellungen gelten dabei als derselbe Wert; der zuerst
+gespeicherte vollständige Vertrag einschließlich Scale und Provenienz bleibt
+erhalten. Weitere Abrufe mit anderen Snapshot-/Abruf-/Begleitmetadaten ersetzen
+diesen nicht. Andere Werte, Quellen oder Accessions bleiben eigene Revisionen.
+Bei Stammdaten-/Snapshot-/Filing-Primärschlüsseln sind identische Wiederholungen
+idempotent; abweichende Wiederverwendung desselben Schlüssels scheitert atomar.
+Kurs- und Aktionsidentität umfasst sämtliche fachlichen Felder einschließlich
+Preisbasis und Quelle, ohne Snapshot-ID/Abrufzeit. Auch deren Änderungen bleiben
+erhalten; `prices` verlangt immer eine explizite `PriceBasis`.
+
+Die monotone `seq` hält die Reihenfolge erfolgreicher Einfügungen fest; Lücken
+durch Rollbacks sind zulässig. SQL-As-of filtert zuerst `filed_at <= as_of`,
+partitioniert exakt nach `fact_key` (auch NULL-Periodenbeginn), wählt größtes
+`filed_at`, größte Accession, höchste `seq` und sortiert nach erster sichtbarer
+`seq` je Schlüssel. Damit entspricht das Ergebnis der reinen M2.1-Funktion über
+persistierte Fakten in Einfügereihenfolge. `revisions(key)` sortiert aufsteigend
+nach Zeitpunkt, Accession und `seq`. Abrufzeiten entscheiden keine As-of-Auswahl.
+Alle externen Werte werden gebunden, einschließlich beliebiger Konzeptnamen.
+
+## Eigentum und Migrationen
+
+Ein Writer besitzt genau eine Schreibverbindung. Ein Lock serialisiert vollständige
+Batches; jeder Batch ist eine Transaktion. Eigene DuckDB-Cursor je Leseoperation
+sehen nur committete Transaktionen. DuckDB erlaubt neben der schreibenden Instanz
+keine weitere Verbindung mit abweichender `read_only`-Konfiguration; daher werden
+eigene Cursor derselben Instanz verwendet und ausschließlich SELECT ausgeführt.
+
+Ein Prozessregister über den normalisierten absoluten Realpfad und eine
+nichtblockierende Betriebssystemsperre auf `<db>.writer.lock` verhindern zweite
+Writer. Windows: `msvcrt.locking`, andere Systeme: `fcntl.flock`. Eine belegte Datei
+führt sofort zu `WriterBusyError`. Die Sidecar-Datei bleibt absichtlich bestehen,
+damit Freigabe und erneutes Öffnen keine konkurrierenden Lock-Dateien erzeugen.
+Die Sperre selbst endet durch Schließen/Prozessende. DuckDBs native Dateisperre
+bleibt zusätzlich aktiv. Datenbank und Sidecar gehören auf das lokale Dateisystem,
+nicht auf SMB/NAS (02/11).
+
+`migrations/NNNN_name.sql` sind vertrauenswürdige Paketressourcen und werden auch
+in Distributionen mitgeliefert. SHA-256 wird über die unveränderten SQL-Bytes
+gebildet. Lücken, Namens-/Prüfsummenänderungen und eine neuere Datenbankhistorie
+führen vor Änderungen zum Fehler. Neue DDL und `schema_migrations`-Einträge werden
+gemeinsam in einer Transaktion angewandt. SQL-Text kommt ausschließlich aus diesen
+Migrationen oder privaten Abfragen im Paket; dynamische Nutzereingaben sind Werte.
+
+## Rohdatenarchiv
+
+`store(data, id=..., provider=..., endpoint=..., fetched_at=...)` akzeptiert reine
+Bytes und ausschließlich SourceSnapshot-Metadaten. Keine Header-/User-Agent-Felder
+und kein Zugriff auf den SEC-Kontakt (E32). Auch Fehlerantworten können mit
+explizitem Status/HTTP-Status archiviert werden.
+
+Der Pfad lautet `raw/<erste 2 Hashzeichen>/<nächste 2>/<sha256>` relativ zur
+Archivwurzel. Metadaten werden vor Dateizugriffen validiert. Temporärdatei im selben
+Verzeichnis, Flush, fsync und atomarer Rename veröffentlichen vollständige Inhalte.
+Vorhandene identische Inhalte werden geprüft und unverändert wiederverwendet;
+beschädigte Inhalte werden nicht still überschrieben. Lesen prüft Hash und Größe.
+Jede bestehende Pfadkomponente einschließlich Wurzel/Eltern wird per lstat auf
+Symlinks und Windows-Reparse-Points/Junctions geprüft. Elternsegmente und vom
+Hashpfad abweichende Snapshot-Pfade werden abgelehnt. Die Verzeichnisse müssen wie
+die Datenbank vom lokalen Backend kontrolliert werden; dies ist keine Sandbox
+gegen einen gleichzeitig Verzeichnisse austauschenden Betriebssystembenutzer.
+
+Grundlagen: Paketauftrag M2.2, `docs/11_Datenmodell.md`, `docs/13_Betrieb_Automatisierung.md`,
+E07/E32/E44/E47 sowie M2.1-README und `domain/queries.py`. Technische Grundlage sind
+Python-Standardbibliothek (Decimal-Stringdarstellung, hashlib, os.replace,
+msvcrt/fcntl) und die installierte DuckDB-Version 2.0.1; offline geprüft, keine
+Online-Recherche. Keine fachlichen Parameter oder Schwellenwerte eingeführt.
+Konsistentes Backup/Restore von DB und Archiv samt praktischer Restore-Prüfung
+bleibt beim späteren Betriebspaket; vor produktiven Migrationen dort einbinden.
