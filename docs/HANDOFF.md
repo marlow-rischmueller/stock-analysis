@@ -10,10 +10,10 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **Wartet auf Nutzer:**
   - nichts Blockierendes. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). Vor M1.5 erneut Erreichbarkeit prüfen. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
-- **SEC:** Nutzer hinterlegt Adresse selbst in `.env` (`SEC_CONTACT_EMAIL`, E32); nie in Git/Berichten/Logs. Nur echte SEC-Abrufe warten.
+- **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
 - **Blocker/Limits:** keine.
 - Offene Worktrees/Branches: keine.
-- Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Platzhalter; Entwurf `.local/berichte/vorgehen-entwurf.html`.
+- Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
 - 2026-12-05 Ollama-Bestand live gelesen (nur lesend), Kandidaten je Aufgabe in PLAN (E33); SEC-Konfiguration auf `SEC_APP_NAME`/`SEC_CONTACT_EMAIL` umgestellt (E32).
