@@ -5,11 +5,10 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** nichts (keine Codex-Session, keine Hintergrundaufgaben).
-- **Nächster Schritt:** nach Startfreigabe W0.1 (Hook-Anpassung) und W0.2 (Projektgerüst), dann W0.3 Codex-Praxistest; danach M1.1/M1.3/M1.4 (IR-PDFs).
+- **Läuft:** W0.1 Codex-Implementierung (Auftrag `.local/prompts/W0.1-impl-1.md`, Protokoll `.local/reviews/W0.1-impl-1.log`), Worktree `.local/worktrees/W0.1`, Branch `feature/W0.1-workflow-tools`.
+- **Nächster Schritt:** W0.1 prüfen → Review; dann W0.2 (Auftrag liegt bereit, venv `.venv` mit Basiswerkzeugen installiert), danach M1.1/M1.3/M1.4/M1.5.
 - **Wartet auf Nutzer:**
-  1. Startfreigabe für Implementierung und Codex-Sessions (ausdrücklich, noch nicht erteilt).
-  2. SEC-Kontaktadresse in lokaler `.env` (`SEC_USER_AGENT`) + Freigabe → erst dann M1.2 / SEC-Zugriffe (E23).
+  1. SEC-Kontaktadresse in lokaler `.env` (`SEC_USER_AGENT`) + Freigabe → erst dann M1.2 / SEC-Zugriffe (E23).
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). Vor M1.5 erneut Erreichbarkeit prüfen. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Nutzer hinterlegt Adresse selbst in `.env` (`SEC_CONTACT_EMAIL`, E32); nie in Git/Berichten/Logs. Nur echte SEC-Abrufe warten.
 - **Blocker/Limits:** keine.
