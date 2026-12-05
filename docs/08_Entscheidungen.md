@@ -8,8 +8,8 @@
 | D04 | bestätigt | Anlagehorizont 5+ Jahre; kurzfristig später |
 | D05 | bestätigt | Offizielle Berichte bevorzugt; Yahoo interessant; Analystenmodul erwünscht |
 | D06 | bestätigt | Claude Code und Codex übernehmen primär Entwicklung |
-| D07 | vorgeschlagen | Streamlit, DuckDB, Python-Provider, Plotly, Git, Markdown |
-| D08 | vorgeschlagen | MarkItDown plus seitenbezogener Fallback; XBRL für Zahlen |
+| D07 | Manager (M1.7) | Streamlit, DuckDB (M2.2 umgesetzt, E49), Python-Provider (SEC urllib E49, yfinance E53), Plotly, Git, Markdown – durch Spikes bestätigt |
+| D08 | Manager (M1.7) | Bestätigt mit Präzisierung E46: HTML MarkItDown, PDF pypdf seitenweise (PyMuPDF nur optional lokal), pdfplumber für Tabellen; Zahlen ausschließlich aus XBRL (M2.4, E52) |
 | D09 | vorgeschlagen | Quantitative Analyse getrennt von KI und externem Konsens |
 | D10 | vorgeschlagen | Null Pflichtabos, lokale KI ohne Cloud-Fallback, keine öffentlichen Ports |
 | D11 | vorgeschlagen | Ein koordinierter Writer, persistente Jobs, Browser-MVP |
@@ -36,7 +36,7 @@ Stand 05.12.2026: Detailfragen (Definitionen, Grenzen, Defaults) entscheiden die
 | E08 | bestätigt | Qualitätssicherung und verbindliches Test Driven Development |
 | D12 | bestätigt | Erklärbarkeit, Überprüfbarkeit, Belegbarkeit und möglichst reproduzierbare Historie |
 | D13 | vorgeschlagen | FastAPI ab MVP, Streamlit nur API-Client |
-| D14 | vorgeschlagen | Hybrid-RAG, konkrete Indextechnik und Embedding-Modell nach Benchmark |
+| D14 | Manager (M1.7) | Hybrid-RAG BM25 + Embedding (RRF k=60), englischer Index mit Fragenübersetzung, vorläufig qwen3-embedding:0.6b (E51, E55); Kalibrierung in v0.6 |
 | D15 | vorgeschlagen | Buffett-Owner-Earnings-Modell und einfache Bewertungsformeln gemäß 05 |
 | D16 | vorgeschlagen | 11 übliche Sektoren als eigene offene Taxonomie; keine lizenzpflichtige GICS-Datenbasis voraussetzen |
 Die konkreten Gewichte, Schwellen, Definitionen und Modellparameter sind weiterhin unvalidierte Startvorschläge; keine endgültige Kalibrierung behaupten. E02 ersetzt frühere Score-Gewichte; E06 ersetzt rein UI-gekoppelte Architektur. Offene Punkte aus früherem Log bleiben soweit nicht entschieden.
