@@ -5,17 +5,18 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** M1.3 yfinance-Spike Codex (Auftrag `.local/prompts/M1.3-impl-1.md`), Worktree `.local/worktrees/M1.3`.
-- **Nächster Schritt:** M1.3 prüfen, Live-Lauf 1 (Manager) nach `var/spikes/yfinance/`; M1.4 MarkItDown; M1.5-Skripte offline; M1.2 SEC-Spike (Secret-Schutz fertig, E42). Ollama-PC beim Nutzer anfragen, wenn M1.5-Skripte fertig. pre-commit-Hooks installiert (jeder Commit läuft check.sh, ~45 s).
+- **Läuft:** M1.2 SEC-Spike Codex (`.local/prompts/M1.2-impl-1.md`, Worktree `.local/worktrees/M1.2`); parallel Manager-Livelauf yfinance Tag 1 → `var/spikes/yfinance/tag1-20261205` (Log daneben).
+- **Nächster Schritt:** yfinance Tag 1 auswerten; M1.2 prüfen/Review/Merge, SEC-Livelauf (Manager, `--env-file .env`); M1.4 MarkItDown; M1.5-Skripte offline; yfinance Tag 2/3 an Folgetagen (`python -m spikes.yfinance.collect --out var/spikes/yfinance/tag<N>-<datum>`). Ollama-PC beim Nutzer anfragen, wenn M1.5-Skripte fertig.
 - **Wartet auf Nutzer:**
   - nichts Blockierendes. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
 - **Blocker/Limits:** keine.
-- Offene Worktrees/Branches: M1.3 (`feature/M1.3-yfinance-spike`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
+- Offene Worktrees/Branches: M1.2 (`feature/M1.2-sec-spike`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-05 M1.3 Codex `01a24721`, Review `01a24730` FREIGABE, Merge `813aeca`; 134 Tests (mit/ohne TEMP). E43: pre-commit nur Secret-Sperre. Zwischenbericht 1 an Nutzer (Firefox).
 - 2026-12-05 W0.5 Review 2 `01a2471b` FREIGABE (Restrisiko E42), Merge `2fcc4b2`; 114 Tests + 40 Hook-Tests grün außerhalb Sandbox; pre-commit installiert. Zwischenbericht 1 erstellt (`.local/berichte/zwischenbericht-01.html`).
 - 2026-12-05 W0.5 Review 1 `01a2470d` KEINE FREIGABE (stdout-Leak über Werkzeugausgaben); 7 Auftragspunkte bestätigt behoben. Nebenbefund Werkzeug: codex-run.sh meldet „LIMIT“, wenn das Protokoll Testtext mit „usage limit“ enthält → später enger fassen.
 - 2026-12-05 W0.4 Codex `01a246f8`, Review `01a246fe` FREIGABE mit 4 Restrisiken; Merge `5baccb4`. Nach Merge auf develop 59/60 (Test hängt von Sandbox ab) → W0.5. Leak-Scan mit echter `.env`: Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 Fund (erwartete Chat-Zusammenfassung), Wert nicht ausgegeben.
