@@ -10,7 +10,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **Wartet auf Nutzer:**
   1. Startfreigabe für Implementierung und Codex-Sessions (ausdrücklich, noch nicht erteilt).
   2. SEC-Kontaktadresse in lokaler `.env` (`SEC_USER_AGENT`) + Freigabe → erst dann M1.2 / SEC-Zugriffe (E23).
-  3. Ollama-PC bereit (an, Dienst läuft auch ohne Anmeldung oder Benutzer angemeldet, LAN-Zugriff) → M1.5.
+- **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; am 05.12.2026 bereit gemeldet. Vor M1.5 kurz nachfragen bzw. Erreichbarkeit prüfen, da Bereitschaft nicht dauerhaft gilt.
 - **Blocker/Limits:** keine.
 - Offene Worktrees/Branches: keine.
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Platzhalter; Entwurf `.local/berichte/vorgehen-entwurf.html`.
