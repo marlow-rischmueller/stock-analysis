@@ -227,6 +227,7 @@ def test_actual_local_hook_with_temp_config(repo, stage):
     project = SOURCE.parent
     (repo / "tools").mkdir()
     shutil.copyfile(project / "tools/secret-guard.sh", repo / "tools/secret-guard.sh")
+    shutil.copyfile(project / "tools/secret-output.py", repo / "tools/secret-output.py")
     shutil.copytree(
         SOURCE / "research", repo / "src/research", ignore=shutil.ignore_patterns("__pycache__")
     )
@@ -387,3 +388,202 @@ def test_shell_errors_do_not_expose_contact(repo, script, failure):
     assert CONTACT.encode().lower() not in output
     assert result.returncode == (23 if failure == "python" else 128)
     assert b"fehler" in output
+
+
+@pytest.mark.parametrize("variant", ["plain", "upper", "url", "url-upper"])
+def test_check_redacts_ruff_source_on_stdout(repo, variant):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    value = CONTACT.replace("@", "%40") if variant.startswith("url") else CONTACT
+    if "upper" in variant:
+        value = value.upper()
+    (repo / "src/research/leak.py").write_text(
+        f'print(undefined_name, "{value}")\n', encoding="utf-8"
+    )
+    # Echte Ruff-Diagnose muss den Wert zitieren; nur der Skriptaufruf maskiert ihn.
+    control = subprocess.run([sys.executable, "-m", "ruff", "check", "src"], capture_output=True)
+    assert control.returncode == 1 and value.encode() in control.stdout
+    result = subprocess.run(
+        ["bash", "tools/check.sh"],
+        capture_output=True,
+        env=dict(os.environ, VPY=sys.executable, SECRET_GUARD_ENV_FILE=str(repo / ".env")),
+    )
+    output = result.stdout + result.stderr
+    assert CONTACT.encode().lower() not in output.lower()
+    assert CONTACT.replace("@", "%40").encode().lower() not in output.lower()
+    assert b"[REDACTED]" in output and b"F821" in output
+    assert result.returncode == 1
+
+
+@pytest.mark.parametrize("script", ["check.sh", "secret-guard.sh"])
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be"])
+def test_shell_redacts_both_output_streams_and_preserves_status(repo, script, encoding):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    payload = "stdout " + CONTACT.upper() + "\nstderr " + CONTACT.replace("@", "%40") + "\n"
+    child = repo / "child.py"
+    first, second = payload.splitlines(keepends=True)
+    child.write_text(
+        "import sys\n"
+        f"sys.stdout.buffer.write({first.encode(encoding)!r})\n"
+        "sys.stdout.buffer.flush()\n"
+        f"sys.stderr.buffer.write({second.encode(encoding)!r})\n"
+        "sys.stderr.buffer.flush()\nsys.exit(23)\n",
+        encoding="utf-8",
+    )
+    launcher = repo / "python-wrapper.sh"
+    launcher.write_text(
+        f'#!/usr/bin/env bash\nexec "{Path(sys.executable).as_posix()}" "{child.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", "tools/" + script, "staged"],
+        capture_output=True,
+        env=dict(os.environ, VPY=launcher.as_posix(), SECRET_GUARD_ENV_FILE=str(repo / ".env")),
+    )
+    output = result.stdout + result.stderr
+    for form in (CONTACT, CONTACT.replace("@", "%40")):
+        for codec in ("utf-8", "utf-16-le", "utf-16-be"):
+            assert form.encode(codec).lower() not in output.lower()
+    text = output.decode("utf-8")
+    assert "stdout [REDACTED]" in text and "stderr [REDACTED]" in text
+    assert result.returncode == 23
+
+
+def test_secret_hook_blocks_following_checks(repo):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    shutil.copyfile(SOURCE.parent / ".pre-commit-config.yaml", repo / ".pre-commit-config.yaml")
+    (repo / "tools/check.sh").write_text("#!/usr/bin/env bash\ntouch checks-were-run\n")
+    (repo / "payload").write_text(CONTACT, encoding="utf-8")
+    git("add", "tools", "src", ".pre-commit-config.yaml", "payload")
+    result = subprocess.run(
+        [sys.executable, "-m", "pre_commit", "run", "--hook-stage", "pre-commit"],
+        capture_output=True,
+        env=dict(
+            os.environ,
+            VPY=sys.executable,
+            SECRET_GUARD_ENV_FILE=str(repo / ".env"),
+            PRE_COMMIT_HOME=str(repo / "hook-cache"),
+        ),
+    )
+    assert result.returncode == 1
+    assert CONTACT.encode() not in result.stdout + result.stderr
+    assert not (repo / "checks-were-run").exists()
+
+
+@pytest.mark.parametrize("failed_step", ["ruff:check", "ruff:format", "mypy", "pytest"])
+def test_check_preserves_each_step_status_and_stops(repo, failed_step):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    steps = ["ruff:check", "ruff:format", "mypy", "pytest"]
+    status = 17 + steps.index(failed_step)
+    child = repo / "child.py"
+    child.write_text(
+        "import pathlib, sys\n"
+        'step = ":".join(sys.argv[2:4]) if sys.argv[2] == "ruff" else sys.argv[2]\n'
+        'with pathlib.Path("calls").open("a") as out: out.write(step + "\\n")\n'
+        f"print({CONTACT.upper()!r}, flush=True)\n"
+        f"print({CONTACT.replace('@', '%40')!r}, file=sys.stderr, flush=True)\n"
+        f"sys.exit({status} if step == {failed_step!r} else 0)\n",
+        encoding="utf-8",
+    )
+    launcher = repo / "python-wrapper.sh"
+    launcher.write_text(
+        "#!/usr/bin/env bash\n"
+        f'exec "{Path(sys.executable).as_posix()}" "{child.as_posix()}" "$@"\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", "tools/check.sh"],
+        capture_output=True,
+        env=dict(os.environ, VPY=launcher.as_posix(), SECRET_GUARD_ENV_FILE=str(repo / ".env")),
+    )
+    assert result.returncode == status
+    assert (repo / "calls").read_text().splitlines() == steps[: steps.index(failed_step) + 1]
+    assert CONTACT.encode().lower() not in (result.stdout + result.stderr).lower()
+    assert (
+        CONTACT.replace("@", "%40").encode().lower() not in (result.stdout + result.stderr).lower()
+    )
+
+
+@pytest.mark.parametrize("script", ["check.sh", "secret-guard.sh"])
+def test_shell_redacts_lines_before_child_exits(repo, script):
+    from concurrent.futures import ThreadPoolExecutor
+
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    marker = repo / "continue"
+    child = repo / "child.py"
+    child.write_text(
+        "import pathlib, time\n"
+        f"print({CONTACT.upper()!r}, flush=True)\n"
+        "deadline = time.monotonic() + 8\n"
+        'while not pathlib.Path("continue").exists() and time.monotonic() < deadline:\n'
+        "    time.sleep(0.02)\n",
+        encoding="utf-8",
+    )
+    launcher = repo / "python-wrapper.sh"
+    launcher.write_text(
+        f'#!/usr/bin/env bash\nexec "{Path(sys.executable).as_posix()}" "{child.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    environment = dict(os.environ, VPY=launcher.as_posix())
+    # Ohne Override die synthetische .env des Temp-Hauptrepos verwenden.
+    environment.pop("SECRET_GUARD_ENV_FILE", None)
+    with (
+        subprocess.Popen(
+            ["bash", "tools/" + script, "staged"],
+            env=environment,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as process,
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        pending = pool.submit(process.stdout.readline)
+        try:
+            line = pending.result(timeout=4)
+            assert line.strip() == b"[REDACTED]"
+            assert process.poll() is None
+        finally:
+            marker.touch()
+            pending.result(timeout=10)
+            process.communicate(timeout=10)
+
+
+def test_output_filter_fails_closed_for_invalid_dotenv(repo):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    (repo / ".env").write_bytes(b"SEC_CONTACT_EMAIL=" + CONTACT.encode() + b"\xff")
+    launcher = repo / "python-wrapper.sh"
+    launcher.write_text("#!/usr/bin/env bash\ntouch unfiltered-tool-was-run\nexit 23\n")
+    result = subprocess.run(
+        ["bash", "tools/check.sh"],
+        capture_output=True,
+        env=dict(os.environ, VPY=launcher.as_posix(), SECRET_GUARD_ENV_FILE=str(repo / ".env")),
+    )
+    assert result.returncode == 2
+    assert not (repo / "unfiltered-tool-was-run").exists()
+    assert CONTACT.encode() not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_shell_redacts_utf16_byte_reprs_in_tracebacks(repo, encoding):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    rendered = repr(CONTACT.upper().encode(encoding))
+    launcher = repo / "python-wrapper.sh"
+    launcher.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$RENDERED"\nexit 23\n')
+    result = subprocess.run(
+        ["bash", "tools/check.sh"],
+        capture_output=True,
+        env=dict(
+            os.environ,
+            VPY=launcher.as_posix(),
+            RENDERED=rendered,
+            SECRET_GUARD_ENV_FILE=str(repo / ".env"),
+        ),
+    )
+    assert rendered.encode() not in result.stdout + result.stderr
+    assert b"[REDACTED]" in result.stdout
+    assert result.returncode == 23
