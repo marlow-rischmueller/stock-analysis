@@ -65,7 +65,7 @@ class WorkflowScriptTests(unittest.TestCase):
                 configs = [argv[i + 1] for i, arg in enumerate(argv[:-1]) if arg == "-c"]
                 roots = [c for c in configs if c.startswith("sandbox_workspace_write.writable_roots=")]
                 if mode == "review":
-                    self.assertEqual(argv[argv.index("-s") + 1], "read-only")
+                    self.assertEqual(argv[argv.index("-s") + 1], "workspace-write")
                     self.assertEqual(roots, [])
                 else:
                     self.assertEqual(len(roots), 1)

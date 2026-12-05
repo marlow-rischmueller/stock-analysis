@@ -22,6 +22,8 @@ def repo(tmp_path, monkeypatch):
     for key in list(os.environ):
         if key.startswith("GIT_"):
             monkeypatch.delenv(key)
+    # Git darf aus repo.parent nicht bis zum umgebenden Projekt aufsteigen.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     git("init", "-q")
     git("config", "user.name", "Offline Test")
     git("config", "user.email", "test@example.invalid")
@@ -244,3 +246,134 @@ def test_actual_local_hook_with_temp_config(repo, stage):
     assert result.returncode == 1
     assert name in output and "SEC_CONTACT_EMAIL" in output
     assert "kontakt.test" not in output.lower()
+
+
+def test_repo_fixture_blocks_parent_discovery(repo):
+    # Auch unter einem Checkout darf ein absichtlich repo-loser Aufruf nichts finden.
+    assert os.environ.get("GIT_CEILING_DIRECTORIES") == str(repo.parent)
+    result = subprocess.run(
+        ["git", "-C", str(repo.parent), "rev-parse", "--show-toplevel"], capture_output=True
+    )
+    assert result.returncode != 0
+    # Kontrollversuch ausschließlich im Temp-Repo: ohne Grenze wird der Vorfahr
+    # tatsächlich gefunden, mit Grenze nicht (unabhängig von Sandbox-ACLs).
+    nested = repo / "boundary" / "cwd"
+    nested.mkdir(parents=True)
+    command = ["git", "-C", str(nested), "rev-parse", "--show-toplevel"]
+    environment = dict(os.environ, GIT_CEILING_DIRECTORIES=str(nested.parent))
+    assert subprocess.run(command, env=environment, capture_output=True).returncode != 0
+    environment.pop("GIT_CEILING_DIRECTORIES")
+    assert subprocess.run(command, env=environment, capture_output=True).returncode == 0
+
+
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize("bom", [False, True])
+@pytest.mark.parametrize("mode", ["scan", "staged", "history"])
+def test_windows_log_encodings(repo, capsys, encoding, bom, mode):
+    # Großschreibung, BOM und eingebettete Binärbytes müssen zusammen funktionieren.
+    payload = ("Vorspann " + CONTACT.upper() + " Ende").encode(encoding)
+    if bom and encoding != "utf-8-sig":
+        payload = (b"\xfe\xff" if encoding == "utf-16-be" else b"\xff\xfe") + payload
+    path = repo / "windows.log"
+    path.write_bytes(b"\xff" + payload + b"\xff")
+    git("add", "windows.log")
+    if mode == "history":
+        git("commit", "-qm", "encoded fixture")
+        args = ["scan", "--git-history"]
+    else:
+        args = ["scan", str(path)] if mode == "scan" else ["staged"]
+    result, output = invoke(capsys, *args)
+    assert result == 1 and "windows.log" in output
+
+
+@pytest.mark.parametrize("key", ["sec_contact_email", "SeC_cOnTaCt_EmAiL"])
+def test_dotenv_keys_match_settings_case_insensitively(repo, capsys, key):
+    (repo / ".env").write_text(f"{key}={CONTACT}\n", encoding="utf-8")
+    (repo / "payload").write_text(CONTACT, encoding="utf-8")
+    assert invoke(capsys, "scan", "payload")[0] == 1
+
+
+def test_dotenv_case_insensitive_last_assignment_wins(repo, capsys):
+    (repo / ".env").write_text(
+        f"SEC_CONTACT_EMAIL={CONTACT}\nsec_contact_email=<kontakt-email>\n", encoding="utf-8"
+    )
+    assert invoke(capsys, "scan", "missing")[0] == 0
+
+
+def test_explicit_history_test_contact_exception_is_narrow(repo, capsys):
+    (repo / "fixture").write_text(CONTACT, encoding="utf-8")
+    git("add", "fixture")
+    git("commit", "-qm", "synthetic fixture")
+    assert invoke(capsys, "scan", "--git-history")[0] == 1
+    assert invoke(capsys, "scan", "--git-history", "--ignore-test-contact")[0] == 0
+    assert invoke(capsys, "scan", "fixture", "--ignore-test-contact")[0] == 2
+    # Auch mit Ausnahme müssen andere konfigurierte Werte weiter gescannt werden.
+    (repo / ".env").write_text(
+        f"SEC_CONTACT_EMAIL={CONTACT}\nOTHER=unconfigured-test\n", encoding="utf-8"
+    )
+    (repo / "other").write_text("unconfigured-test", encoding="utf-8")
+    git("add", "other")
+    git("commit", "-qm", "other fixture")
+    assert (
+        invoke(
+            capsys,
+            "--key",
+            "SEC_CONTACT_EMAIL",
+            "--key",
+            "OTHER",
+            "scan",
+            "--git-history",
+            "--ignore-test-contact",
+        )[0]
+        == 1
+    )
+    (repo / ".env").write_text(f"SEC_CONTACT_EMAIL=prefix{CONTACT}\n", encoding="utf-8")
+    (repo / "similar").write_text("prefix" + CONTACT, encoding="utf-8")
+    git("add", "similar")
+    git("commit", "-qm", "similar fixture")
+    assert invoke(capsys, "scan", "--git-history", "--ignore-test-contact")[0] == 1
+
+
+def test_check_history_allows_own_synthetic_fixtures(repo):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    (repo / "historic-fixture").write_text(CONTACT, encoding="utf-8")
+    git("add", "historic-fixture")
+    git("commit", "-qm", "synthetic fixture")
+    # Nur die teuren Qualitätswerkzeuge ersetzen; den Historien-Scan echt ausführen.
+    stub = repo / "python-wrapper.sh"
+    stub.write_text(
+        '#!/usr/bin/env bash\nif [[ "$2" == research.secret_guard ]]; then\n'
+        f'  exec "{Path(sys.executable).as_posix()}" "$@"\nfi\nexit 0\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", "tools/check.sh"],
+        capture_output=True,
+        env=dict(os.environ, VPY=stub.as_posix(), SECRET_GUARD_ENV_FILE=str(repo / ".env")),
+    )
+    assert CONTACT.encode() not in result.stdout + result.stderr
+    assert result.returncode == 0
+
+
+@pytest.mark.parametrize("script", ["secret-guard.sh", "check.sh"])
+@pytest.mark.parametrize("failure", ["git-config", "python"])
+def test_shell_errors_do_not_expose_contact(repo, script, failure):
+    shutil.copytree(SOURCE.parent / "tools", repo / "tools")
+    shutil.copytree(SOURCE, repo / "src")
+    environment = dict(os.environ, SECRET_GUARD_ENV_FILE=str(repo / ".env"), VPY=sys.executable)
+    if failure == "git-config":
+        config = repo / (CONTACT + ".gitconfig")
+        config.write_text("[broken\n", encoding="utf-8")
+        environment.update(GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM="1")
+    else:
+        stub = repo / "python-stub.sh"
+        stub.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' '{CONTACT}' >&2\nexit 23\n")
+        environment["VPY"] = stub.as_posix()
+    result = subprocess.run(
+        ["bash", str(repo / "tools" / script), "staged"], env=environment, capture_output=True
+    )
+    output = (result.stdout + result.stderr).lower()
+    assert CONTACT.encode().lower() not in output
+    assert result.returncode == (23 if failure == "python" else 128)
+    assert b"fehler" in output

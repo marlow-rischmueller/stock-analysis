@@ -223,3 +223,31 @@ def test_validation_entries_accept_valid_values(entry):
     values = {"api_port": "8123", "sec_contact_email": "kontakt.test@example.invalid"}
     data = json.dumps(values) if entry == "model_validate_json" else values
     assert getattr(Settings, entry)(data).api_port == 8123
+
+
+@pytest.mark.parametrize("failure", ["decode", "read"])
+def test_dotenv_io_errors_are_sanitized(tmp_path, monkeypatch, failure):
+    contact = "kontakt.test" + "@example.invalid"
+    fixture = tmp_path / ".env"
+    fixture.write_bytes(f"SEC_CONTACT_EMAIL={contact}\n".encode() + b"\xff")
+    reads = []
+    if failure == "read":
+        import builtins
+
+        original_open = builtins.open
+
+        def broken_open(file, *args, **kwargs):
+            if file == fixture:
+                reads.append(file)
+                raise OSError(contact)
+            return original_open(file, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "open", broken_open)
+    with pytest.raises(ConfigurationError) as caught:
+        Settings(_env_file=fixture)
+    assert contact not in str(caught.value)
+    assert contact not in repr(caught.value)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+    if failure == "read":
+        assert reads == [fixture]
