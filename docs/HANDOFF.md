@@ -5,10 +5,10 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** W0.1 Codex-Implementierung (Auftrag `.local/prompts/W0.1-impl-1.md`, Protokoll `.local/reviews/W0.1-impl-1.log`), Worktree `.local/worktrees/W0.1`, Branch `feature/W0.1-workflow-tools`.
-- **Nächster Schritt:** W0.1 prüfen → Review; dann W0.2 (Auftrag liegt bereit, venv `.venv` mit Basiswerkzeugen installiert), danach M1.1/M1.3/M1.4/M1.5.
+- **Läuft:** W0.1 Nachbesserung per resume (Codex-Session `01a246e4-cf25-7030-b8a0-fd48c51630eb`, Auftrag `.local/prompts/W0.1-fix-1.md`, Protokoll `.local/reviews/W0.1-fix-1.log`); impl-1 konnte nicht committen (Sandbox sperrte `.git` des Hauptrepos) → writable_roots ergänzt. Danach Review `.local/prompts/W0.1-review-1.md`.
+- **Nächster Schritt:** W0.1 Review → Merge; W0.2 (Auftrag bereit); W0.4 Secret-Schutz; dann Zwischenbericht (Secret-Schutz erklären); dann M1.3/M1.4/M1.5/M1.2.
 - **Wartet auf Nutzer:**
-  1. SEC-Kontaktadresse in lokaler `.env` (`SEC_USER_AGENT`) + Freigabe → erst dann M1.2 / SEC-Zugriffe (E23).
+  - nichts Blockierendes. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). Vor M1.5 erneut Erreichbarkeit prüfen. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Nutzer hinterlegt Adresse selbst in `.env` (`SEC_CONTACT_EMAIL`, E32); nie in Git/Berichten/Logs. Nur echte SEC-Abrufe warten.
 - **Blocker/Limits:** keine.
