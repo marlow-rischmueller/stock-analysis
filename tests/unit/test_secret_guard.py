@@ -18,19 +18,22 @@ def git(*args):
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    monkeypatch.chdir(repository)
     for key in list(os.environ):
         if key.startswith("GIT_"):
             monkeypatch.delenv(key)
-    # Git darf aus repo.parent nicht bis zum umgebenden Projekt aufsteigen.
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    # Repo und repo-lose Geschwister liegen UNTER der Grenze. Git für Windows
+    # begrenzt die Suche nicht zuverlässig, wenn cwd selbst die Grenze ist.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     git("init", "-q")
     git("config", "user.name", "Offline Test")
     git("config", "user.email", "test@example.invalid")
-    git("config", "core.hooksPath", str(tmp_path / "no-hooks"))
-    env = tmp_path / ".env"
+    git("config", "core.hooksPath", str(repository / "no-hooks"))
+    env = repository / ".env"
     env.write_text(f"SEC_CONTACT_EMAIL={CONTACT}\nOTHER=unconfigured-test\n", encoding="utf-8")
-    return tmp_path
+    return repository
 
 
 def invoke(capsys, *args):
@@ -154,9 +157,11 @@ def test_argument_errors_are_generic(repo, capsys, arguments):
     assert result == 2 and "Fehler" in output
 
 
-def test_read_and_git_errors_are_generic(repo, capsys, monkeypatch):
+def test_read_and_git_errors_are_generic(repo, tmp_path, capsys, monkeypatch):
     assert invoke(capsys, "scan", "nonexistent")[0] == 2
-    monkeypatch.chdir(repo.parent)
+    without_repo = tmp_path / "ohne_repo"
+    without_repo.mkdir()
+    monkeypatch.chdir(without_repo)
     assert invoke(capsys, "--env-file", str(repo / ".env"), "staged")[0] == 2
 
 
@@ -248,11 +253,16 @@ def test_actual_local_hook_with_temp_config(repo, stage):
     assert "kontakt.test" not in output.lower()
 
 
-def test_repo_fixture_blocks_parent_discovery(repo):
+def test_repo_fixture_blocks_parent_discovery(repo, tmp_path):
     # Auch unter einem Checkout darf ein absichtlich repo-loser Aufruf nichts finden.
-    assert os.environ.get("GIT_CEILING_DIRECTORIES") == str(repo.parent)
+    boundary = Path(os.environ["GIT_CEILING_DIRECTORIES"])
+    assert boundary == tmp_path
+    without_repo = tmp_path / "ohne_repo"
+    without_repo.mkdir()
+    assert without_repo.parent == boundary
+    assert repo.parent == boundary
     result = subprocess.run(
-        ["git", "-C", str(repo.parent), "rev-parse", "--show-toplevel"], capture_output=True
+        ["git", "-C", str(without_repo), "rev-parse", "--show-toplevel"], capture_output=True
     )
     assert result.returncode != 0
     # Kontrollversuch ausschließlich im Temp-Repo: ohne Grenze wird der Vorfahr
