@@ -1,4 +1,5 @@
 # Systemwerkzeuge müssen lokal vorhanden sein; keine Hook-Repositories laden.
+# Volle Prüfung (tools/check.sh) bewusst nicht als Hook: TDD-Testcommits sind absichtlich rot (E43).
 repos:
   - repo: local
     hooks:
@@ -10,13 +11,6 @@ repos:
         pass_filenames: false
         always_run: true
         fail_fast: true
-      - id: research-check
-        name: W0.2 lokale Prüfungen
-        entry: bash tools/check.sh
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [pre-commit]
       - id: secret-guard-commit-msg
         name: W0.4 vertrauliche Werte in Commit-Nachricht und Index
         entry: bash tools/secret-guard.sh staged --commit-msg-file
