@@ -30,7 +30,7 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | Skripte FERTIG 4f331fe; Livelauf 05.12.2026 |
 | M1.5 | Ollama-Spike (E28) | Strukturierte JSON-Ausgabe (mit/ohne Thinking) und identisches Aufgabenset (Extraktion, belegte Qualitativanalyse mit Gegenbelegen, Klassifikation, Zusammenfassung) für die Kandidaten unten: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/CPU-Auslagerung je Kontextlänge (`/api/ps`) | S | W0.2 | fertig: Lauf 1 ausgewertet (E54) |
 | M1.6 | RAG-Spike (E28) | Embedding-Kandidaten vergleichen (DE/EN, Finanztexte), Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | fertig: BM25 + Embeddings DE/EN (E51, E55) |
-| M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | Bericht fertig (Zwischenbericht 3), Merge nach `main` wartet auf Freigabe |
+| M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | fertig, Merge `main` `8c53a62` Tag `v0.1` (E56) |
 
 ### Ollama-Modellkandidaten (vorläufig, E33 – Einschätzung, nicht gemessen)
 Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (nach Freigabe geladen). GPU 24 GB VRAM: Modelle ab ca. 19 GB lassen wenig Platz für Kontext.
@@ -119,5 +119,5 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
 | nach M2.11 | Frühe Datenansicht ansehen, Rückmeldung (optional, blockiert nicht) | Testlisten-Daten importiert | offen |
 | nach M3.7 | Kennzahlenansicht ansehen, Rückmeldung (optional) | – | offen |
-| M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | offen |
+| M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | erteilt 06.12.2026, `main` `8c53a62`, Tag `v0.1` (E56) |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |
