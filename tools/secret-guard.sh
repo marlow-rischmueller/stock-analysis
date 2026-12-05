@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Gleiche lokale Python-Umgebung wie check.sh, auch im verknüpften Worktree.
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
+# Tool-Diagnosen können vertrauliche Werte enthalten (auch vor Python-Start).
+# Generische Meldung statt wertabhängigem Filter, auch bei defekter .env sicher.
+exec 2>/dev/null
+trap 'rc=$?; printf "%s\n" "Fehler: Secret-Prüfung fehlgeschlagen."; exit "$rc"' ERR
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
 if [[ -z "${VPY:-}" ]]; then
     common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
     VPY="$(dirname "$common_dir")/.venv/Scripts/python.exe"
@@ -11,4 +16,4 @@ env_args=()
 if [[ -n "${SECRET_GUARD_ENV_FILE:-}" ]]; then
     env_args=(--env-file "$SECRET_GUARD_ENV_FILE")
 fi
-exec "$VPY" -m research.secret_guard "${env_args[@]}" "$@"
+"$VPY" -m research.secret_guard "${env_args[@]}" "$@"

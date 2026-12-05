@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, SecretStr, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict, SettingsError
 
 PositiveSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Port = Annotated[int, Field(ge=1, le=65535)]
@@ -31,7 +31,7 @@ def _validated[T](validate: Callable[[], T]) -> T:
     """Keine Eingaben, Pydantic-Details oder verketteten Fehler weitergeben."""
     try:
         return validate()
-    except (ValidationError, ConfigurationError):
+    except (ValidationError, ConfigurationError, OSError, UnicodeError, SettingsError):
         pass
     # Auch __context__ darf den ursprünglichen Fehler nicht mehr referenzieren.
     raise ConfigurationError("Ungültige Konfiguration.")

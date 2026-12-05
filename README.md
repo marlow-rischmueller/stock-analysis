@@ -43,3 +43,17 @@ Für isolierte Prüfungen der Shell-Werkzeuge lässt sich mit
 `SECRET_GUARD_ENV_FILE` explizit eine eigene Temp-Konfiguration auswählen;
 ohne diese Variable gilt der Hauptrepo-Standard. Tests verwenden ausschließlich
 synthetische Temp-Dateien und benötigen kein Netzwerk.
+
+Windows-Logs werden auch als UTF-8 mit BOM und UTF-16 LE/BE mit oder ohne BOM
+geprüft. Ausgewählte `.env`-Schlüssel sind wie bei `Settings` unabhängig von
+Groß-/Kleinschreibung; bei mehrfacher Zuweisung gilt die letzte.
+Die Shell-Werkzeuge unterdrücken Git-/Python-stderr und melden Fehler generisch,
+damit auch Start- und Konfigurationsfehler keine vertraulichen Werte ausgeben.
+
+Nur `check.sh` aktiviert beim Historien-Scan `--ignore-test-contact`: Der
+reservierte synthetische SEC-Testkontakt wird dort ignoriert, weil ältere
+Git-Blobs bereits Testfixtures mit diesem Wert enthalten. Ein Umbau aktueller
+Fixtures würde diese Historie nicht bereinigen. Andere Werte und Schlüssel
+bleiben geschützt. Ohne diese explizite Option sowie bei Staging- und
+Dateiscans wird auch der Testkontakt weiterhin erkannt; für Dateiscans ist
+die Option unzulässig.
