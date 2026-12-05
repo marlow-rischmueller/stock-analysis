@@ -139,7 +139,13 @@ def _render(ticker: str, result: QualityResult, skipped: dict[str, int]) -> list
                     finding.severity,
                     finding.rule_id,
                     finding.status,
-                    f"{finding.metric}: {finding.period.model_dump_json()}",
+                    f"{finding.metric}: {finding.period.model_dump_json()}"
+                    + (
+                        "; betroffene Perioden: "
+                        + ", ".join(p.model_dump_json() for p in finding.affected_periods)
+                        if finding.affected_periods
+                        else ""
+                    ),
                     "; ".join(f"{k}={v}" for k, v in finding.measured),
                     finding.tolerance,
                     finding.reason,
@@ -202,7 +208,9 @@ def write_report(
         )
         parsed = parse_companyfacts(body, folder.name, snapshot)
         normalized = normalize(parsed.facts, as_of, sic=(sic or {}).get(folder.name))
-        quality = evaluate(normalized, expected_filings=expected_schedule(normalized))
+        quality = evaluate(
+            normalized, expected_filings=expected_schedule(normalized), source_facts=parsed.facts
+        )
         lines.extend(_render(folder.name, quality, parsed.skipped))
         count += 1
     if not count:

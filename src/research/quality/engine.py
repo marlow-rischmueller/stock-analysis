@@ -5,10 +5,11 @@ from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
-from research.domain import CorporateAction, PriceBar, Provenance
+from research.domain import CorporateAction, FinancialFact, PriceBar, Provenance, facts_as_of
 from research.normalization.models import NormalizationResult, NormalizedValue, Period
 from research.providers.yahoo.parsers import plausibility, weekday
 
+from .diagnostics import balance_context, unit_evidence
 from .models import (
     CheckStatus,
     Component,
@@ -21,6 +22,7 @@ from .models import (
     SecondaryValue,
     Severity,
 )
+from .selection import affects_metric, applies_to_value, valuation_values
 
 DEFAULT_CONFIG = QualityConfig()
 
@@ -43,22 +45,7 @@ def _latest(values: Iterable[NormalizedValue]) -> NormalizedValue | None:
 def _valuation_values(
     result: NormalizationResult, names: tuple[str, ...], config: QualityConfig
 ) -> tuple[NormalizedValue | None, ...]:
-    metrics = {m.metric: m for m in result.metrics}
-    selected: list[NormalizedValue | None] = []
-    for name in names:
-        metric = metrics.get(name)
-        if metric is None:
-            selected.append(None)
-            continue
-        if config.critical_basis == "ttm":
-            selected.append(metric.ttm)
-            continue
-        candidates = metric.values
-        if config.critical_basis == "annual":
-            annual = tuple(v for v in candidates if v.period.kind in {"FY", "instant"})
-            candidates = annual or candidates
-        selected.append(_latest(candidates) or metric.ttm)
-    return tuple(selected)
+    return valuation_values(result, names, config)
 
 
 def _provenance(values: Iterable[NormalizedValue]) -> tuple[Provenance, ...]:
@@ -78,6 +65,7 @@ def _finding(
     metric: str | None = None,
     period: Period | None = None,
     provenance: tuple[Provenance, ...] = (),
+    affected_periods: tuple[Period, ...] = (),
 ) -> Finding:
     return Finding(
         rule_id=rule,
@@ -89,6 +77,7 @@ def _finding(
         tolerance=tolerance,
         reason=reason,
         provenance=(*_provenance(values), *provenance),
+        affected_periods=affected_periods,
     )
 
 
@@ -102,24 +91,60 @@ def _units(
         units = {v.unit for v in group if v.value is not None}
         units.update(f.unit for v in group for f in v.inputs)
         if len(units) > 1:
+            definition = definitions.get(metric)
+            expected = (
+                definition.unit.replace("USD", config.expected_currency) if definition else None
+            )
+            bad = (
+                tuple(
+                    v
+                    for v in group
+                    if v.unit != expected
+                    or v.reason == "unit_conflict"
+                    or any(f.unit != expected for f in v.inputs)
+                )
+                or group
+            )
             findings.append(
                 _finding(
                     "unit",
-                    group,
+                    bad,
                     "Gemischte Einheiten je Kennzahl.",
                     severity="critical",
                     measured=tuple((f"unit_{i}", u) for i, u in enumerate(sorted(units))),
+                    affected_periods=tuple(dict.fromkeys(v.period for v in bad)),
                 )
             )
         definition = definitions.get(metric)
         for v in group:
             if v.reason == "unit_conflict":
+                originals: Measurements = tuple(
+                    item
+                    for i, f in enumerate(v.inputs)
+                    for item in (
+                        (
+                            f"original_{i}.value",
+                            f.value if isinstance(f.value, Decimal) else f.value.reason,
+                        ),
+                        (f"original_{i}.unit", f.unit),
+                        (f"original_{i}.currency", f.currency),
+                        (f"original_{i}.tag", f"{f.taxonomy}:{f.concept}"),
+                    )
+                )
+                tags = ", ".join(f"{f.taxonomy}:{f.concept}" for f in v.inputs)
                 findings.append(
                     _finding(
                         "unit",
                         (v,),
-                        "M2.4 meldet Einheiten-/Währungskonflikt; Originaldaten unverändert.",
+                        "M2.4 meldet Einheiten-/Währungskonflikt; Originaldaten unverändert. "
+                        + (
+                            f"Konfliktwerte: {tags}."
+                            if tags
+                            else "Originalbeleg fehlt im Ergebnis; "
+                            "source_facts für Nachweis übergeben."
+                        ),
                         severity="critical",
+                        measured=originals,
                     )
                 )
             if v.value is None or definition is None:
@@ -154,7 +179,11 @@ def _units(
     return findings
 
 
-def _balances(values: tuple[NormalizedValue, ...], config: QualityConfig) -> list[Finding]:
+def _balances(
+    values: tuple[NormalizedValue, ...],
+    config: QualityConfig,
+    evidence: tuple[FinancialFact, ...] = (),
+) -> list[Finding]:
     findings = []
     names = ("assets", "liabilities", "equity_including_noncontrolling")
     periods = sorted(
@@ -198,11 +227,15 @@ def _balances(values: tuple[NormalizedValue, ...], config: QualityConfig) -> lis
         assert a is not None and liabilities is not None and equity is not None
         difference = abs(a - liabilities - equity)
         passed = difference <= abs(a) * config.balance_tolerance
+        extra, explanation, origin = (
+            balance_context(values, period, evidence, config) if not passed else ((), "", ())
+        )
         findings.append(
             _finding(
                 "balance",
                 group,
-                "Assets verglichen mit Verbindlichkeiten plus Eigenkapital inkl. Minderheiten.",
+                "Assets verglichen mit Verbindlichkeiten plus Eigenkapital inkl. Minderheiten. "
+                + explanation,
                 severity="info" if passed else "critical",
                 status="passed" if passed else "failed",
                 measured=(
@@ -210,9 +243,11 @@ def _balances(values: tuple[NormalizedValue, ...], config: QualityConfig) -> lis
                     ("liabilities", liabilities),
                     ("equity_including_nci", equity),
                     ("difference", difference),
-                ),
+                )
+                + extra,
                 tolerance=config.balance_tolerance,
                 metric="assets",
+                provenance=origin,
             )
         )
     return findings
@@ -265,6 +300,18 @@ def _periods(
         definition = definitions.get(metric)
         if definition is None or definition.period_type != "duration":
             continue
+        first_reported = min(
+            (
+                (v.period.fiscal_year, v.period.quarter)
+                for v in group
+                if v.status == "reported"
+                and v.period.kind == "Q"
+                and v.period.fiscal_year is not None
+                and v.period.quarter is not None
+            ),
+            default=None,
+        )
+        gap_groups: dict[Severity, list[tuple[int, int, Period]]] = defaultdict(list)
         for year in sorted({v.period.fiscal_year for v in group if v.period.fiscal_year}):
             annual = tuple(
                 v for v in group if v.period.kind == "FY" and v.period.fiscal_year == year
@@ -293,19 +340,24 @@ def _periods(
             missing_numbers = set(range(1, last_slot + 1)) - numbers
             if missing_numbers:
                 reference = annual or tuple(v for v in group if v.period.fiscal_year == year)
-                findings.append(
-                    _finding(
-                        "missing_quarters",
-                        reference,
-                        "Diskrete Quartale fehlen; fehlend ist nicht Null.",
-                        measured=(
-                            (
-                                "missing_quarters",
-                                ",".join(str(q) for q in sorted(missing_numbers)),
-                            ),
-                        ),
+                for q in sorted(missing_numbers):
+                    ends = [
+                        v.period.end
+                        for v in values
+                        if v.period.kind == "Q"
+                        and v.period.fiscal_year == year
+                        and v.period.quarter == q
+                        and v.period.end is not None
+                    ]
+                    before_mandate = (
+                        max(ends) < config.quarter_xbrl_start
+                        if ends
+                        else year <= config.quarter_xbrl_start.year
                     )
-                )
+                    early = first_reported is None or (year, q) < first_reported or before_mandate
+                    gap_groups["info" if early else "warning"].append(
+                        (year, q, reference[0].period)
+                    )
             if (
                 len(annual) != 1
                 or annual[0].status != "reported"
@@ -351,6 +403,43 @@ def _periods(
                     measured=(("quarter_sum", total), ("fy", fy), ("difference", difference)),
                     tolerance=config.quarter_tolerance,
                     period=annual[0].period,
+                )
+            )
+        for severity, gaps_ in sorted(gap_groups.items()):
+            affected = tuple(dict.fromkeys(p for _, _, p in gaps_))
+            references = tuple(
+                v
+                for v in group
+                if v.period in affected
+                or (
+                    v.status == "reported"
+                    and v.period.kind == "Q"
+                    and (v.period.fiscal_year, v.period.quarter) == first_reported
+                )
+            )
+            findings.append(
+                _finding(
+                    "missing_quarters",
+                    references,
+                    "Diskrete Quartale fehlen; fehlend ist nicht Null. "
+                    + (
+                        "Vor XBRL-Start/erster berichteter Quartalsbeobachtung oder Pflichtbeginn "
+                        "nicht exakt belegbar: historischer Hinweis."
+                        if severity == "info"
+                        else "Lücken innerhalb der beobachteten Quartalshistorie; "
+                        "je Kennzahl zusammengefasst."
+                    ),
+                    severity=severity,
+                    affected_periods=affected,
+                    period=Period(
+                        kind="other", end=max((p.end for p in affected if p.end), default=None)
+                    ),
+                    measured=(
+                        ("missing_count", Decimal(len(gaps_))),
+                        ("missing_quarters", "; ".join(f"{year}-Q{q}" for year, q, _ in gaps_)),
+                        ("quarter_xbrl_start", config.quarter_xbrl_start.isoformat()),
+                        ("first_reported_quarter", str(first_reported)),
+                    ),
                 )
             )
     return findings
@@ -508,6 +597,7 @@ def evaluate(
     security_id: str | None = None,
     secondary: Iterable[SecondaryValue] = (),
     expected_filings: Iterable[FilingExpectation] = (),
+    source_facts: Iterable[FinancialFact] = (),
     is_trading_day: Callable[[date], bool] = weekday,
 ) -> QualityResult:
     """Evaluate one issuer/as-of; caller supplies selected price observations and schedules.
@@ -525,6 +615,22 @@ def evaluate(
             for f in v.inputs
         ):
             raise ValueError("Normalized inputs must belong to issuer and as-of")
+        originals = tuple(source_facts)
+        if any(f.company_id != result.company_id for f in originals):
+            raise ValueError("Source evidence must belong to normalized issuer")
+        evidence = tuple(
+            sorted(
+                (
+                    f
+                    for f in facts_as_of(
+                        (*tuple(f for v in values for f in v.inputs), *originals), result.as_of
+                    )
+                    if f.period_end <= result.as_of.date()
+                ),
+                key=lambda f: f.model_dump_json(),
+            )
+        )
+        values = unit_evidence(values, result, evidence)
         active_prices = tuple(
             p
             for p in prices
@@ -547,7 +653,7 @@ def evaluate(
         )
         findings = [
             *_units(values, result, config),
-            *_balances(values, config),
+            *_balances(values, config, evidence),
             *_periods(values, result, config),
             *_changes(values, active_actions, security_id, config),
             *_secondary(values, other_values, config),
@@ -661,6 +767,27 @@ def evaluate(
         for metric, latest in zip(
             critical, _valuation_values(result, critical, config), strict=True
         ):
+            period = latest.period if latest else Period(kind="other")
+            findings.append(
+                _finding(
+                    "valuation_input",
+                    (latest,) if latest else (),
+                    f"Maßgeblicher Bewertungsinput ({config.critical_basis} für Ströme; "
+                    "Bestände am jüngsten Bilanz-/eigenen Berichtsstichtag). "
+                    "Leere Fremdperioden-Slots sind keine fehlenden eigenen Berichte.",
+                    metric=metric,
+                    period=period,
+                    severity="info",
+                    status="passed" if latest and latest.value is not None else "not_assessable",
+                    measured=(
+                        ("input_status", latest.status if latest else "not_reported"),
+                        ("value", latest.value if latest else None),
+                        ("basis", config.critical_basis),
+                        ("formula", latest.formula if latest else None),
+                        ("normalization_reason", latest.reason if latest else "metric_missing"),
+                    ),
+                )
+            )
             if latest is not None and latest.status == "not_applicable":
                 findings.append(
                     _finding(
@@ -673,21 +800,18 @@ def evaluate(
                 )
                 continue
             if latest is None or latest.status == "not_reported":
-                blocking.append(f"{module}: {metric} not_reported")
+                blocking.append(f"{module}: {metric} not_reported [{period.model_dump_json()}]")
             if any(
                 f.severity == "critical"
                 and f.status == "failed"
+                and affects_metric(f, metric)
                 and (
-                    f.metric == metric
-                    or (
-                        f.rule_id == "balance"
-                        and metric
-                        in {"assets", "liabilities", "equity", "equity_including_noncontrolling"}
-                    )
+                    config.block_historical_critical
+                    or (latest is not None and applies_to_value(f, latest))
                 )
                 for f in findings
             ):
-                blocking.append(f"{module}: {metric} critical")
+                blocking.append(f"{module}: {metric} critical [{period.model_dump_json()}]")
         components, score, coverage = _indicator(
             values,
             findings,
@@ -845,7 +969,20 @@ def _indicator(
     ]
     end_year = max((y for years in annual_sets for y in years), default=None)
     window = set(range(end_year - config.history_years + 1, end_year + 1)) if end_year else set()
-    counts = [len(years & window) for years in annual_sets]
+    excluded = [
+        {
+            p.fiscal_year or (p.end.year if p.end else 0)
+            for f in findings
+            if f.severity == "critical" and f.status == "failed" and affects_metric(f, v.metric)
+            for p in (f.affected_periods or (f.period,))
+            if p.fiscal_year or p.end
+        }
+        for v in sources
+    ]
+    counts = [
+        len((years - invalid) & window)
+        for years, invalid in zip(annual_sets, excluded, strict=True)
+    ]
     history = (
         Decimal(100) * sum(counts) / (len(counts) * config.history_years)
         if counts and window
@@ -861,8 +998,18 @@ def _indicator(
                 ("assessed_metrics", Decimal(len(counts))),
                 ("target_years", Decimal(config.history_years)),
                 ("window_end_year", Decimal(end_year) if end_year else None),
+                (
+                    "critical_metric_years_excluded",
+                    Decimal(
+                        sum(
+                            len(years & invalid & window)
+                            for years, invalid in zip(annual_sets, excluded, strict=True)
+                        )
+                    ),
+                ),
             ),
-            "Jahreswerte/Instant-Stände je Geschäftsjahr, auf Zielhistorie begrenzt.",
+            "Jahreswerte/Instant-Stände je Geschäftsjahr, auf Zielhistorie begrenzt; "
+            "Kennzahljahre mit kritischen Befunden ausgeschlossen, nicht korrigiert.",
         )
     )
     weights = dict(config.weights)

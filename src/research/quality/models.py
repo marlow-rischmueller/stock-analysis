@@ -10,7 +10,7 @@ from research.domain import Provenance
 from research.domain.models import ExactDecimal, Text, UtcTimestamp
 from research.normalization.models import Period
 
-QUALITY_VERSION: Final = "1.0.0"
+QUALITY_VERSION: Final = "1.1.0"
 type Severity = Literal["info", "warning", "critical"]
 type CheckStatus = Literal["passed", "failed", "not_assessable", "not_comparable"]
 type ComponentName = Literal["completeness", "sources", "freshness", "reconciliation", "history"]
@@ -31,7 +31,7 @@ class QualityModel(BaseModel):
 
 
 class QualityConfig(QualityModel):
-    version: Literal["1.0.0"] = QUALITY_VERSION
+    version: Literal["1.1.0"] = QUALITY_VERSION
     balance_tolerance: Fraction = Decimal("0.005")
     quarter_tolerance: Fraction = Decimal("0.005")
     source_tolerance: Fraction = Decimal("0.01")
@@ -73,6 +73,13 @@ class QualityConfig(QualityModel):
     )
     history_years: PositiveInt = 10
     critical_basis: Literal["annual", "latest", "ttm"] = "annual"
+    block_historical_critical: bool = False
+    quarter_xbrl_start: date = date(2009, 6, 15)
+    temporary_equity_tags: tuple[Text, ...] = (
+        "TemporaryEquityRedemptionValue",
+        "TemporaryEquityCarryingAmountAttributableToParent",
+        "RedeemableNoncontrollingInterestEquityCarryingAmount",
+    )
     annual_interval_min_days: PositiveInt = 350
     annual_interval_max_days: PositiveInt = 380
     filer_status: FilerStatus = "unknown"
@@ -121,6 +128,7 @@ class Finding(QualityModel):
     tolerance: ExactDecimal | None = None
     reason: Text
     provenance: tuple[Provenance, ...] = ()
+    affected_periods: tuple[Period, ...] = ()
 
 
 class Component(QualityModel):
@@ -157,7 +165,7 @@ class SecondarySource(Protocol):
 
 
 class QualityResult(QualityModel):
-    quality_version: Literal["1.0.0"] = QUALITY_VERSION
+    quality_version: Literal["1.1.0"] = QUALITY_VERSION
     company_id: Text | None
     as_of: UtcTimestamp
     module: Text
