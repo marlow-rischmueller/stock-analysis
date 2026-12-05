@@ -66,8 +66,7 @@ Mapping/Submissions belegen diese Angaben nicht vollständig. Der Service meldet
 Vertragsobjekte über `company`, `securities`, `assignments`. Company-ID standardmäßig
 `sec:<zehnstellige CIK>`. Keine erfundenen USD-, Aktienklassen- oder Datumswerte.
 Keine Vorgängerverknüpfungen aus Tickerähnlichkeit oder formerNames ableiten;
-E44 verlangt offizielle Belege oder manuelle Bestätigung. E49 fehlt im gelieferten
-Entscheidungsstand (endet bei E48).
+E44 verlangt offizielle Belege oder manuelle Bestätigung. HTTP ohne neue Abhängigkeit (E49).
 
 `download_document(filing, ticker=..., test_list=...)` prüft Mitgliedschaft,
 Ticker/CIK-Zuordnung und kanonische Filing-URL vor dem Download. Kein Parsing und
