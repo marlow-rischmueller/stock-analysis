@@ -5,8 +5,8 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** M1.4 Livelauf Konvertierung (`var/spikes/docs/run-*`; danach `python -m spikes.docs.compare var/spikes/docs/ --out var/spikes/docs/vergleich-1.md --checks var/spikes/ir/checks-1.json`).
-- **Nächster Schritt:** M1.5b Review → Merge; Ollama-Livelauf sobald Nutzer PC freigibt (`python -m spikes.ollama.run --base-url <aus .env> --models … --tasks spikes/ollama/tasks/sec-v1.json --repeat 3 --think both --out var/spikes/ollama/lauf-1`); parallel M1.4 MarkItDown (SEC-HTML in `var/spikes/sec/lauf-1/*/filings`, gzip), M1.6 RAG-Harness; yfinance Tag 2/3 an Folgetagen.
+- **Läuft:** M1.4 Vergleichsbericht (`spikes.docs.compare` → `var/spikes/docs/vergleich-1.md`, langsam).
+- **Nächster Schritt:** M1.4-Vergleich auswerten (Engine-Wahl, E-Eintrag). Sobald Nutzer Ollama-PC freigibt: (1) M1.5 `python -m spikes.ollama.run … --tasks spikes/ollama/tasks/sec-v1.json --out var/spikes/ollama/lauf-1`; (2) M1.6 `spikes.rag.index --chunks var/spikes/rag/chunks-pypdf/chunks.json --models bge-m3 qwen3-embedding:0.6b embeddinggemma` + `eval --questions var/spikes/rag/fragen-1.json --thresholds var/spikes/rag/schwellen-0.json`. Danach M1.7 Spike-Bericht. yfinance Tag 2/3 ab 06.12.2026.
 - **Wartet auf Nutzer:**
   - Bereitstellung + Freigabe Ollama-PC für M1.5-Livelauf (angefragt 05.12.2026). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
@@ -16,6 +16,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-05 M1.6 Codex `01a24768`, Review `01a24773` FREIGABE, Merge `4fe0c6b`; 258 Tests. Fragenset `var/spikes/rag/fragen-1.json` (9 Fragen DE/EN, 3× fehlt). BM25 offline: Recall@10 2/6 (nur EN-Fragen treffen, DE 0/3), Enthaltung über BM25-Score nicht trennbar; 551 Chunks, 3 Chunks >10k Zeichen (Tabellen) → Produktiv-Chunker braucht Tabellenbehandlung.
 - 2026-12-05 M1.4 Codex `01a24751`, Review `01a2475c` FREIGABE, Merge `4f331fe`; 236 Tests. Prüfliste `var/spikes/ir/checks-1.json` (CAT-Phrasen aus pypdf-Ausgabe gewählt → mögliche Begünstigung pypdf).
 - 2026-12-05 M1.5b Fix IncompleteRead (resume `01a2473e`), Review `01a24750` FREIGABE, Merge `56e9fc0`; 219 Tests. E45 (M1.4-Bibliotheken, PyMuPDF AGPL nur Spike). M1.4 gestartet.
 - 2026-12-05 M1.5 Codex `01a2473e`, Review `01a24749` FREIGABE (Befund IncompleteRead → M1.5b), Merge `2a694c5`; 196 Tests. Benchmark `spikes/ollama/tasks/sec-v1.json` (6 Aufgaben, Gold vom Manager). Ollama-PC beim Nutzer angefragt.
