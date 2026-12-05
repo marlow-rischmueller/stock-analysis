@@ -1,5 +1,6 @@
 """Writer ownership, transaction visibility and versioned SQL migrations."""
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -74,6 +75,56 @@ def test_changed_checksum_and_newer_database_rejected(tmp_path):
     second.unlink()
     with pytest.raises(MigrationError, match="newer"):
         WriterService(path, migrations_dir=directory)
+
+
+_LF_SQL = b"CREATE TABLE sample (id INTEGER PRIMARY KEY);\nINSERT INTO sample VALUES (7);\n"
+_SQL_LINE_ENDINGS = [
+    pytest.param(_LF_SQL, id="lf"),
+    pytest.param(_LF_SQL.replace(b"\n", b"\r\n"), id="crlf"),
+    pytest.param(_LF_SQL.replace(b"\n", b"\r"), id="cr"),
+    pytest.param(_LF_SQL.replace(b";\n", b";\r\n", 1).replace(b"(7);\n", b"(7);\r"), id="mixed"),
+]
+
+
+@pytest.mark.parametrize("sql", _SQL_LINE_ENDINGS)
+def test_migration_checksum_is_independent_of_line_endings(tmp_path, sql):
+    directory = tmp_path / "migrations"
+    directory.mkdir()
+    (directory / "0001_sample.sql").write_bytes(sql)
+    path = tmp_path / "db.duckdb"
+    with WriterService(path, migrations_dir=directory):
+        pass
+    with duckdb.connect(str(path), read_only=True) as db:
+        assert db.execute("SELECT checksum FROM schema_migrations").fetchall() == [
+            (hashlib.sha256(_LF_SQL).hexdigest(),)
+        ]
+        assert db.execute("SELECT id FROM sample").fetchall() == [(7,)]
+
+
+@pytest.mark.parametrize("sql", _SQL_LINE_ENDINGS[1:])
+def test_lf_history_reopens_after_line_ending_change_but_detects_content_change(tmp_path, sql):
+    directory = tmp_path / "migrations"
+    directory.mkdir()
+    script = directory / "0001_sample.sql"
+    script.write_bytes(_LF_SQL)
+    path = tmp_path / "db.duckdb"
+    with WriterService(path, migrations_dir=directory):
+        pass
+    with duckdb.connect(str(path), read_only=True) as db:
+        original = db.execute("SELECT * FROM schema_migrations").fetchall()
+        assert original[0][2] == hashlib.sha256(_LF_SQL).hexdigest()
+    script.write_bytes(sql)
+    with WriterService(path, migrations_dir=directory):
+        pass
+    with duckdb.connect(str(path), read_only=True) as db:
+        assert db.execute("SELECT * FROM schema_migrations").fetchall() == original
+        assert db.execute("SELECT id FROM sample").fetchall() == [(7,)]
+    script.write_bytes(sql.replace(b"VALUES (7)", b"VALUES (8)"))
+    with pytest.raises(MigrationError, match="checksum"):
+        WriterService(path, migrations_dir=directory)
+    with duckdb.connect(str(path), read_only=True) as db:
+        assert db.execute("SELECT * FROM schema_migrations").fetchall() == original
+        assert db.execute("SELECT id FROM sample").fetchall() == [(7,)]
 
 
 def test_failed_migration_rolls_back_ddl_and_tracking(tmp_path):
