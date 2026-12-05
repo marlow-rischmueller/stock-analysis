@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from http.client import HTTPException, IncompleteRead
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -20,8 +21,9 @@ from spikes.ollama.contracts import load_tasks, parse_json, safe_path
 
 @dataclass(frozen=True)
 class Response:
-    status: int
+    status: int | None
     body: bytes
+    read_error: bool = False
 
 
 Client = Callable[[str, str, dict[str, Any] | None, float], Response]
@@ -40,6 +42,20 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def read_response(response: Any, status: int) -> Response:
+    chunks: list[bytes] = []
+    try:
+        while chunk := response.read1(65536):
+            chunks.append(chunk)
+    except IncompleteRead as exc:
+        chunks.append(exc.partial)
+        return Response(status, b"".join(chunks), read_error=True)
+    except (HTTPException, URLError, OSError):
+        return Response(status, b"".join(chunks), read_error=True)
+    # read1() meldet vorzeitiges EOF bei Content-Length nicht selbst als Exception.
+    return Response(status, b"".join(chunks), read_error=bool(getattr(response, "length", 0)))
+
+
 def http(base: str, endpoint: str, payload: dict[str, Any] | None, timeout: float) -> Response:
     request = Request(
         base + endpoint,
@@ -50,10 +66,10 @@ def http(base: str, endpoint: str, payload: dict[str, Any] | None, timeout: floa
     opener = build_opener(ProxyHandler({}), NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:
-            return Response(response.status, response.read())
+            return read_response(response, response.status)
     except HTTPError as exc:
         with exc:
-            return Response(exc.code, exc.read())
+            return read_response(exc, exc.code)
 
 
 def write_json(path: Path, value: Any) -> None:
@@ -143,37 +159,40 @@ def run(
             retry = False
             try:
                 response = client(base_url.rstrip("/"), endpoint, payload, timeout)
-            except (TimeoutError, URLError, ConnectionError, OSError):
-                record["error"] = "Netzwerk/Timeout"
-                retry = True
-            else:
-                record["status"] = response.status
+            except (HTTPException, URLError, OSError) as exc:
+                partial = exc.partial if isinstance(exc, IncompleteRead) else b""
+                response = Response(None, partial, read_error=True)
+            record["status"] = response.status
+            if response.status is not None or response.body:
                 record["path"] = f"raw/{index:06d}.bin"
                 record["sha256"] = hashlib.sha256(response.body).hexdigest()
                 safe_path(out, record["path"]).write_bytes(response.body)
                 record["size"] = len(response.body)
-                if 200 <= response.status < 300:
-                    try:
-                        value = parse_json(response.body)
-                        if not isinstance(value, dict) or value.get("error"):
-                            raise ValueError("Keine erfolgreiche Ollama-Antwort.")
-                        if endpoint in ("/api/tags", "/api/ps") and (
-                            not isinstance(value.get("models"), list)
-                            or any(not isinstance(m, dict) for m in value["models"])
-                        ):
-                            raise ValueError("Ungültige Modellliste.")
-                        if endpoint == "/api/version" and not isinstance(value.get("version"), str):
-                            raise ValueError("Version fehlt.")
-                        if endpoint == "/api/chat" and (
-                            not isinstance(value.get("message"), dict)
-                            or not isinstance(value["message"].get("content"), str)
-                        ):
-                            raise ValueError("Nachricht fehlt.")
-                    except (ValueError, UnicodeError):
-                        record["error"] = "Ungültige API-Antwort"
-                else:
-                    record["error"] = f"HTTP {response.status}"
-                    retry = 500 <= response.status < 600
+            if response.read_error or response.status is None:
+                record["error"] = "Netzwerk/Timeout"
+                retry = True
+            elif 200 <= response.status < 300:
+                try:
+                    value = parse_json(response.body)
+                    if not isinstance(value, dict) or value.get("error"):
+                        raise ValueError("Keine erfolgreiche Ollama-Antwort.")
+                    if endpoint in ("/api/tags", "/api/ps") and (
+                        not isinstance(value.get("models"), list)
+                        or any(not isinstance(m, dict) for m in value["models"])
+                    ):
+                        raise ValueError("Ungültige Modellliste.")
+                    if endpoint == "/api/version" and not isinstance(value.get("version"), str):
+                        raise ValueError("Version fehlt.")
+                    if endpoint == "/api/chat" and (
+                        not isinstance(value.get("message"), dict)
+                        or not isinstance(value["message"].get("content"), str)
+                    ):
+                        raise ValueError("Nachricht fehlt.")
+                except (ValueError, UnicodeError):
+                    record["error"] = "Ungültige API-Antwort"
+            else:
+                record["error"] = f"HTTP {response.status}"
+                retry = 500 <= response.status < 600
             record["duration_seconds"] = time.monotonic() - start
             manifest["requests"].append(record)
             save()

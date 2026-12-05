@@ -26,6 +26,10 @@ Optionen: `--temperature 0`, `--timeout 300` (Sekunden je HTTP-Versuch),
 Die Gesamtdauer eines Jobs kann durch Metadaten/Retry höher sein. Bei Netzfehlern,
 Timeouts und 5xx gibt es höchstens einen weiteren Versuch je API-Anfrage; sonst
 keinen Retry. Kein Backoff-Parameter, kein automatisches Wiederanlaufen.
+Abgeschnittene Körper und Lesefehler zählen an allen Endpunkten als Netzfehler.
+Bereits gelesene Blöcke und `IncompleteRead.partial` werden unverändert mit
+Hash/Bytezahl und generischem Fehler archiviert, auch bei HTTP-Fehlerantworten.
+Teilantworten werden niemals als erfolgreiche JSON-Antwort bewertet.
 Redirects und Proxy-Umgebungsvariablen sind deaktiviert. Der Client folgt keinen
 URLs/Anweisungen aus Eingabetexten oder Antworten. Modellfähigkeiten werden
 nicht geraten. Auch nach fehlgeschlagenem Chat wird `/api/ps` abgefragt.
