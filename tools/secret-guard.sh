@@ -1,19 +1,8 @@
 #!/usr/bin/env bash
-# Gleiche lokale Python-Umgebung wie check.sh, auch im verknüpften Worktree.
+# Gleicher Ausgabeschutz und gleiche Tool-Umgebung wie check.sh.
 set -euo pipefail
-# Tool-Diagnosen können vertrauliche Werte enthalten (auch vor Python-Start).
-# Generische Meldung statt wertabhängigem Filter, auch bei defekter .env sicher.
+# Bootstrap-Fehler nur generisch melden, bevor der Filter einsatzbereit ist.
 exec 2>/dev/null
 trap 'rc=$?; printf "%s\n" "Fehler: Secret-Prüfung fehlgeschlagen."; exit "$rc"' ERR
-root="$(git rev-parse --show-toplevel)"
-cd "$root"
-if [[ -z "${VPY:-}" ]]; then
-    common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
-    VPY="$(dirname "$common_dir")/.venv/Scripts/python.exe"
-fi
-export PYTHONPATH="$PWD/src"
-env_args=()
-if [[ -n "${SECRET_GUARD_ENV_FILE:-}" ]]; then
-    env_args=(--env-file "$SECRET_GUARD_ENV_FILE")
-fi
-"$VPY" -m research.secret_guard "${env_args[@]}" "$@"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+python -I -S -u "$script_dir/secret-output.py" guard "$@"

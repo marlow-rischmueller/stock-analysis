@@ -47,8 +47,18 @@ synthetische Temp-Dateien und benötigen kein Netzwerk.
 Windows-Logs werden auch als UTF-8 mit BOM und UTF-16 LE/BE mit oder ohne BOM
 geprüft. Ausgewählte `.env`-Schlüssel sind wie bei `Settings` unabhängig von
 Groß-/Kleinschreibung; bei mehrfacher Zuweisung gilt die letzte.
-Die Shell-Werkzeuge unterdrücken Git-/Python-stderr und melden Fehler generisch,
-damit auch Start- und Konfigurationsfehler keine vertraulichen Werte ausgeben.
+Beide Shell-Werkzeuge verwenden `tools/secret-output.py`: stdout und stderr
+jedes Prüfschritts werden zusammengeführt, zeilenweise maskiert und sofort
+ausgegeben. Der Filter liest denselben Laufzeitkontakt aus der ausgewählten
+Temp-/Hauptrepo-Konfiguration und maskiert auch Groß-/Kleinschreibung und
+URL-Kodierung. UTF-8 und Windows-UTF-16 werden als lesbares UTF-8 ausgegeben.
+Der erste fehlgeschlagene Schritt beendet den Lauf mit seinem Exitcode.
+Der Standardbibliotheks-Filter startet mit `python -I -S` aus dem PATH;
+`VPY` wählt weiterhin den Interpreter der Prüfwerkzeuge. Bootstrap-Fehler
+und nicht lesbare Filter-Konfigurationen werden ausschließlich generisch
+gemeldet; bei defekter Konfiguration starten keine ungefilterten Werkzeuge.
+Im pre-commit-Lauf steht `secret-guard` zuerst und beendet bei einem Fund
+mit `fail_fast` den Lauf vor `research-check`.
 
 Nur `check.sh` aktiviert beim Historien-Scan `--ignore-test-contact`: Der
 reservierte synthetische SEC-Testkontakt wird dort ignoriert, weil ältere
