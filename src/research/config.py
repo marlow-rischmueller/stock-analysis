@@ -8,8 +8,9 @@ Der HTTP-Header darf ausschließlich über sec_user_agent() gebildet werden.
 import logging
 import re
 import traceback
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,16 @@ class ConfigurationError(ValueError):
 
 class SecAccessBlocked(ValueError):
     """Der SEC-Kontakt ist noch nicht einsatzbereit."""
+
+
+def _validated[T](validate: Callable[[], T]) -> T:
+    """Keine Eingaben, Pydantic-Details oder verketteten Fehler weitergeben."""
+    try:
+        return validate()
+    except (ValidationError, ConfigurationError):
+        pass
+    # Auch __context__ darf den ursprünglichen Fehler nicht mehr referenzieren.
+    raise ConfigurationError("Ungültige Konfiguration.")
 
 
 class Settings(BaseSettings):
@@ -63,16 +74,23 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     def __init__(self, **values: Any) -> None:
-        try:
-            super().__init__(**values)
-        except ValidationError as error:
-            # Keine Pydantic-Inputs/Fehlertexte weiterreichen: Auch andere Felder
-            # könnten versehentlich den Kontakt enthalten.
-            fields = sorted({str(item["loc"][0]) for item in error.errors() if item["loc"]})
-            safe_fields = [name for name in fields if name in type(self).model_fields]
-            raise ConfigurationError(
-                "Ungültige Konfiguration; Felder: " + ", ".join(safe_fields)
-            ) from None
+        initialize = super().__init__
+        _validated(lambda: initialize(**values))
+
+    @classmethod
+    def model_validate(cls, *args: Any, **kwargs: Any) -> Self:
+        validate = super().model_validate
+        return _validated(lambda: validate(*args, **kwargs))
+
+    @classmethod
+    def model_validate_json(cls, *args: Any, **kwargs: Any) -> Self:
+        validate = super().model_validate_json
+        return _validated(lambda: validate(*args, **kwargs))
+
+    @classmethod
+    def model_validate_strings(cls, *args: Any, **kwargs: Any) -> Self:
+        validate = super().model_validate_strings
+        return _validated(lambda: validate(*args, **kwargs))
 
     @property
     def sec_block_reason(self) -> str | None:
