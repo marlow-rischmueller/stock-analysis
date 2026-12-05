@@ -26,5 +26,7 @@ esac
 rc=$?
 echo "exit $rc"
 grep -m1 -o "session id: [0-9a-f-]*" "$out/$name.log"
-grep -i -m1 "usage limit" "$out/$name.log" && echo "LIMIT: Resetzeit siehe oben, danach resume derselben Session."
+if [[ "$rc" -ne 0 ]]; then
+  tail -n 40 "$out/$name.log" | grep -i -m1 "usage limit" && echo "LIMIT: Resetzeit siehe oben, danach resume derselben Session."
+fi
 exit $rc
