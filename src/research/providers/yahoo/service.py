@@ -49,11 +49,18 @@ class PriceIngestService:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         limiter: RateLimiter = PROCESS_LIMITER,
         is_trading_day: Callable[[date], bool] = weekday,
+        split_max_component: int = 1000,
     ) -> None:
         if overlap_days < 0 or history_years < 1 or gap_days < 0 or jump_fraction <= 0:
             raise ValueError("Invalid price ingest parameters")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.^=-]{0,31}", assignment.ticker):
             raise ValueError("Invalid Yahoo ticker")
+        if (
+            isinstance(split_max_component, bool)
+            or not isinstance(split_max_component, int)
+            or split_max_component < 1
+        ):
+            raise ValueError("Split component limit must be a positive integer")
         self.source = source
         self.repository = repository
         self.archive = archive
@@ -65,6 +72,7 @@ class PriceIngestService:
         self.now = now
         self.limiter = limiter
         self.is_trading_day = is_trading_day
+        self.split_max_component = split_max_component
 
     def _request(self, endpoint: str, start: date, end: date) -> PriceResponse:
         error_type = "SourceError"
@@ -170,7 +178,11 @@ class PriceIngestService:
             )
             actions = (
                 *parse_actions(
-                    responses["splits"][0], security.id, responses["splits"][1], kind="split"
+                    responses["splits"][0],
+                    security.id,
+                    responses["splits"][1],
+                    kind="split",
+                    split_max_component=self.split_max_component,
                 ),
                 *parse_actions(
                     responses["dividends"][0],

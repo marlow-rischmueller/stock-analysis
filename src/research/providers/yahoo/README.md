@@ -40,7 +40,10 @@ Volumen wird vor jeder Quantisierung als endliche, nicht negative ganze Zahl
 geprüft. Splits werden unabhängig von der Preisrundung exakt über
 `Fraction(str(factor))` in Zähler/Nenner zerlegt (Python-Standardbibliothek:
 https://docs.python.org/3/library/fractions.html); ungültige/nicht endliche
-Faktoren sind Fehler, keine angenäherten Brüche.
+Faktoren sind Fehler, keine angenäherten Brüche. Nach dem Kürzen dürfen Zähler
+und Nenner jeweils höchstens 1000 sein (Quelle: M2.5-review-1). Konfigurierbar
+über `split_ratio(..., max_component=...)` bzw. `PriceIngestService` mit
+`split_max_component=...`. `0.3333333` wird abgelehnt, niemals zu 1/3 gerundet.
 
 Ein gemeinsamer Prozess-Limiter begrenzt standardmäßig Endpunkt- und interne
 HTTP-Anfragen auf mindestens 1 s Abstand; konfigurierbar auf größere Werte.
@@ -64,11 +67,14 @@ Aufrufer einen Börsenkalender als reine Funktion injizieren. `overlap_days`,
 `history_years` und ein expliziter `start` sind konfigurierbar. Quelle: M2.5-Auftrag.
 
 Alle Snapshots, Preise und Actions eines erfolgreichen Updates gelangen in
-einen Writer-Batch. Das vorhandene inhaltsbasierte Append-only-Repository
-dedupliziert identische Werte unabhängig von neuer Abrufzeit/Snapshot-ID und
-erhält geänderte Werte mit neuer Herkunft. Keine Speichermigration nötig.
-Revisionen bleiben über `prices(..., basis=...)` in Einfügereihenfolge abrufbar;
-es gibt keinen speziellen Preis-As-of-Selektor. Bei Provider-/Normalisierungsfehlern
+einen Writer-Batch. Migration 0002 ergänzt die Beobachtungsidentität: jeder neue
+Snapshot erzeugt eine eigene Kurs-/Action-Revision, auch bei identischem Wert
+oder Rückkehr auf einen früheren Wert. Identische Wiederholung desselben
+Snapshots bleibt idempotent. `prices(..., basis=...)` und `corporate_actions`
+liefern den zuletzt abgerufenen Stand je Tag/Basis bzw. Ex-Tag/Action-Art;
+`prices_as_of`/`corporate_actions_as_of` den Stand bis einschließlich Abrufstichtag.
+`price_revisions`/`corporate_action_revisions` liefern die Beobachtungshistorie.
+Details und Gleichstandsregel im Speicher-README. Bei Provider-/Normalisierungsfehlern
 vom Typ `PriceError` werden bereits empfangene Snapshots in einem einzelnen Batch
 gespeichert, ohne Teilmengen von Preisen oder Actions zu schreiben.
 

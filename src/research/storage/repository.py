@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -63,7 +63,19 @@ class Repository(Protocol):
     ) -> tuple[FinancialFact, ...]: ...
     def revisions(self, key: FactKey) -> tuple[FinancialFact, ...]: ...
     def prices(self, security_id: str, *, basis: PriceBasis) -> tuple[PriceBar, ...]: ...
+    def prices_as_of(
+        self, security_id: str, as_of: datetime, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]: ...
+    def price_revisions(
+        self, security_id: str, trading_day: date, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]: ...
     def corporate_actions(self, security_id: str) -> tuple[CorporateAction, ...]: ...
+    def corporate_actions_as_of(
+        self, security_id: str, as_of: datetime
+    ) -> tuple[CorporateAction, ...]: ...
+    def corporate_action_revisions(
+        self, security_id: str, ex_date: date, *, kind: str
+    ) -> tuple[CorporateAction, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -81,8 +93,12 @@ _SPECS: dict[type[BaseModel], _Spec] = {
     SourceSnapshot: _Spec("source_snapshot", ("id",)),
     Filing: _Spec("filing", ("accession",)),
     FinancialFact: _Spec("financial_fact", ("record_id",), True),
-    PriceBar: _Spec("price_bar", ("record_id",), True),
-    CorporateAction: _Spec("corporate_action", ("record_id",), True),
+    PriceBar: _Spec(
+        "price_bar", ("security_id", "trading_day", "price_basis", "snapshot_id"), True
+    ),
+    CorporateAction: _Spec(
+        "corporate_action", ("security_id", "kind", "ex_date", "snapshot_id"), True
+    ),
 }
 _TEXT_INTEGERS = {"fiscal_year", "volume", "byte_count", "split_numerator", "split_denominator"}
 
@@ -113,6 +129,9 @@ def _encode(model: StorageModel) -> dict[str, Any]:
             values[column] = value
     if isinstance(model, FinancialFact):
         values.setdefault("missing_reason", None)
+    if isinstance(model, (PriceBar, CorporateAction)):
+        values["snapshot_id"] = model.provenance.snapshot_id
+        values["retrieved_at"] = model.provenance.retrieved_at
     return values
 
 
@@ -167,7 +186,7 @@ def _content_id(model: StorageModel) -> str:
             "original_field": model.provenance.original_field,
         }
     provenance = payload.get("provenance")
-    if isinstance(provenance, dict):
+    if isinstance(provenance, dict) and not isinstance(model, (PriceBar, CorporateAction)):
         # A new download is evidence for the same fact, not a financial revision.
         provenance.pop("snapshot_id", None)
         provenance.pop("retrieved_at", None)
@@ -215,7 +234,7 @@ class DuckDBRepository:
             [values[column] for column in spec.primary],
         ).fetchone()
         if existing is not None:
-            if spec.content_key or _decode(model_type, existing) == model:
+            if isinstance(model, FinancialFact) or _decode(model_type, existing) == model:
                 return
             raise StorageError("conflicting primary key; existing record is immutable")
         if isinstance(model, TickerAssignment):
@@ -327,8 +346,74 @@ class DuckDBRepository:
         )
 
     def prices(self, security_id: str, *, basis: PriceBasis) -> tuple[PriceBar, ...]:
-        basis = PriceBasis(basis)
-        return self._read(PriceBar, "security_id = ? AND price_basis = ?", [security_id, basis])
+        return self._latest_observations(PriceBar, security_id, basis=PriceBasis(basis))
+
+    def prices_as_of(
+        self, security_id: str, as_of: datetime, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]:
+        return self._latest_observations(
+            PriceBar, security_id, basis=PriceBasis(basis), as_of=as_of
+        )
+
+    def price_revisions(
+        self, security_id: str, trading_day: date, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]:
+        return self._read(
+            PriceBar,
+            "security_id = ? AND trading_day = ? AND price_basis = ?",
+            [security_id, trading_day, PriceBasis(basis)],
+            "retrieved_at, seq",
+        )
 
     def corporate_actions(self, security_id: str) -> tuple[CorporateAction, ...]:
-        return self._read(CorporateAction, "security_id = ?", [security_id])
+        return self._latest_observations(CorporateAction, security_id)
+
+    def corporate_actions_as_of(
+        self, security_id: str, as_of: datetime
+    ) -> tuple[CorporateAction, ...]:
+        return self._latest_observations(CorporateAction, security_id, as_of=as_of)
+
+    def corporate_action_revisions(
+        self, security_id: str, ex_date: date, *, kind: str
+    ) -> tuple[CorporateAction, ...]:
+        return self._read(
+            CorporateAction,
+            "security_id = ? AND ex_date = ? AND kind = ?",
+            [security_id, ex_date, kind],
+            "retrieved_at, seq",
+        )
+
+    def _latest_observations[T: (PriceBar, CorporateAction)](
+        self,
+        model: type[T],
+        security_id: str,
+        *,
+        basis: PriceBasis | None = None,
+        as_of: datetime | None = None,
+    ) -> tuple[T, ...]:
+        parameters: list[Any] = [security_id]
+        where = "security_id = ?"
+        partition = "security_id, kind, ex_date"
+        if model is PriceBar:
+            partition = "security_id, trading_day, price_basis"
+            where += " AND price_basis = ?"
+            parameters.append(basis)
+        if as_of is not None:
+            if as_of.tzinfo is None or as_of.utcoffset() is None:
+                raise ValueError("as_of must be timezone-aware")
+            where += " AND retrieved_at <= ?"
+            parameters.append(as_of.astimezone(UTC))
+        return self._query(
+            model,
+            f"""
+            WITH visible AS (
+                SELECT *, MIN(seq) OVER (PARTITION BY {partition}) AS first_visible,
+                    ROW_NUMBER() OVER (PARTITION BY {partition}
+                        ORDER BY retrieved_at DESC, seq DESC) AS winner
+                FROM {_SPECS[model].table} WHERE {where}
+            )
+            SELECT {_projection(model)} FROM visible
+            WHERE winner = 1 ORDER BY first_visible
+            """,
+            parameters,
+        )

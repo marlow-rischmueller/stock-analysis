@@ -30,12 +30,14 @@ def number(value: object) -> Decimal | None:
         raise PriceError("Invalid Yahoo number") from None
 
 
-def split_ratio(value: object) -> tuple[int, int]:
+def split_ratio(value: object, *, max_component: int = 1000) -> tuple[int, int]:
+    if isinstance(max_component, bool) or not isinstance(max_component, int) or max_component < 1:
+        raise ValueError("Split component limit must be a positive integer")
     try:
         if isinstance(value, bool):
             raise ValueError
         ratio = Fraction(str(value))  # exact decimal rational; never limit_denominator/round
-        if ratio <= 0:
+        if ratio <= 0 or max(ratio.numerator, ratio.denominator) > max_component:
             raise ValueError
         return ratio.numerator, ratio.denominator
     except (ValueError, ZeroDivisionError, OverflowError):
@@ -133,6 +135,7 @@ def parse_actions(
     snapshot: SourceSnapshot,
     *,
     kind: str,
+    split_max_component: int = 1000,
 ) -> tuple[CorporateAction, ...]:
     field = "Stock Splits" if kind == "split" else "Dividends"
     result = []
@@ -149,7 +152,7 @@ def parse_actions(
             continue
         day = _day(next(iter(row.values())), response.metadata["exchangeTimezoneName"])
         if kind == "split":
-            numerator, denominator = split_ratio(raw)
+            numerator, denominator = split_ratio(raw, max_component=split_max_component)
             result.append(
                 CorporateAction(
                     security_id=security_id,
