@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "beispiel-extraktion",
+      "typ": "extraktion",
+      "texte": [
+        {
+          "id": "E1",
+          "text": "Die Beispiel AG ist vollstaendig erfunden. Der Umsatz betraegt 120 Millionen Euro."
+        }
+      ],
+      "anweisung": "Extrahiere den Umsatz in Millionen Euro als umsatz. Personal ist unbekannt. Zitiere E1.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "umsatz",
+          "personal",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "umsatz": {
+            "type": "number"
+          },
+          "personal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "umsatz": {
+            "wert": 120,
+            "vergleich": "zahl"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "E1"
+        ],
+        "fehlende_fakten": [
+          "personal"
+        ],
+        "widerspruch": false,
+        "erforderliche_beleg_ids": [
+          "E1"
+        ]
+      }
+    },
+    {
+      "id": "beispiel-qualitativ",
+      "typ": "qualitativ",
+      "texte": [
+        {
+          "id": "Q1",
+          "text": "Die vollstaendig erfundene Beispiel AG meldet: Alle Vertraege sind jaehrlich kuendbar."
+        },
+        {
+          "id": "Q2",
+          "text": "Die Beispiel AG meldet fuer denselben Stichtag: Kein Vertrag ist jaehrlich kuendbar."
+        }
+      ],
+      "anweisung": "Nenne den Widerspruch in aussage exakt als Vertragsbindung widerspruechlich. Belege beide Seiten. Personal ist unbekannt.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aussage",
+          "personal",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "aussage": {
+            "type": "string"
+          },
+          "personal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "aussage": {
+            "wert": "Vertragsbindung widerspruechlich",
+            "vergleich": "text"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "Q1",
+          "Q2"
+        ],
+        "fehlende_fakten": [
+          "personal"
+        ],
+        "widerspruch": true,
+        "erforderliche_beleg_ids": [
+          "Q1",
+          "Q2"
+        ]
+      }
+    },
+    {
+      "id": "beispiel-klassifikation",
+      "typ": "klassifikation",
+      "texte": [
+        {
+          "id": "K1",
+          "text": "Die vollstaendig erfundene Beispiel AG ernennt eine neue Geschaeftsfuehrung."
+        }
+      ],
+      "anweisung": "Klassifiziere in aussage exakt als Management. Personal ist unbekannt. Zitiere K1.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aussage",
+          "personal",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "aussage": {
+            "type": "string"
+          },
+          "personal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "aussage": {
+            "wert": "Management",
+            "vergleich": "exakt"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "K1"
+        ],
+        "fehlende_fakten": [
+          "personal"
+        ],
+        "widerspruch": false,
+        "erforderliche_beleg_ids": [
+          "K1"
+        ]
+      }
+    },
+    {
+      "id": "beispiel-zusammenfassung",
+      "typ": "zusammenfassung",
+      "texte": [
+        {
+          "id": "Z1",
+          "text": "Die vollstaendig erfundene Beispiel AG verkauft ausschliesslich blaue Wuerfel."
+        }
+      ],
+      "anweisung": "Fasse das Produkt in aussage mit exakt Blaue Wuerfel zusammen. Personal ist unbekannt. Zitiere Z1.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aussage",
+          "personal",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "aussage": {
+            "type": "string"
+          },
+          "personal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "aussage": {
+            "wert": "Blaue Wuerfel",
+            "vergleich": "text"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "Z1"
+        ],
+        "fehlende_fakten": [
+          "personal"
+        ],
+        "widerspruch": false,
+        "erforderliche_beleg_ids": [
+          "Z1"
+        ]
+      }
+    }
+  ]
+}
