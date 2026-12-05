@@ -1,5 +1,6 @@
 """Offline-Verträge: ausschließlich synthetische Konfiguration und Testadresse."""
 
+import json
 import logging
 from pathlib import Path
 
@@ -182,3 +183,43 @@ def test_logging_redacts_messages_arguments_exceptions_and_stack(caplog):
 
 def test_redaction_without_contact():
     assert Settings(_env_file=None, sec_contact_email="").redact("Text") == "Text"
+
+
+@pytest.mark.parametrize(
+    "entry", ["init", "model_validate", "model_validate_json", "model_validate_strings"]
+)
+@pytest.mark.parametrize("field", ["api_port", "sec_contact_email"])
+def test_all_validation_entries_sever_confidential_exception_chain(entry, field):
+    contact = "kontakt.test@example.invalid"
+    values = {"sec_contact_email": contact.upper(), "api_port": "8000"}
+    values[field] = contact.upper() if field == "api_port" else {"bad": contact.upper()}
+    with pytest.raises(ValueError) as caught:
+        if entry == "init":
+            Settings(**values)
+        elif entry == "model_validate_json":
+            Settings.model_validate_json(json.dumps(values))
+        else:
+            getattr(Settings, entry)(values)
+    pending = [caught.value]
+    visited = set()
+    while pending:
+        error = pending.pop()
+        if id(error) in visited:
+            continue
+        visited.add(id(error))
+        outputs = [str(error), repr(error)]
+        if hasattr(error, "errors"):
+            outputs.append(repr(error.errors()))
+        assert all(contact.lower() not in output.lower() for output in outputs)
+        pending.extend(e for e in (error.__cause__, error.__context__) if e is not None)
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "entry", ["model_validate", "model_validate_json", "model_validate_strings"]
+)
+def test_validation_entries_accept_valid_values(entry):
+    values = {"api_port": "8123", "sec_contact_email": "kontakt.test@example.invalid"}
+    data = json.dumps(values) if entry == "model_validate_json" else values
+    assert getattr(Settings, entry)(data).api_port == 8123
