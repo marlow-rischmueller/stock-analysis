@@ -1,0 +1,40 @@
+{
+  "cik": 1,
+  "facts": {"us-gaap": {
+    "Revenues": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":100,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"},
+      {"start":"2025-01-01","end":"2025-03-31","val":30,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "UnmappedRollingDuration": {"units": {"USD": [
+      {"start":"2024-04-01","end":"2025-03-31","val":999,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "NetIncomeLoss": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":10,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "NetCashProvidedByUsedInOperatingActivities": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":20,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "PaymentsToAcquirePropertyPlantAndEquipment": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":5,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "Assets": {"units": {"USD": [
+      {"end":"2024-12-31","val":100,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"},
+      {"end":"2025-03-31","val":110,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "Liabilities": {"units": {"USD": [
+      {"end":"2025-03-31","val":65,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "StockholdersEquity": {"units": {"USD": [
+      {"end":"2025-03-31","val":45,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": {"units": {"USD": [
+      {"end":"2025-03-31","val":45,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "CommonStockSharesOutstanding": {"units": {"shares": [
+      {"end":"2025-04-25","val":10,"fy":2025,"fp":"Q1","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-04-30"}
+    ]}},
+    "EarningsPerShareBasic": {"units": {"USD": [
+      {"start":"2008-01-01","end":"2008-12-31","val":2,"fy":2008,"fp":"FY","form":"10-K","accn":"0000000001-09-000001","filed":"2009-02-01"}
+    ]}}
+  }}
+}
