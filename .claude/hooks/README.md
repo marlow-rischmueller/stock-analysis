@@ -1,4 +1,4 @@
-# Kontextsicherung bei der Kompaktierung (E-35)
+# Kontextsicherung bei der Kompaktierung
 
 Projektweit über `.claude/settings.json` eingebunden. Nur Python-Standardbibliothek; es läuft kein Dienst im Hintergrund und es gibt keine Modellaufrufe.
 
@@ -16,7 +16,7 @@ Projektweit über `.claude/settings.json` eingebunden. Nur Python-Standardbiblio
   - `status.md`: lesbare Übersicht
   - `meta.json`: Rohdaten
   - `git/*.patch`: `git diff HEAD` je verändertem Worktree, höchstens 2 MB
-  - `docs/`: Kopien von HANDOFF, STATUS, TASKS, DECISIONS und CLAUDE.md
+  - `docs/`: Kopien von `docs/HANDOFF.md`, `docs/PLAN.md`, `docs/STATUS.md`, `docs/08_Entscheidungen.md`, `CLAUDE.md` und `AGENTS.md`
 - `sessions/<id>/summaries/*.md`: Zusammenfassungen nach der Kompaktierung.
 - `sessions/<id>/transcript/part-NNNN_<start>-<ende>.jsonl.gz`: inkrementelle gzip-Kopie des Transkripts, das Original wird nur gelesen. Wiederherstellen: den jüngsten Teil mit Start 0 nehmen und alle späteren Teile in Reihenfolge entpacken und anhängen.
 
@@ -28,27 +28,27 @@ Bestehende Dateien werden nie überschrieben, nur die Zeiger. Es wird nichts aut
 - **Agentenprotokolle:** Codex-Protokolle der letzten 24 h aus `.local/reviews` mit Session-ID und der Angabe, ob ein Bericht vorliegt.
 - **Sonstiges:** Namen der Subagenten-Transkripte und ein Auszug des aktuellen HANDOFF-Abschnitts.
 
-Git läuft nur lesend mit `GIT_OPTIONAL_LOCKS=0`, jeder Befehl hat 10 s Zeitgrenze, insgesamt höchstens 45 s. Gemessen am Dell mit 21 Worktrees: rund 2,7 s.
+Git läuft nur lesend mit `GIT_OPTIONAL_LOCKS=0`, jeder Befehl hat 10 s Zeitgrenze, insgesamt höchstens 45 s. Laufzeit im Vorprojekt gemessen: rund 2,7 s; keine Messung in diesem Projekt.
 
 ## Grenzen
 - Der Snapshot ist rein technisch. Entscheidungen, die weder in `docs/` noch in Git stehen, rekonstruiert er nicht. Sie bleiben nur erhalten, wenn die Zusammenfassung sie korrekt übernimmt. Darum verlangt die PreCompact-Anweisung, undokumentierte Entscheidungen zu markieren, und nach der Wiederaufnahme trägt der Manager sie in `docs/` nach.
-- Der Hook ändert nie `docs/*.md`. Für diese Dateien bleibt der Manager verantwortlich (CLAUDE.md, E-08, E-15).
-- `SessionStart` läuft vor `PostCompact`, im echten Test 0,1 s früher. Der Wiederaufnahmehinweis enthält deshalb den Snapshot, aber noch nicht den Pfad der Zusammenfassung; die Zusammenfassung steht ohnehin im Kontext.
+- Der Hook ändert nie `docs/*.md`. Für diese Dateien bleibt der Manager verantwortlich (siehe `CLAUDE.md` und `docs/14_Agenten_Workflow.md`).
+- Im Vorprojekt gemessen: `SessionStart` lief vor `PostCompact`, im echten Test 0,1 s früher. Der Wiederaufnahmehinweis enthält deshalb den Snapshot, aber noch nicht den Pfad der Zusammenfassung; die Zusammenfassung steht ohnehin im Kontext.
 - Der Exit-Code ist immer 0, ein fehlgeschlagener Snapshot blockiert die Kompaktierung nie. Der Fehler erscheint in `hook.log`, in `status.md` (UNVOLLSTÄNDIG), in der Anweisung an die Zusammenfassung (WARNUNG) und im Wiederaufnahmehinweis.
 - Die Anzeige laufender Agenten ist ein Hinweis aus Prozessliste und Protokollen, kein Nachweis.
 - Transkripte können Vertrauliches enthalten. Sie bleiben lokal unter `.local/`: kein Upload, keine Synchronisierung.
 
 ## Prüfen
-- Tests: `python -I -m unittest discover -s .claude/hooks/tests -v` (18 Fälle, rund 20 s)
+- Tests (Git Bash): `export TEMP="$PWD/tmp" TMP="$PWD/tmp"; mkdir -p tmp; python -I -m unittest discover -s .claude/hooks/tests -v` (historischer Kontext-Hook-Teststand: 18 Fälle, rund 20 s, im Vorprojekt gemessen).
 - Wirksames Fenster: `claude -p --model fable "/autocompact"` im Projekt. Unter Git Bash vorher `MSYS_NO_PATHCONV=1` setzen, sonst wird `/autocompact` als Pfad umgeschrieben.
 
-# /handoff: Sessionwechsel mit frischem Kontext (E-36)
+# /handoff: Sessionwechsel mit frischem Kontext
 
 Der Nutzer gibt `/handoff` ein. Der Projekt-Skill `.claude/skills/handoff/SKILL.md` (nur vom Nutzer auslösbar, `disable-model-invocation`) führt die Manager-Session durch drei Phasen. Werkzeug: `session_handoff.py`, nur Standardbibliothek.
 
 | Phase | Wer | Was |
 |---|---|---|
-| A | alte Session (Modell) | Git, Worktrees, laufende Aufgaben prüfen; `docs/HANDOFF.md` (Pflicht), bei Bedarf `STATUS.md`, `TASKS.md`, `DECISIONS.md` aktualisieren; optional nur diese Doku committen. Dann `session_handoff.py prepare`: Snapshot über `context_guard` (Trigger `handoff`), Erkennung von Sessionart, Modell, Effort und Rechtemodus, Liste anderer Claude-Sessions im Projektordner |
+| A | alte Session (Modell) | Git, Worktrees, laufende Aufgaben prüfen; `docs/HANDOFF.md` (Pflicht), bei Bedarf `docs/PLAN.md`, `docs/STATUS.md`, `docs/08_Entscheidungen.md`, `CLAUDE.md`, `AGENTS.md` aktualisieren; optional nur diese Doku committen. Dann `session_handoff.py prepare`: Snapshot über `context_guard` (Trigger `handoff`), Erkennung von Sessionart, Modell, Effort und Rechtemodus, Liste anderer Claude-Sessions im Projektordner |
 | B | alte Session (Modell) | schreibt den Kurzauftrag `brief.md` in den Handoff-Ordner |
 | C | `session_handoff.py launch` | prüft Vorbedingungen und startet `claude --bg` mit Kurzauftrag, wartet bis die Session in `claude agents --json` erscheint |
 | Start | neue Session | Hook `SessionStart` (`startup`) erkennt sie als Nachfolgerin und fügt einen Hinweis ein; erster Schritt laut Startauftrag ist `session_handoff.py resume`, das den Vorgänger sicher beendet |
@@ -59,8 +59,8 @@ Der Nutzer gibt `/handoff` ein. Der Projekt-Skill `.claude/skills/handoff/SKILL.
 ## Neue Session
 - `claude --bg -n "Manager <Datum>" --settings <successor-settings.json> --model <zuletzt> --effort <zuletzt> --permission-mode <zuletzt> "<Startauftrag>"`. Frischer Kontext: kein `--resume`, kein `--continue`, das Transkript beginnt mit dem Startauftrag; der Hook sieht `source: startup`.
 - Modell, Effort und Rechtemodus stammen aus dem eigenen Transkript (`requestedModel`, `effort`, `permissionMode` der Hauptkette), ergänzt um `respawnFlags` aus `~/.claude/jobs/<id>/state.json`.
-- `successor-settings.json` setzt nur für die neue Session `worktree.bgIsolation: none`. Ohne das blockiert Claude Code Edit und Write einer `--bg`-Session im gemeinsamen Checkout (gemessen). Der Manager arbeitet wie bisher im Hauptverzeichnis, Implementierungen weiter in Worktrees.
-- Der Startauftrag verweist auf `CLAUDE.md`, die vier Doku-Dateien und `brief.md` und verlangt: laufende Aufgaben nicht neu starten, uncommittete Änderungen nicht anfassen, mit dem nächsten Schritt weiterarbeiten.
+- `successor-settings.json` setzt nur für die neue Session `worktree.bgIsolation: none`. Ohne das blockiert Claude Code Edit und Write einer `--bg`-Session im gemeinsamen Checkout (im Vorprojekt gemessen). Der Manager arbeitet wie bisher im Hauptverzeichnis, Implementierungen weiter in Worktrees.
+- Der Startauftrag verweist auf `CLAUDE.md`, `AGENTS.md`, die vier Doku-Dateien und `brief.md` und verlangt: laufende Aufgaben nicht neu starten, uncommittete Änderungen nicht anfassen, mit dem nächsten Schritt weiterarbeiten.
 - Ansehen: in der Agentenansicht (`claude agents`) oder `claude attach <id>`.
 
 ## Ende der alten Session
@@ -74,7 +74,7 @@ Der Nutzer gibt `/handoff` ein. Der Projekt-Skill `.claude/skills/handoff/SKILL.
 - `resume` in der alten Session oder in einer fremden Session beendet nichts.
 - `SessionEnd`-Hook protokolliert nur (Ereignis `predecessor_end`).
 
-## Grenzen (gemessen am 12.11.2026, Claude Code 2.1.322, Dell)
+## Grenzen (im Vorprojekt gemessen am 12.11.2026, Claude Code 2.1.322)
 - Ein nahtloser Wechsel im selben interaktiven Terminal ist mit offiziellen Mitteln nicht möglich; daher der optionale Starter.
 - `--bg` ignoriert `--session-id`; die ID kommt aus der Ausgabe `backgrounded · <id>` und aus `claude agents --json`.
 - Umgebungsvariablen werden nicht an `--bg`-Sessions vererbt (Daemon).
@@ -88,8 +88,8 @@ Der Nutzer gibt `/handoff` ein. Der Projekt-Skill `.claude/skills/handoff/SKILL.
 - Die Vollständigkeit der Übergabe hängt an Phase A, also am Modell. Der Snapshot sichert nur den technischen Stand.
 
 ## Tests
-- Einheitstests mit `claude`-Attrappe: `test_session_handoff.py` (15 Fälle, zusammen mit `test_context_guard.py` 33).
-- Echte Läufe im Testprojekt `.local/handoff-test/e2e` (ohne eigenes Git, Haiku, Effort low) am 12.11.2026:
+- Einheitstests mit `claude`-Attrappe: `test_session_handoff.py` (historischer Stand: 15 Fälle, zusammen mit `test_context_guard.py` 33, im Vorprojekt gemessen).
+- Echte Läufe im Testprojekt `.local/handoff-test/e2e` (ohne eigenes Git, Haiku, Effort low), im Vorprojekt gemessen am 12.11.2026; hier nicht ausgeführt:
   1. `/handoff` ohne laufende Agenten: Vorgänger `8abd53eb` → Nachfolgerin `28bbddb9` in 43 s, Hook-Ereignis `startup`, Vorgänger 9 s später gestoppt, nächste Aufgabe aus HANDOFF erledigt (`result/next_done.txt`), Gesamtdauer 75 s.
   2. Laufende Hintergrundaufgabe (Heartbeat als Codex-Ersatz): Stopp zurückgestellt, Aufgabe lief vollständig durch (150 von 150 Zeilen), danach `resume` → Vorgänger gestoppt.
   3. Fehlstart in nicht vertrautem Ordner: `launch_failed`, manueller Befehl, nichts beendet.
