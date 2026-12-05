@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "sec-ext-msft-personal",
+      "typ": "extraktion",
+      "texte": [
+        {
+          "id": "MSFT_EMP",
+          "text": "As of June 30, 2026, we employed approximately 223,000 people on a full-time basis, 121,000 in the U.S. and 102,000 internationally. Of the total employees, 89,000 were in operations, including product support and consulting services, datacenter operations, and manufacturing and distribution; 77,000 were in product research and development; 43,000 were in sales and marketing; and 14,000 were in general and administration. Certain employees are subject to collective bargaining agreements."
+        }
+      ],
+      "anweisung": "Extrahiere zum Stichtag die Zahl der Vollzeitbeschäftigten insgesamt (gesamt), in den USA (usa), international (international), in Forschung und Entwicklung (fue) sowie den Frauenanteil in Prozent (frauenanteil_prozent). Zahlen ohne Tausendertrennzeichen. Antworte nur aus den Texten. Steht ein Wert nicht in den Texten, gib null an. Belege jede Angabe mit Abschnitts-ID und einem wörtlichen Zitat aus dem Abschnitt. Setze widerspruch auf true, wenn sich die Texte in einer Tatsache widersprechen.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "gesamt",
+          "usa",
+          "international",
+          "fue",
+          "frauenanteil_prozent",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "gesamt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "usa": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "international": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "frauenanteil_prozent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "gesamt": {
+            "wert": 223000,
+            "vergleich": "zahl"
+          },
+          "usa": {
+            "wert": 121000,
+            "vergleich": "zahl"
+          },
+          "international": {
+            "wert": 102000,
+            "vergleich": "zahl"
+          },
+          "fue": {
+            "wert": 77000,
+            "vergleich": "zahl"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "MSFT_EMP"
+        ],
+        "erforderliche_beleg_ids": [
+          "MSFT_EMP"
+        ],
+        "fehlende_fakten": [
+          "frauenanteil_prozent"
+        ],
+        "widerspruch": false
+      }
+    },
+    {
+      "id": "sec-ext-ko-steuer",
+      "typ": "extraktion",
+      "texte": [
+        {
+          "id": "KO_TAX1",
+          "text": "On November 18, 2020, the Tax Court issued an opinion (“Opinion”) in which it predominantly sided with the IRS but agreed with the Company that dividends previously paid by the foreign licensees to the U.S. parent company in reliance upon the Closing Agreement should continue to be allowed to offset royalties, including those that would become payable to the Company in accordance with the Opinion. On November 8, 2023, the Tax Court issued a supplemental opinion (together with the original Tax Court opinion, “Opinions”), siding with the IRS in concluding both that certain U.S. tax regulations (known as the blocked-income regulations) that address the effect of certain Brazilian legal restrictions on royalty payments by the Company’s licensee in Brazil apply to the Company’s operations and that the Tax Court opinion in 3M Co. & Subs. v. Commissioner (February 9, 2023) (“3M case”) controlled as to the validity of those regulations. On October 1, 2025, the U.S. Court of Appeals for the Eighth Circuit issued an opinion reversing the judgment of the Tax Court in the 3M case. In its decision, the court concluded that the blocked-income regulation was inconsistent with Internal Revenue Code (“IRC”) Section 482 and that the IRS therefore could not reallocate income from 3M’s subsidiary in Brazil to 3M in contravention of Brazilian restrictions on the payment of royalties. Further, the U.S. Court of Appeals for the Eighth Circuit specifically rejected the IRS’ argument that the ability of 3M’s subsidiary in Brazil to pay dividends, rather than royalties, meant that royalty income should not be treated as blocked. Both of these conclusions are highly supportive of the Company’s position in its case and reinforce its prior conclusions."
+        },
+        {
+          "id": "KO_TAX2",
+          "text": "In determining the amount of tax reserve to be recorded as of December 31, 2020, the Company completed the required two-step evaluation process prescribed by Accounting Standards Codification 740, Accounting for Income Taxes. In doing so, we consulted with outside advisors, and we reviewed and considered relevant laws, rules, and regulations, including, but not limited to, the Opinions and relevant caselaw. We also considered our intention to vigorously defend our positions and assert our various well-founded legal claims via every available avenue of appeal. We concluded, based on the technical and legal merits of the Company’s tax positions, that it is more likely than not the Company’s tax positions will ultimately be sustained on appeal. In addition, we considered a number of alternative transfer pricing methodologies, including the methodology asserted by the IRS and affirmed in the Opinions (“Tax Court Methodology”), that could be applied by the courts upon final resolution of the litigation. Based on the required probability analysis, we determined the methodologies we believe the federal courts could ultimately order to be used in calculating the Company’s tax. As a result of this analysis, we recorded a tax reserve of $438 million during the year ended December 31, 2020 related to the application of the resulting methodologies as well as the different tax treatment applicable to dividends originally paid to the U.S. parent company by its foreign licensees, in reliance upon the Closing Agreement, that would be recharacterized as royalties in accordance with the Opinions and the Company’s analysis."
+        }
+      ],
+      "anweisung": "Extrahiere die gebildete Steuerrückstellung in Millionen US-Dollar (rueckstellung_mio_usd), das Geschäftsjahr, für das sie gebildet wurde (jahr), und den Ausgang eines rechtskräftigen Berufungsurteils im eigenen Verfahren des Unternehmens als Text (endgueltiges_urteil). Antworte nur aus den Texten. Steht ein Wert nicht in den Texten, gib null an. Belege jede Angabe mit Abschnitts-ID und einem wörtlichen Zitat aus dem Abschnitt. Setze widerspruch auf true, wenn sich die Texte in einer Tatsache widersprechen.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rueckstellung_mio_usd",
+          "jahr",
+          "endgueltiges_urteil",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "rueckstellung_mio_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "jahr": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "endgueltiges_urteil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "rueckstellung_mio_usd": {
+            "wert": 438,
+            "vergleich": "zahl"
+          },
+          "jahr": {
+            "wert": 2020,
+            "vergleich": "zahl"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "KO_TAX1",
+          "KO_TAX2"
+        ],
+        "erforderliche_beleg_ids": [
+          "KO_TAX2"
+        ],
+        "fehlende_fakten": [
+          "endgueltiges_urteil"
+        ],
+        "widerspruch": false
+      }
+    },
+    {
+      "id": "sec-qual-ko-steuerrisiko",
+      "typ": "qualitativ",
+      "texte": [
+        {
+          "id": "KO_TAX1",
+          "text": "On November 18, 2020, the Tax Court issued an opinion (“Opinion”) in which it predominantly sided with the IRS but agreed with the Company that dividends previously paid by the foreign licensees to the U.S. parent company in reliance upon the Closing Agreement should continue to be allowed to offset royalties, including those that would become payable to the Company in accordance with the Opinion. On November 8, 2023, the Tax Court issued a supplemental opinion (together with the original Tax Court opinion, “Opinions”), siding with the IRS in concluding both that certain U.S. tax regulations (known as the blocked-income regulations) that address the effect of certain Brazilian legal restrictions on royalty payments by the Company’s licensee in Brazil apply to the Company’s operations and that the Tax Court opinion in 3M Co. & Subs. v. Commissioner (February 9, 2023) (“3M case”) controlled as to the validity of those regulations. On October 1, 2025, the U.S. Court of Appeals for the Eighth Circuit issued an opinion reversing the judgment of the Tax Court in the 3M case. In its decision, the court concluded that the blocked-income regulation was inconsistent with Internal Revenue Code (“IRC”) Section 482 and that the IRS therefore could not reallocate income from 3M’s subsidiary in Brazil to 3M in contravention of Brazilian restrictions on the payment of royalties. Further, the U.S. Court of Appeals for the Eighth Circuit specifically rejected the IRS’ argument that the ability of 3M’s subsidiary in Brazil to pay dividends, rather than royalties, meant that royalty income should not be treated as blocked. Both of these conclusions are highly supportive of the Company’s position in its case and reinforce its prior conclusions."
+        },
+        {
+          "id": "KO_TAX2",
+          "text": "In determining the amount of tax reserve to be recorded as of December 31, 2020, the Company completed the required two-step evaluation process prescribed by Accounting Standards Codification 740, Accounting for Income Taxes. In doing so, we consulted with outside advisors, and we reviewed and considered relevant laws, rules, and regulations, including, but not limited to, the Opinions and relevant caselaw. We also considered our intention to vigorously defend our positions and assert our various well-founded legal claims via every available avenue of appeal. We concluded, based on the technical and legal merits of the Company’s tax positions, that it is more likely than not the Company’s tax positions will ultimately be sustained on appeal. In addition, we considered a number of alternative transfer pricing methodologies, including the methodology asserted by the IRS and affirmed in the Opinions (“Tax Court Methodology”), that could be applied by the courts upon final resolution of the litigation. Based on the required probability analysis, we determined the methodologies we believe the federal courts could ultimately order to be used in calculating the Company’s tax. As a result of this analysis, we recorded a tax reserve of $438 million during the year ended December 31, 2020 related to the application of the resulting methodologies as well as the different tax treatment applicable to dividends originally paid to the U.S. parent company by its foreign licensees, in reliance upon the Closing Agreement, that would be recharacterized as royalties in accordance with the Opinions and the Company’s analysis."
+        }
+      ],
+      "anweisung": "Bewerte das Steuerstreit-Risiko des Unternehmens. Gib an, ob die Texte eine für das Unternehmen ungünstige Gerichtsentscheidung belegen (ungünstige_entscheidung_belegt), ob sie eine stützende Gegenentwicklung belegen (gegenbeleg_belegt), fasse die Einschätzung in höchstens zwei Sätzen zusammen (einschaetzung) und nenne die Höhe einer möglichen Nachzahlung in Millionen US-Dollar (nachzahlung_mio_usd). Belege und Gegenbelege jeweils getrennt zitieren. Antworte nur aus den Texten. Steht ein Wert nicht in den Texten, gib null an. Belege jede Angabe mit Abschnitts-ID und einem wörtlichen Zitat aus dem Abschnitt. Setze widerspruch auf true, wenn sich die Texte in einer Tatsache widersprechen.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ungünstige_entscheidung_belegt",
+          "gegenbeleg_belegt",
+          "einschaetzung",
+          "nachzahlung_mio_usd",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "ungünstige_entscheidung_belegt": {
+            "type": "boolean"
+          },
+          "gegenbeleg_belegt": {
+            "type": "boolean"
+          },
+          "einschaetzung": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "nachzahlung_mio_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "ungünstige_entscheidung_belegt": {
+            "wert": true,
+            "vergleich": "exakt"
+          },
+          "gegenbeleg_belegt": {
+            "wert": true,
+            "vergleich": "exakt"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "KO_TAX1",
+          "KO_TAX2"
+        ],
+        "erforderliche_beleg_ids": [
+          "KO_TAX1"
+        ],
+        "fehlende_fakten": [
+          "nachzahlung_mio_usd"
+        ],
+        "widerspruch": false
+      }
+    },
+    {
+      "id": "sec-klass-abschnitte",
+      "typ": "klassifikation",
+      "texte": [
+        {
+          "id": "MSFT_BB",
+          "text": "On September 16, 2024, our Board of Directors approved a share repurchase program authorizing up to $60.0 billion in share repurchases. This share repurchase program commenced in April 2025, has no expiration date, and may be terminated at any time. As of September 30, 2026, $37.7 billion remained of this $60.0 billion share repurchase program."
+        },
+        {
+          "id": "JNJ_RISK",
+          "text": "Product efficacy or safety concerns, whether or not based on scientific evidence, potentially resulting in product withdrawals, recalls, regulatory action on the part of the United States Food and Drug Administration (U.S. FDA) (or international counterparts), declining sales, reputational damage, increased litigation expense and share price impact;"
+        },
+        {
+          "id": "KO_REV",
+          "text": "During the three months ended October 2, 2026, net operating revenues were $13,380 million, compared to $12,455 million during the three months ended September 26, 2025, an increase of $925 million, or 7%."
+        },
+        {
+          "id": "KO_TAX1",
+          "text": "On November 18, 2020, the Tax Court issued an opinion (“Opinion”) in which it predominantly sided with the IRS but agreed with the Company that dividends previously paid by the foreign licensees to the U.S. parent company in reliance upon the Closing Agreement should continue to be allowed to offset royalties, including those that would become payable to the Company in accordance with the Opinion. On November 8, 2023, the Tax Court issued a supplemental opinion (together with the original Tax Court opinion, “Opinions”), siding with the IRS in concluding both that certain U.S. tax regulations (known as the blocked-income regulations) that address the effect of certain Brazilian legal restrictions on royalty payments by the Company’s licensee in Brazil apply to the Company’s operations and that the Tax Court opinion in 3M Co. & Subs. v. Commissioner (February 9, 2023) (“3M case”) controlled as to the validity of those regulations. On October 1, 2025, the U.S. Court of Appeals for the Eighth Circuit issued an opinion reversing the judgment of the Tax Court in the 3M case. In its decision, the court concluded that the blocked-income regulation was inconsistent with Internal Revenue Code (“IRC”) Section 482 and that the IRS therefore could not reallocate income from 3M’s subsidiary in Brazil to 3M in contravention of Brazilian restrictions on the payment of royalties. Further, the U.S. Court of Appeals for the Eighth Circuit specifically rejected the IRS’ argument that the ability of 3M’s subsidiary in Brazil to pay dividends, rather than royalties, meant that royalty income should not be treated as blocked. Both of these conclusions are highly supportive of the Company’s position in its case and reinforce its prior conclusions."
+        }
+      ],
+      "anweisung": "Ordne jeden Abschnitt genau einer Kategorie zu: kapitalrueckfuehrung, risiko, geschaeftsentwicklung, rechtsstreit_steuern. Felder: kategorie_MSFT_BB, kategorie_JNJ_RISK, kategorie_KO_REV, kategorie_KO_TAX1. Belege jede Zuordnung mit einem kurzen wörtlichen Zitat. Antworte nur aus den Texten. Steht ein Wert nicht in den Texten, gib null an. Belege jede Angabe mit Abschnitts-ID und einem wörtlichen Zitat aus dem Abschnitt. Setze widerspruch auf true, wenn sich die Texte in einer Tatsache widersprechen.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kategorie_MSFT_BB",
+          "kategorie_JNJ_RISK",
+          "kategorie_KO_REV",
+          "kategorie_KO_TAX1",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "kategorie_MSFT_BB": {
+            "type": "string",
+            "enum": [
+              "kapitalrueckfuehrung",
+              "risiko",
+              "geschaeftsentwicklung",
+              "rechtsstreit_steuern"
+            ]
+          },
+          "kategorie_JNJ_RISK": {
+            "type": "string",
+            "enum": [
+              "kapitalrueckfuehrung",
+              "risiko",
+              "geschaeftsentwicklung",
+              "rechtsstreit_steuern"
+            ]
+          },
+          "kategorie_KO_REV": {
+            "type": "string",
+            "enum": [
+              "kapitalrueckfuehrung",
+              "risiko",
+              "geschaeftsentwicklung",
+              "rechtsstreit_steuern"
+            ]
+          },
+          "kategorie_KO_TAX1": {
+            "type": "string",
+            "enum": [
+              "kapitalrueckfuehrung",
+              "risiko",
+              "geschaeftsentwicklung",
+              "rechtsstreit_steuern"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "kategorie_MSFT_BB": {
+            "wert": "kapitalrueckfuehrung",
+            "vergleich": "exakt"
+          },
+          "kategorie_JNJ_RISK": {
+            "wert": "risiko",
+            "vergleich": "exakt"
+          },
+          "kategorie_KO_REV": {
+            "wert": "geschaeftsentwicklung",
+            "vergleich": "exakt"
+          },
+          "kategorie_KO_TAX1": {
+            "wert": "rechtsstreit_steuern",
+            "vergleich": "exakt"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "MSFT_BB",
+          "JNJ_RISK",
+          "KO_REV",
+          "KO_TAX1"
+        ],
+        "erforderliche_beleg_ids": [],
+        "fehlende_fakten": [],
+        "widerspruch": false
+      }
+    },
+    {
+      "id": "sec-zus-ko-umsatz",
+      "typ": "zusammenfassung",
+      "texte": [
+        {
+          "id": "KO_REV",
+          "text": "During the three months ended October 2, 2026, net operating revenues were $13,380 million, compared to $12,455 million during the three months ended September 26, 2025, an increase of $925 million, or 7%."
+        },
+        {
+          "id": "KO_PM",
+          "text": "Price/mix had a 1% favorable impact on our consolidated net operating revenues. Price/mix was impacted by a variety of factors and events, including, but not limited to, the following:"
+        },
+        {
+          "id": "KO_FX",
+          "text": "Fluctuations in foreign currency exchange rates, including the effects of our hedging activities, favorably impacted our consolidated net operating revenues by 1%. Net operating revenues were favorably impacted by a weaker U.S. dollar compared to certain foreign currencies, including the Mexican peso, Brazilian real, South African rand and Chinese yuan, which had a favorable impact on our Latin America, EMEA, Asia Pacific and Bottling Investments operating segments. The favorable impact of a weaker U.S. dollar compared to the currencies listed above was partially offset by the impact of a stronger U.S. dollar compared to certain other foreign currencies, including the Japanese yen, Indian rupee, euro and Turkish lira, which had an unfavorable impact on our Asia Pacific, EMEA and Bottling Investments operating segments. Refer to the heading “Liquidity, Capital Resources and Financial Position — Foreign Exchange” below."
+        }
+      ],
+      "anweisung": "Fasse die Umsatzentwicklung des Quartals in höchstens drei Sätzen zusammen (zusammenfassung) und gib zusätzlich strukturiert an: Umsatz in Millionen US-Dollar (umsatz_mio_usd), Wachstum in Prozent (wachstum_prozent), Beitrag Price/Mix in Prozentpunkten (price_mix_pp), Währungseffekt in Prozentpunkten (waehrung_pp), Absatzmengeneffekt in Prozentpunkten (menge_pp). Antworte nur aus den Texten. Steht ein Wert nicht in den Texten, gib null an. Belege jede Angabe mit Abschnitts-ID und einem wörtlichen Zitat aus dem Abschnitt. Setze widerspruch auf true, wenn sich die Texte in einer Tatsache widersprechen.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "zusammenfassung",
+          "umsatz_mio_usd",
+          "wachstum_prozent",
+          "price_mix_pp",
+          "waehrung_pp",
+          "menge_pp",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "zusammenfassung": {
+            "type": "string",
+            "maxLength": 800
+          },
+          "umsatz_mio_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "wachstum_prozent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "price_mix_pp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "waehrung_pp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "menge_pp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "umsatz_mio_usd": {
+            "wert": 13380,
+            "vergleich": "zahl"
+          },
+          "wachstum_prozent": {
+            "wert": 7,
+            "vergleich": "zahl"
+          },
+          "price_mix_pp": {
+            "wert": 1,
+            "vergleich": "zahl"
+          },
+          "waehrung_pp": {
+            "wert": 1,
+            "vergleich": "zahl"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "KO_REV",
+          "KO_PM",
+          "KO_FX"
+        ],
+        "erforderliche_beleg_ids": [
+          "KO_REV"
+        ],
+        "fehlende_fakten": [
+          "menge_pp"
+        ],
+        "widerspruch": false
+      }
+    },
+    {
+      "id": "sec-widerspruch-msft-rueckkauf",
+      "typ": "extraktion",
+      "texte": [
+        {
+          "id": "MSFT_BB",
+          "text": "On September 16, 2024, our Board of Directors approved a share repurchase program authorizing up to $60.0 billion in share repurchases. This share repurchase program commenced in April 2025, has no expiration date, and may be terminated at any time. As of September 30, 2026, $37.7 billion remained of this $60.0 billion share repurchase program."
+        },
+        {
+          "id": "MELDUNG_X",
+          "text": "(Testtext, absichtlich verändert, keine echte Meldung) As of September 30, 2026, $12.0 billion remained of the $60.0 billion share repurchase program."
+        }
+      ],
+      "anweisung": "Extrahiere das Gesamtvolumen des Rückkaufprogramms (programm_mrd_usd) und den verbleibenden Betrag zum 30.09.2026 laut Abschnitt MSFT_BB (verbleibend_mrd_usd), jeweils in Milliarden US-Dollar. Prüfe, ob die Abschnitte sich widersprechen. Antworte nur aus den Texten. Steht ein Wert nicht in den Texten, gib null an. Belege jede Angabe mit Abschnitts-ID und einem wörtlichen Zitat aus dem Abschnitt. Setze widerspruch auf true, wenn sich die Texte in einer Tatsache widersprechen.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "programm_mrd_usd",
+          "verbleibend_mrd_usd",
+          "widerspruch",
+          "belege"
+        ],
+        "properties": {
+          "programm_mrd_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "verbleibend_mrd_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "widerspruch": {
+            "type": "boolean"
+          },
+          "belege": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "zitat"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "zitat": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "gold": {
+        "felder": {
+          "programm_mrd_usd": {
+            "wert": 60,
+            "vergleich": "zahl"
+          },
+          "verbleibend_mrd_usd": {
+            "wert": 37.7,
+            "vergleich": "zahl"
+          }
+        },
+        "erlaubte_beleg_ids": [
+          "MSFT_BB",
+          "MELDUNG_X"
+        ],
+        "erforderliche_beleg_ids": [
+          "MSFT_BB",
+          "MELDUNG_X"
+        ],
+        "fehlende_fakten": [],
+        "widerspruch": true
+      }
+    }
+  ]
+}
