@@ -1,9 +1,11 @@
 """M1.5: unabhängige synthetische Erwartungen; kein echtes HTTP."""
 
 import copy
+import hashlib
 import json
+from http.client import IncompleteRead, RemoteDisconnected
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -473,3 +475,151 @@ def test_malformed_api_shape_continues(tmp_path, task, endpoint):
     assert manifest["status"] == "beendet"
     assert all(r["error"] for r in manifest["requests"] if r["endpoint"] == endpoint)
     assert len(report(out, out / "report.md")) == 2
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["/api/version", "/api/tags", "/api/show", "/api/chat", "/api/ps"]
+)
+@pytest.mark.parametrize("failures", [1, 2])
+def test_incomplete_read_retries_archives_and_continues(tmp_path, task, endpoint, failures):
+    fake = Fake()
+    partials = [b' \n{"abgeschnitten":', b"\xff\x00 zweiter Teil"]
+    calls = []
+
+    def client(base, path, payload, timeout):
+        if path == endpoint:
+            calls.append(path)
+            if len(calls) <= failures:
+                raise IncompleteRead(partials[len(calls) - 1], 100)
+        return fake(base, path, payload, timeout)
+
+    out = tmp_path / "run"
+    run(
+        out,
+        "http://ollama.test:11434",
+        ["m1"],
+        write_tasks(tmp_path, task),
+        repeat=2,
+        client=client,
+    )
+    manifest = json.loads((out / "manifest.json").read_text())
+    failed = [r for r in manifest["requests"] if r["endpoint"] == endpoint and r["error"]]
+    assert len(failed) == failures
+    assert len(calls) == (3 if endpoint in ("/api/chat", "/api/ps") else 2)
+    for record, partial in zip(failed, partials, strict=False):
+        assert record["error"] == "Netzwerk/Timeout"
+        assert record["status"] is None  # Der injizierte Fehler kennt keinen HTTP-Status.
+        assert (out / record["path"]).read_bytes() == partial
+        assert record["sha256"] == hashlib.sha256(partial).hexdigest()
+        assert record["size"] == len(partial)
+    assert manifest["status"] == "beendet"
+    assert len(manifest["jobs"]) == 2
+    assert bool(manifest["jobs"][0]["error"]) == (endpoint == "/api/chat" and failures == 2)
+    assert manifest["jobs"][1]["error"] is None
+    assert len(report(out, out / "report.md")) == 2
+
+
+@pytest.mark.parametrize(
+    "failure", [IncompleteRead, RemoteDisconnected, ConnectionResetError, TimeoutError]
+)
+@pytest.mark.parametrize("http_status", [200, 503, 400])
+def test_http_body_read_errors_preserve_received_bytes(
+    monkeypatch, tmp_path, task, failure, http_status
+):
+    """Beide urllib-Lesepfade, ohne Socket: erster Job scheitert, zweiter gelingt."""
+    from spikes.ollama.run import http
+
+    prefix = b' \n{"message":'
+    tail = b"\xff\x00 Rest" if failure is IncompleteRead else b""
+    opened = []
+    fake = Fake()
+
+    class BrokenBody:
+        status = http_status
+
+        def __init__(self):
+            self.reads = 0
+            self.closed = False
+            opened.append(self)
+
+        def read(self, *args):
+            self.reads += 1
+            if self.reads == 1:
+                return prefix
+            if failure is IncompleteRead:
+                raise IncompleteRead(tail, 100)
+            raise failure("synthetischer fremder Exception-Text")
+
+        read1 = read
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+        def close(self):
+            self.closed = True
+
+    class Opener:
+        def open(self, request, timeout):
+            body = BrokenBody()
+            if http_status >= 400:
+                raise HTTPError(request.full_url, http_status, "synthetisch", {}, body)
+            return body
+
+    monkeypatch.setattr("spikes.ollama.run.build_opener", lambda *args: Opener())
+
+    def client(base, endpoint, payload, timeout):
+        if endpoint == "/api/chat" and len(opened) < 2:
+            return http(base, endpoint, payload, timeout)
+        return fake(base, endpoint, payload, timeout)
+
+    out = tmp_path / "run"
+    run(
+        out,
+        "http://ollama.test:11434",
+        ["m1"],
+        write_tasks(tmp_path, task),
+        repeat=2,
+        client=client,
+    )
+    manifest = json.loads((out / "manifest.json").read_text())
+    attempts = [r for r in manifest["requests"] if r["endpoint"] == "/api/chat"]
+    assert len(attempts) == 3
+    for record in attempts[:2]:
+        assert record["status"] == http_status
+        assert record["error"] == "Netzwerk/Timeout"
+        assert (out / record["path"]).read_bytes() == prefix + tail
+        assert record["sha256"] == hashlib.sha256(prefix + tail).hexdigest()
+        assert record["size"] == len(prefix + tail)
+    assert all(body.closed for body in opened)
+    assert manifest["jobs"][0]["error"] == "Netzwerk/Timeout"
+    assert manifest["jobs"][1]["error"] is None
+    assert "synthetischer fremder Exception-Text" not in (out / "manifest.json").read_text()
+    rows = report(out, out / "report.md")
+    assert rows[0]["punkte"] == 0
+    assert rows[1]["punkte"] == 1
+
+
+def test_premature_eof_with_content_length(monkeypatch):
+    """Echtes HTTPResponse-Parsing auf Bytes, ohne Socket oder Fake-read-Methode."""
+    import io
+    from http.client import HTTPResponse
+
+    from spikes.ollama.run import http
+
+    class Socket:
+        def makefile(self, *args):
+            return io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\nabc")
+
+    class Opener:
+        def open(self, request, timeout):
+            response = HTTPResponse(Socket())
+            response.begin()
+            return response
+
+    monkeypatch.setattr("spikes.ollama.run.build_opener", lambda *args: Opener())
+    response = http("http://ollama.test:11434", "/api/version", None, 300)
+    assert response.body == b"abc"
+    assert response.read_error is True
