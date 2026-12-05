@@ -5,7 +5,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** W0.5 Codex-Implementierung (Auftrag `.local/prompts/W0.5-impl-1.md`), Worktree `.local/worktrees/W0.5`.
+- **Läuft:** W0.5 Nachbesserung per resume (Session `01a24702-c440-7173-95c2-4ef9f18846bf`, `.local/prompts/W0.5-fix-1.md`): 2 Tests scheitern außerhalb Sandbox (GIT_CEILING_DIRECTORIES wirkt nicht, wenn cwd selbst die Grenze ist). Commits 1–2 von W0.5 bereits durch Manager.
 - **Nächster Schritt:** W0.5 Review → Merge → Zwischenbericht (Secret-Schutz); dann M1.3 (Auftrag `.local/prompts/M1.3-impl-1.md` bereit, yfinance 1.8.0 in .venv), M1.4, M1.5-Skripte offline; Ollama-PC beim Nutzer anfragen, wenn Skripte fertig.
 - **Wartet auf Nutzer:**
   - nichts Blockierendes. SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
