@@ -15,6 +15,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-06 00:45 M2.6 Echtdatenlauf → Fix (impl-3, QUALITY_VERSION 1.1.0); Review 1 brach am Codex-Nutzungslimit ab (bis 02:50, Session 01a24896 ohne Urteil) → frischer Review-Start 02:53 geplant. M2.7-Auftrag liegt bereit (`.local/prompts/M2.7-impl-1.md`).
 - 2026-12-06 Nutzer: Merge v0.1 frei → `main` `8c53a62` Tag `v0.1` (E56); yfinance Tag 2 gelaufen (Wochenende, keine Änderung, E57); Speicher-Messung für Bericht 4.
 - 2026-12-06 M2.5 Fix (Migration 0002 Beobachtungshistorie, Split-Brüche ≤ 1000), Review `01a24867` FREIGABE (nicht blockierend: yfinance-internes Logging), Merge; 522 Tests. M2.6 gestartet.
 - 2026-12-05 M1.5 Lauf 1 (288 Läufe) und M1.6 Embeddings (nach Kontextfehler: Chunks > 2000 Zeichen geteilt) ausgewertet → E54/E55, D07/D08/D14; volle Suite 480 grün (`.local/verify-60f86b1`); Zwischenbericht 3 = Spike-Bericht. M2.5 Review `01a24859` KEINE FREIGABE → Fix läuft.
