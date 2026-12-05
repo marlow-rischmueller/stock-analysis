@@ -4,17 +4,18 @@ Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERS
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
 ## Aktueller Stand (2026-12-05)
-- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.4 gemergt; letzte volle Suite 480 passed, 1 skipped (Symlink-Recht).
-- **Läuft:** M2.5 Nachbesserung nach Review 1 (resume `01a2484b`, Befund Kursrevision A→B→A, Split-Brüche; Migration 0002 erlaubt). Ollama-PC NICHT mehr benötigt (Nutzer informiert 05.12.2026 ~23:45).
-- **Nächster Schritt:** M2.5 Review 2 (letztes) → Merge; M2.6 Datenqualität; M2.7 Jobs. Zwischenbericht 3/Spike-Bericht `.local/berichte/zwischenbericht-03.html` versendet; Merge v0.1 nach `main` wartet auf Freigabe.
+- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.5 gemergt; letzte volle Suite 522 passed, 1 skipped.
+- **Läuft:** M2.6 Datenqualität (Worktree `.local/worktrees/M2.6`).
+- **Nächster Schritt:** M2.6 Review/Merge; dann M2.7 Jobs (+ Nachtrag yfinance-Logging aus M2.5-Review 2 als kleines Paket); Merge v0.1 nach `main` wartet auf Freigabe (Zwischenbericht 3).
 - **Wartet auf Nutzer:**
   - Freigabe Merge v0.1 nach `main` (angefragt 05.12.2026 im Zwischenbericht 3). Ollama-PC erledigt (E50, M1.5/M1.6 gelaufen). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
-- Offene Worktrees/Branches: M2.5 (`feature/M2.5-prices`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
+- Offene Worktrees/Branches: M2.6 (`feature/M2.6-quality`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-06 M2.5 Fix (Migration 0002 Beobachtungshistorie, Split-Brüche ≤ 1000), Review `01a24867` FREIGABE (nicht blockierend: yfinance-internes Logging), Merge; 522 Tests. M2.6 gestartet.
 - 2026-12-05 M1.5 Lauf 1 (288 Läufe) und M1.6 Embeddings (nach Kontextfehler: Chunks > 2000 Zeichen geteilt) ausgewertet → E54/E55, D07/D08/D14; volle Suite 480 grün (`.local/verify-60f86b1`); Zwischenbericht 3 = Spike-Bericht. M2.5 Review `01a24859` KEINE FREIGABE → Fix läuft.
 - 2026-12-05 M2.4 Codex `01a2481d` (+ Manager-Echtdatenbefunde AMZN/CAT), Review `01a24837` KEINE FREIGABE (GJ-Kennung 52/53 Wochen, Rumpfjahr, TTM) → Fix, Review `01a24847` FREIGABE, Merge `aec263e`; 480 Tests. Echtdaten: `var/spikes/sec/norm-v1c-20261205.md`. E52, E53. M2.5 gestartet.
 - 2026-12-05 M2.3 Codex `01a24809`, Review `01a2481a` FREIGABE, Merge `06d2b92`; 410 Tests. E50 (Ollama frei), E51 (Sprachstrategie). M2.4 gestartet.
