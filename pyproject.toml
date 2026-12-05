@@ -32,6 +32,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "research.storage" = ["migrations/*.sql"]
+"research.normalization" = ["mapping_v1.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]

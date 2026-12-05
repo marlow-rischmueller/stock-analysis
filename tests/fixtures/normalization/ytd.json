@@ -1,0 +1,40 @@
+{
+  "cik": 1,
+  "facts": {"us-gaap": {
+    "SalesRevenueNet": {"units": {"USD": [
+      {"start":"2023-01-01","end":"2023-12-31","val":90,"fy":2025,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "RevenueFromContractWithCustomerExcludingAssessedTax": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":100,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"},
+      {"start":"2024-01-01","end":"2024-12-31","val":110,"fy":2025,"fp":"FY","form":"10-K/A","accn":"0000000001-26-000001","filed":"2026-02-01"}
+    ]}},
+    "NetCashProvidedByUsedInOperatingActivities": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-03-31","val":10,"fy":2025,"fp":"Q3","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-03-01"},
+      {"start":"2024-01-01","end":"2024-06-30","val":25,"fy":2025,"fp":"Q3","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-03-01"},
+      {"start":"2024-01-01","end":"2024-09-30","val":45,"fy":2025,"fp":"Q3","form":"10-Q","accn":"0000000001-25-000002","filed":"2025-03-01"},
+      {"start":"2024-01-01","end":"2024-12-31","val":70,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "CostOfRevenue": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":65,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "NetIncomeLoss": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":-5,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "PaymentsToAcquireProductiveAssets": {"units": {"USD": [
+      {"start":"2024-01-01","end":"2024-12-31","val":-8,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "LiabilitiesAndStockholdersEquity": {"units": {"USD": [
+      {"end":"2024-12-31","val":200,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": {"units": {"USD": [
+      {"end":"2024-12-31","val":75,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}},
+    "StockholdersEquity": {"units": {"USD": [
+      {"end":"2024-12-31","val":70,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}}
+  }, "issuer": {
+    "EarningsPerShareClassA": {"units": {"USD/shares": [
+      {"start":"2024-01-01","end":"2024-12-31","val":1.25,"fy":2024,"fp":"FY","form":"10-K","accn":"0000000001-25-000001","filed":"2025-02-01"}
+    ]}}
+  }}
+}
