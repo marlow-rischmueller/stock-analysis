@@ -21,7 +21,7 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 ## v0.1 – Machbarkeit (P0)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
-| M1.1 | Host-Messung | CPU/RAM/Speicher/Windows des App-Hosts und freier Platz für `var/` erfassen | S | W0.2 | offen |
+| M1.1 | Host-Messung | CPU/RAM/Speicher/Windows des App-Hosts und freier Platz für `var/` erfassen | S | – | FERTIG (STATUS, 05.12.2026) |
 | M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2 | Offline-Teile offen; echte SEC-Abrufe wartet: Adresse in `.env` + Freigabe (E23, E32) |
 | M1.3 | yfinance-Spike (E17) | Nutzungsbedingungen prüfen und melden; Feldmatrix verifiziert/unverifiziert/fehlend/veraltet für Kurse, Splits, Dividenden, Fundamentaldaten, Konsens, Ratings, Ziele, Schätzungen; wiederholte Abrufe an ≥ 3 Tagen, Stichproben gegen datierte Originalmeldungen | S | W0.2 | offen |
 | M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | offen (IR-PDFs vorab möglich) |

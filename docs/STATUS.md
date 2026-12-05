@@ -12,7 +12,7 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 ## Spikes v0.1
 | Spike | Ergebnis | Status | Beleg |
 |---|---|---|---|
-| M1.1 Host | – | NOT_RUN | – |
+| M1.1 Host | Intel i3-10100 (4 Kerne/8 Threads), 15,7 GB RAM (8,7 frei bei laufenden Sitzungen), Windows 11 Pro Build 26300, C: 108 GB frei von 237 GB, nur Intel UHD 630 (keine KI-taugliche GPU). Folgen: schwere KI ausschließlich auf Ollama-PC; schwere Tests seriell; lokales Chatmodell ohne Ollama-PC (D18) nur kleine CPU-Modelle; Speicherbedarf der Testliste in M1.2/M1.3 messen | LIVE 2026-12-05 | CIM-Abfrage |
 | M1.2 SEC | – | NOT_RUN | – |
 | M1.3 yfinance-Feldmatrix | – | NOT_RUN | – |
 | M1.4 MarkItDown | – | NOT_RUN | – |
