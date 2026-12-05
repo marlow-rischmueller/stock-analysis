@@ -30,11 +30,17 @@ Klassifikation verwendet. Unpassende Dauern erhalten `unsupported_period`.
 
 FY-Spannen stammen ausschließlich aus am Stichtag bekannten 10-K/10-K/A-Fakten
 mit FY-Dauer, auch aus Vergleichszahlen. Das Geschäftsjahr heißt nach dem
-Kalenderjahr seines Endes (Januar/Februar-Ende also ausdrücklich nach diesem Jahr,
-unabhängig von der Benennung des Emittenten). Bei demselben Enddatum und
-abweichendem Start gewinnt die häufigste Spanne, bei Gleichstand der spätere
-Start. Beobachtete Spannen haben Vorrang. Quartalsnummern folgen der kumulierten
-Dauer seit Geschäftsjahresbeginn; H1/9M müssen genau dort beginnen.
+Kalenderjahr seines Endes, außer bei einem Ende **1.–7. Januar**: Dann gehört
+es zum Vorjahr, in dem die Periode fast vollständig liegt (52/53-Wochen-Konvention
+aus Review M2.4-review-1). `fiscal_year_january_cutoff_day` steuert den letzten
+Januartag dieser Regel (Standard 7; 0 deaktiviert sie; 0–31 konfigurierbar).
+Ein Ende am 31. Januar oder 1. Februar bleibt somit im Kalenderjahr des Endes.
+Unterschiedliche FY-Spannen mit derselben Kennung werden niemals zusammengeführt
+oder nach Häufigkeit ausgewählt: Beide erhalten `ambiguous_fiscal_year`,
+unbekannte GJ-/Quartalskennungen und begründete Wertlücken. Identische Spannen
+mehrerer Tags sind dieselbe Periode. Das gilt auch für widersprüchliche
+Projektionen. Beobachtete Spannen haben Vorrang. Quartalsnummern folgen der
+kumulierten Dauer seit Geschäftsjahresbeginn; H1/9M müssen genau dort beginnen.
 
 Für anschließende/vorangehende, noch nicht vollständig berichtete Jahre wird das
 Enddatum höchstens ein Jahr fortgeschrieben (`fiscal_projection_years`, 0–2).
@@ -43,9 +49,19 @@ vorangehendes endet am Tag vor dem beobachteten FY-Beginn. Kalenderjahre erhalte
 Monat/Tag bzw. Monatsende, bei beobachteten 364/371 Tagen den gleichen Wochentag
 am nächsten Jahrestag (Abstand höchstens drei Tage). Nur Jahre mit tatsächlichen
 Fakten werden zugeordnet; Projektionen erzeugen keine berichteten FY-Werte.
-Der zukünftige 53-Wochen-Kalender ist damit nicht verbindlich bekannt. Für
-Rumpfjahre, Kalenderwechsel und widersprüchliche Spannen ist eine spätere,
-explizite Kalenderquelle erforderlich. Ohne FY-Anker bleiben Geschäftsjahr und
+Der zukünftige 53-Wochen-Kalender ist damit nicht verbindlich bekannt.
+Projektionen dürfen bekannte volle FY-Spannen und Rumpfjahre nicht überlagern.
+Ein Rumpfjahr wird konservativ erkannt durch eine positive Lücke kürzer als
+das FY-Mindestfenster zwischen zwei vollständigen FY-Spannen oder durch einen
+kürzeren 10-K/10-K/A unmittelbar an einer bekannten FY-Grenze; explizite kurze
+10-KT/10-KT/A gelten ebenfalls als Übergangsperioden. Kurze Vergleichsperioden
+innerhalb bekannter vollständiger Geschäftsjahre gelten nicht als Rumpfjahr.
+Betroffene Originalwerte bleiben sichtbar, tragen aber im Periodenfeld
+`calendar_issue` den Grund `fiscal_year_change`; GJ- und Quartalsnummer bleiben
+unbekannt. Keine Quartals- oder Q4-Ableitung verwendet diese Übergangsperioden,
+keine Vierquartalskette darf sie überbrücken. Am neuesten Stichtagsquartal
+betroffene TTM-Werte bleiben Lücken mit diesem Grund. Eine spätere explizite
+Kalenderquelle kann Umstellungen weiter aufklären. Ohne FY-Anker bleiben Geschäftsjahr und
 TTM unbekannt (`fiscal_calendar_unknown`), vorhandene Originalperioden sichtbar.
 
 ## Auswahl, Formeln und Vorzeichen
@@ -76,9 +92,13 @@ Tag-Tupel). Der gemeinsame YTD-Start, lückenlose Anschlüsse und eine verbleibe
 Quartalsdauer sind Pflicht. Unterschiedliche Filings sind erlaubt: jeder Input
 ist seine letzte zum Stichtag bekannte Revision, nicht zwingend dasselbe Filing.
 Keine Quartalsdifferenzbildung für per_share, shares oder instant. TTM erfordert vier
-lückenlose diskrete Quartale derselben Familie bis zum neuesten bekannten
+lückenlose diskrete Quartale derselben Familie im neuesten bekannten
 Unternehmensquartal; ältere vollständige Ketten werden nicht als aktuell
-ausgegeben. EPS-TTM summiert ausschließlich vier direkt berichtete Quartale;
+ausgegeben. Die Suche prüft alle angrenzenden Periodenvarianten rückwärts und
+wählt die jüngste gültige Kette. Zusätzliche unpassende Varianten dürfen eine
+gültige Kette nicht verdrängen, auch wenn sie innerhalb desselben Quartals ein
+späteres Enddatum haben. Die Ausgabe nennt das tatsächliche Enddatum der Kette.
+EPS-TTM summiert ausschließlich vier direkt berichtete Quartale;
 Aktienzahlen werden nie summiert. Instant liefert den letzten Stand; ein neuerer
 Einheitenkonflikt bleibt eine Lücke, statt einen älteren USD-Wert zurückzugeben.
 

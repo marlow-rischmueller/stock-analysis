@@ -12,6 +12,7 @@ NORMALIZATION_VERSION: Final = "1.0.0"
 type Status = Literal["reported", "derived", "not_applicable", "not_reported"]
 type PeriodKind = Literal["Q", "H1", "9M", "FY", "instant", "TTM", "other"]
 type UnitType = Literal["monetary", "per_share", "shares", "pure"]
+type CalendarIssue = Literal["ambiguous_fiscal_year", "fiscal_year_change"]
 PositiveInt = Annotated[int, Field(strict=True, gt=0)]
 
 
@@ -117,6 +118,7 @@ class NormalizationConfig(NormalizationModel):
     )
     sector_profiles: tuple[SectorProfile, ...] = DEFAULT_PROFILES
     fiscal_projection_years: Annotated[int, Field(strict=True, ge=0, le=2)] = 1
+    fiscal_year_january_cutoff_day: Annotated[int, Field(strict=True, ge=0, le=31)] = 7
 
     @model_validator(mode="after")
     def disjoint_profiles(self) -> Self:
@@ -136,6 +138,7 @@ class Period(NormalizationModel):
     end: date | None = None
     fiscal_year: PositiveInt | None = None
     quarter: Annotated[int, Field(strict=True, ge=1, le=4)] | None = None
+    calendar_issue: CalendarIssue | None = None
 
     @model_validator(mode="after")
     def valid_interval(self) -> Self:
@@ -143,6 +146,10 @@ class Period(NormalizationModel):
             raise ValueError("Invalid normalized period")
         if self.quarter is not None and self.kind != "Q":
             raise ValueError("Quarter numbers belong to discrete quarters")
+        if self.calendar_issue is not None and (
+            self.fiscal_year is not None or self.quarter is not None
+        ):
+            raise ValueError("Uncertain calendars cannot assign fiscal years or quarters")
         return self
 
 

@@ -152,7 +152,10 @@ def _select(
     config: NormalizationConfig,
     na: bool,
 ) -> Series:
-    selected = {period: _missing(definition, period, na) for period in periods}
+    selected = {
+        period: _missing(definition, period, na, period.calendar_issue or "not_reported")
+        for period in periods
+    }
     candidates: dict[Period, list[FinancialFact]] = {}
     for fact in facts:
         if _tag(fact) not in definition.tags:
@@ -162,6 +165,9 @@ def _select(
             continue
         candidates.setdefault(period, []).append(fact)
     for period, group in candidates.items():
+        if period.calendar_issue == "ambiguous_fiscal_year":
+            selected[period] = _missing(definition, period, na, period.calendar_issue)
+            continue
         if period.kind == "other":
             selected[period] = _missing(definition, period, na, "unsupported_period")
             continue
@@ -380,6 +386,8 @@ def _quarters(
     cutoff: datetime,
 ) -> None:
     for span in calendar_:
+        if span.issue is not None:
+            continue
         for q in range(1, 5):
             existing = [
                 v
@@ -437,7 +445,11 @@ def _ttm(
     period = Period(kind="TTM", end=latest_end)
     if definition.period_type == "instant":
         # Instant is a stock, never a sum; retain the exact reported/derived provenance.
-        available = [v for v in current.values() if _present(v) or v.reason == "unit_conflict"]
+        available = [
+            v
+            for v in current.values()
+            if _present(v) or v.reason in {"unit_conflict", "ambiguous_fiscal_year"}
+        ]
         return (
             max(available, key=lambda v: v.period.end or date.min)
             if available
@@ -447,6 +459,16 @@ def _ttm(
         return _missing(definition, period, True)
     if not calendar_:
         return _missing(definition, period, False, "fiscal_calendar_unknown")
+    issues = {
+        v.period.calendar_issue
+        for v in current.values()
+        if v.period.end == latest_end and v.period.calendar_issue is not None
+    }
+    if issues:
+        reason = (
+            "ambiguous_fiscal_year" if "ambiguous_fiscal_year" in issues else "fiscal_year_change"
+        )
+        return _missing(definition, period, False, reason)
     if definition.unit_type == "shares":
         return _missing(definition, period, False, "non_additive")
     qs = sorted(
@@ -458,13 +480,55 @@ def _ttm(
             and v.period.fiscal_year is not None
             and v.period.quarter is not None
         ),
-        key=lambda v: v.period.end or date.min,
+        key=lambda v: _period_sort(v.period),
+        reverse=True,
     )
-    chain = tuple(qs[-4:])
-    if len(chain) != 4 or chain[-1].period.end != latest_end or not _adjacent(chain):
-        return _missing(definition, period, False, "four_contiguous_quarters_required")
-    if not _compatible(chain):
-        return _missing(definition, period, False, "incompatible_tag_family")
+    by_end: dict[date, list[NormalizedValue]] = {}
+    for quarter in qs:
+        assert quarter.period.end is not None
+        by_end.setdefault(quarter.period.end, []).append(quarter)
+
+    def ending_at(
+        last: NormalizedValue, count: int, same_family: bool
+    ) -> tuple[NormalizedValue, ...]:
+        if count == 1:
+            return (last,)
+        if last.period.start is None:
+            return ()
+        for previous in by_end.get(last.period.start - timedelta(days=1), ()):
+            if same_family and not _compatible((previous, last)):
+                continue
+            prefix = ending_at(previous, count - 1, same_family)
+            if prefix:
+                return (*prefix, last)
+        return ()
+
+    chain: tuple[NormalizedValue, ...] = ()
+
+    def slot(period: Period) -> tuple[int, int] | None:
+        quarter = (
+            period.quarter if period.kind == "Q" else {"H1": 2, "9M": 3, "FY": 4}.get(period.kind)
+        )
+        if period.fiscal_year is None or quarter is None:
+            return None
+        return period.fiscal_year, quarter
+
+    target_slots = {slot(v.period) for v in current.values() if v.period.end == latest_end}
+    target_slots.discard(None)
+    # Keep freshness at the company-quarter level, without letting a later broken
+    # date variant displace an otherwise complete chain for that same quarter.
+    endings = [q for q in qs if slot(q.period) in target_slots]
+    for last in endings:
+        chain = ending_at(last, 4, True)
+        if chain:
+            break
+    if not chain:
+        reason = (
+            "incompatible_tag_family"
+            if any(ending_at(last, 4, False) for last in endings)
+            else "four_contiguous_quarters_required"
+        )
+        return _missing(definition, period, False, reason)
     period = Period(kind="TTM", start=chain[0].period.start, end=chain[-1].period.end)
     return _derived(definition, period, chain, "Q1 + Q2 + Q3 + Q4", subtract=False)
 
@@ -506,9 +570,9 @@ def normalize(
         make_period(f.period_start, f.period_end, calendar_, config.windows) for f in visible
     }
     for span in calendar_:
-        if span.observed:
-            periods.add(Period(kind="FY", start=span.start, end=span.end, fiscal_year=span.year))
-            periods.add(Period(kind="instant", end=span.end, fiscal_year=span.year))
+        if span.observed and span.issue != "fiscal_year_change":
+            periods.add(make_period(span.start, span.end, calendar_, config.windows))
+            periods.add(make_period(None, span.end, calendar_, config.windows))
     definitions = {d.metric: d for d in mapping.metrics}
     series = {
         d.metric: _select(
@@ -558,7 +622,9 @@ def normalize(
         (
             p.end
             for p in periods
-            if p.end is not None and p.fiscal_year is not None and p.kind in {"Q", "H1", "9M", "FY"}
+            if p.end is not None
+            and (p.fiscal_year is not None or p.calendar_issue is not None)
+            and p.kind in {"Q", "H1", "9M", "FY"}
         ),
         default=None,
     )

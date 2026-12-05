@@ -6,7 +6,14 @@ from datetime import date, timedelta
 
 from research.domain import FinancialFact
 
-from .models import NormalizationConfig, NormalizationModel, Period, PeriodKind, PeriodWindows
+from .models import (
+    CalendarIssue,
+    NormalizationConfig,
+    NormalizationModel,
+    Period,
+    PeriodKind,
+    PeriodWindows,
+)
 
 DEFAULT_WINDOWS = PeriodWindows()
 
@@ -34,11 +41,13 @@ def classify_period(
 class FiscalYear(NormalizationModel):
     start: date
     end: date
+    year: int
     observed: bool = True
+    issue: CalendarIssue | None = None
 
-    @property
-    def year(self) -> int:
-        return self.end.year
+
+def _year_label(end: date, config: NormalizationConfig) -> int:
+    return end.year - (end.month == 1 and end.day <= config.fiscal_year_january_cutoff_day)
 
 
 def _anniversary(day: date, year: int, weekly: bool) -> date:
@@ -55,27 +64,63 @@ def fiscal_calendar(
     facts: tuple[FinancialFact, ...],
     config: NormalizationConfig,
 ) -> tuple[FiscalYear, ...]:
-    spans = Counter(
-        (f.period_start, f.period_end)
-        for f in facts
-        if f.form in {"10-K", "10-K/A"}
-        and f.period_start is not None
-        and classify_period(f.period_start, f.period_end, config.windows) == "FY"
+    spans = sorted(
+        {
+            (f.period_start, f.period_end)
+            for f in facts
+            if f.form in {"10-K", "10-K/A"}
+            and f.period_start is not None
+            and classify_period(f.period_start, f.period_end, config.windows) == "FY"
+        }
     )
-    # Conflicting same-end windows: most independently reported tags, then latest start.
-    by_end: dict[date, tuple[date, int]] = {}
-    for (start, end), count in spans.items():
-        assert start is not None
-        if end not in by_end or (count, start) > (by_end[end][1], by_end[end][0]):
-            by_end[end] = (start, count)
-    observed = [FiscalYear(start=start, end=end) for end, (start, _) in by_end.items()]
-    projected: dict[int, FiscalYear] = {}
+    observed = [
+        FiscalYear(start=start, end=end, year=_year_label(end, config))
+        for start, end in spans
+        if start is not None
+    ]
+    transitions: set[tuple[date, date]] = set()
+    for previous, following in zip(observed, observed[1:], strict=False):
+        start = previous.end + timedelta(days=1)
+        end = following.start - timedelta(days=1)
+        if 0 < (end - start).days + 1 < config.windows.fy_min:
+            transitions.add((start, end))
+    for fact in facts:
+        fact_start, fact_end = fact.period_start, fact.period_end
+        if (
+            fact_start is None
+            or fact.form not in {"10-K", "10-K/A", "10-KT", "10-KT/A"}
+            or not 0 < (fact_end - fact_start).days + 1 < config.windows.fy_min
+        ):
+            continue
+        # Annual filings also contain ordinary quarterly comparisons: those inside
+        # a known full FY are not transition filings.
+        if any(span.start <= fact_start <= fact_end <= span.end for span in observed):
+            continue
+        if fact.form in {"10-KT", "10-KT/A"} or any(
+            fact_start == span.end + timedelta(days=1) or fact_end == span.start - timedelta(days=1)
+            for span in observed
+        ):
+            transitions.add((fact_start, fact_end))
+    blocked = [
+        FiscalYear(start=start, end=end, year=_year_label(end, config), issue="fiscal_year_change")
+        for start, end in sorted(transitions)
+    ]
+    collisions = Counter(span.year for span in observed)
+    observed = [
+        span.model_copy(update={"issue": "ambiguous_fiscal_year"})
+        if collisions[span.year] > 1
+        else span
+        for span in observed
+    ]
+    projected: dict[tuple[date, date], FiscalYear] = {}
     known_years = {span.year for span in observed}
     for span in sorted(observed, key=lambda span: span.end):
+        if span.issue is not None:
+            continue
         weekly = (span.end - span.start).days + 1 in {364, 371}
         for delta in range(-config.fiscal_projection_years, config.fiscal_projection_years + 1):
-            year = span.year + delta
-            if year in known_years or not 2 <= year <= 9998:
+            year = span.end.year + delta
+            if delta == 0 or not 2 <= year <= 9998:
                 continue
             if delta == 1:
                 start = span.end + timedelta(days=1)
@@ -86,10 +131,25 @@ def fiscal_calendar(
             else:
                 end = _anniversary(span.end, year, weekly)
                 start = _anniversary(span.end, year - 1, weekly) + timedelta(days=1)
+            label = _year_label(end, config)
+            if label in known_years or any(
+                other.start <= end and start <= other.end for other in (*observed, *blocked)
+            ):
+                continue
             # Only project where facts actually exist; a calendar is not a data observation.
             if any(start <= f.period_end <= end for f in facts):
-                projected[year] = FiscalYear(start=start, end=end, observed=False)
-    return tuple(sorted((*observed, *projected.values()), key=lambda span: (span.end, span.start)))
+                projected[(start, end)] = FiscalYear(
+                    start=start, end=end, year=label, observed=False
+                )
+    candidates = (*observed, *projected.values())
+    collisions = Counter(span.year for span in candidates)
+    resolved = [
+        span.model_copy(update={"issue": "ambiguous_fiscal_year"})
+        if collisions[span.year] > 1
+        else span
+        for span in candidates
+    ]
+    return tuple(sorted((*resolved, *blocked), key=lambda span: (span.end, span.start)))
 
 
 def make_period(
@@ -99,7 +159,21 @@ def make_period(
     windows: PeriodWindows,
 ) -> Period:
     kind = classify_period(start, end, windows) or "other"
-    matches = [span for span in calendar_ if span.start <= (start or end) <= end <= span.end]
+    issues = [
+        span.issue
+        for span in calendar_
+        if span.issue is not None and span.start <= end and (start or end) <= span.end
+    ]
+    if issues:
+        issue: CalendarIssue = (
+            "ambiguous_fiscal_year" if "ambiguous_fiscal_year" in issues else "fiscal_year_change"
+        )
+        return Period(kind=kind, start=start, end=end, calendar_issue=issue)
+    matches = [
+        span
+        for span in calendar_
+        if span.issue is None and span.start <= (start or end) <= end <= span.end
+    ]
     # An observed period always takes precedence over a projection.
     matches.sort(key=lambda span: (not span.observed, span.end))
     span = matches[0] if matches else None
