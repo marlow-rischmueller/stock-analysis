@@ -5,14 +5,14 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## Aktueller Stand (2026-12-05)
 - Branch `develop` (abgezweigt vom initialen Commit auf `main`). Noch kein Code; volle Suite: NOT_RUN.
-- **Läuft:** nichts. Wartet auf Ollama-PC-Freigabe (M1.5/M1.6-Livelauf).
+- **Läuft:** M2.1 Datenverträge Codex-Implementierung (`.local/prompts/M2.1-impl-1.md`, Worktree `.local/worktrees/M2.1`), vorgezogen nach E47.
 - **Nächster Schritt:** M1.4-Vergleich auswerten (Engine-Wahl, E-Eintrag). Sobald Nutzer Ollama-PC freigibt: (1) M1.5 `python -m spikes.ollama.run … --tasks spikes/ollama/tasks/sec-v1.json --out var/spikes/ollama/lauf-1`; (2) M1.6 `spikes.rag.index --chunks var/spikes/rag/chunks-pypdf/chunks.json --models bge-m3 qwen3-embedding:0.6b embeddinggemma` + `eval --questions var/spikes/rag/fragen-1.json --thresholds var/spikes/rag/schwellen-0.json`. Danach M1.7 Spike-Bericht. yfinance Tag 2/3 ab 06.12.2026.
 - **Wartet auf Nutzer:**
   - Bereitstellung + Freigabe Ollama-PC für M1.5-Livelauf (angefragt 05.12.2026). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
 - **Blocker/Limits:** keine.
-- Offene Worktrees/Branches: keine aktiven; Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
+- Offene Worktrees/Branches: M2.1 (`feature/M2.1-contracts`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
