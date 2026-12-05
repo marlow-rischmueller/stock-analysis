@@ -12,6 +12,7 @@ Anerkannte Finanzformeln, Methoden, vorläufige Standardparameter und Schwellenw
 - Implementierung gibt sich nie selbst frei. Review: nur lesen und gezielte Tests, nichts ändern oder committen.
 - Einfachster tragfähiger Ansatz zuerst, Tests zuerst, kleine Commits mit sprechender Nachricht (Paket-ID).
 - Kein Push, kein Merge, keine neuen Abhängigkeiten außer im Auftrag genannten, keine Netzwerkzugriffe, keine Hardware.
+- Commits: In der Windows-Sandbox nicht möglich (E40). Nicht committen versuchen; im Bericht eine Commit-Aufteilung angeben (Dateien + Nachricht, Tests vor Implementierung). Der Manager committet.
 - Nicht ändern: `docs/PLAN.md`, `docs/HANDOFF.md`, `docs/STATUS.md`, `docs/BEREINIGUNG.md`, `docs/08_Entscheidungen.md`, `CLAUDE.md`, `AGENTS.md` (nur der Manager).
 - Nie ändern/löschen: `var/` (Rohdaten, Datenbank), `.env`. `.env` nie lesen, ausgeben oder in Tests verwenden; Tests nutzen Platzhalterwerte.
 - `SEC_CONTACT_EMAIL` und daraus gebildete User-Agents nie loggen, in Berichte, Fehlermeldungen, Rohdaten-Metadaten oder Fixtures schreiben (E32); Konfiguration maskiert sie.
