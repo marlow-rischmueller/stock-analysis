@@ -16,13 +16,14 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | W0.0 | Steuerdateien | Workflow einpassen, Doku anpassen, PLAN/HANDOFF/STATUS, `.env.example`, initialer Commit, `develop` | D | – | FERTIG (siehe HANDOFF) |
 | W0.1 | Workflow-Werkzeuge | Kontext-Hook sichert PLAN/STATUS/08 statt nicht vorhandener Dateien, Hook-README vom Vorprojekt bereinigt, Hook-Tests grün, `.gitattributes` (LF für `*.sh`/`*.py`, da Git autocrlf sonst Shell-Skripte mit CRLF auscheckt) | N | W0.0 | offen |
 | W0.2 | Projektgerüst | `pyproject.toml`, Paket `src/research/` laut 02, venv, Python-Version entschieden, pytest/Ruff/mypy/Coverage/pre-commit, Marker `live` (Standard aus), lokales Prüfskript, fester Testtemp, typisierte Konfiguration aus `.env` mit Maskierung vertraulicher Felder (E32: `SEC_CONTACT_EMAIL` nie in Logs/Repr/Fehlern, Test dazu) und Sperre für SEC-Live-Abrufe bei Platzhalter | N | W0.0 | offen |
+| W0.4 | Secret-Schutz | Lokale Commit-Sperre: pre-commit-Prüfung liest vertrauliche Werte (z. B. `SEC_CONTACT_EMAIL`) zur Laufzeit aus `.env` und blockiert Commits, deren Inhalt sie enthält; Scan-Werkzeug für Git-Historie, Berichte und Logs unter `.local/` (gibt nur Fundorte aus, nie den Wert); Tests mit Testwerten (E39) | K | W0.2 | offen |
 | W0.3 | Codex-Praxistest | `codex exec` schreibend/lesend, Session-ID, `resume`, Hintergrundmeldung, Sandbox unter Windows (kein Netz, Temp) nachweisen; Skripte ggf. korrigieren | D | – | read-only, Netzsperre, Session-ID, resume: OK 05.12.2026 (E37); schreibend wird mit W0.1 nachgewiesen |
 
 ## v0.1 – Machbarkeit (P0)
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
 | M1.1 | Host-Messung | CPU/RAM/Speicher/Windows des App-Hosts und freier Platz für `var/` erfassen | S | – | FERTIG (STATUS, 05.12.2026) |
-| M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2 | Offline-Teile offen; echte SEC-Abrufe wartet: Adresse in `.env` + Freigabe (E23, E32) |
+| M1.2 | SEC-Spike | Ticker→CIK, Submissions und Companyfacts für die Testliste; Abdeckung Kernkennzahlen 10 J./Quartale, Quartal/YTD- und Restatement-Fälle, Rate-Limit/Fehlerverhalten, Datenmengen | S | W0.2, W0.4 | offen (Adresse in `.env` hinterlegt 05.12.2026, E39) |
 | M1.3 | yfinance-Spike (E17) | Nutzungsbedingungen prüfen und melden; Feldmatrix verifiziert/unverifiziert/fehlend/veraltet für Kurse, Splits, Dividenden, Fundamentaldaten, Konsens, Ratings, Ziele, Schätzungen; wiederholte Abrufe an ≥ 3 Tagen, Stichproben gegen datierte Originalmeldungen | S | W0.2 | offen |
 | M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | offen (IR-PDFs vorab möglich) |
 | M1.5 | Ollama-Spike (E28) | Strukturierte JSON-Ausgabe (mit/ohne Thinking) und identisches Aufgabenset (Extraktion, belegte Qualitativanalyse mit Gegenbelegen, Klassifikation, Zusammenfassung) für die Kandidaten unten: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/CPU-Auslagerung je Kontextlänge (`/api/ps`) | S | W0.2 | offen (Ollama erreichbar, Bestand gesichtet 05.12.2026) |
@@ -111,7 +112,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | Wann | Inhalt | Vorbedingung | Status |
 |---|---|---|---|
 | vor W0.1 | Startfreigabe Implementierung/Codex | Steuerdateien vorliegend | erteilt 05.12.2026 |
-| vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) vom Nutzer in `.env` + Freigabe; blockiert nur echte SEC-Abrufe | – | offen |
+| vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) in `.env` | – | erledigt 05.12.2026 (E39) |
 | vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden | – | erledigt 05.12.2026 (3 Modelle geladen) |
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
 | nach M2.11 | Frühe Datenansicht ansehen, Rückmeldung (optional, blockiert nicht) | Testlisten-Daten importiert | offen |
