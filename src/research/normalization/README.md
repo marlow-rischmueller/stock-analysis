@@ -188,3 +188,26 @@ M2.3 und seine Überspringstatistik bleiben in diesem Paket unverändert.
 Offen für spätere Pakete: Dimensionen/Aktienklassen und individuelle Tags über
 Filing-iXBRL, Fremdwährungen, belastbare Kalender bei Umstellungen, Persistenz
 (Entscheidung M3). Companyfacts ohne konsolidierte EPS ergeben `not_reported`.
+
+## M2.12 – Mapping 1.1.0
+
+Standard ist `mapping_v1_1.json`; `mapping_v1.json` bleibt unverändert und ist
+über `load_mapping(Path(...))` explizit ladbar. Die Rechenverträge bleiben 1.0.0;
+die Mapping-Version steuert die zusätzlichen Regeln. Quelle: Manager-Befund aus
+Companyfacts/10-K im Auftrag M2.12 (CAT/F/V), US-GAAP-Tags gemäß obigen Referenzen;
+kein Netzwerkabruf im Paket.
+
+`net_income = profit_loss - net_income_noncontrolling` verwendet ProfitLoss und
+NetIncomeLossAttributableToNoncontrollingInterest nur bei exakt gleicher Periode,
+USD-Einheit und Währung; NetIncomeLoss hat Vorrang. Fehlende NCI sind keine Null.
+Formel, beide Originalfakten und Tags bleiben erhalten, Decimal-Differenz ist exakt.
+Die beiden zusätzlichen Inputmetriken sind im Mapping sichtbar.
+
+Für `equity` hat der berichtete Wert Vorrang, danach die bereits vorhandene
+Differenz aus berichtetem inklusivem Eigenkapital und MinorityInterest desselben
+Stichtags. Fehlt dort jeglicher konfigurierter NCI-Tag (außer dem inklusiven
+Eigenkapitaltag selbst), übernimmt v1.1 den Gesamtwert mit `derived`, Formel und
+`assumptions: no_noncontrolling_interest_reported`. Ein gemeldeter MinorityInterest
+in falscher Einheit sperrt die Annahme. Der bestehende umgekehrte Fallback bleibt
+unverändert. Handfixture `mapping_supplements.json`: 120−7=113, fehlende NCI 2023,
+berichteter Gewinn 125 vor 140−9, Eigenkapital 80−3=77 sowie Annahmen 90/100.

@@ -25,7 +25,7 @@ type Series = dict[Period, NormalizedValue]
 def load_mapping(path: Path | None = None) -> Mapping:
     """The only I/O in the normalization core: read the versioned mapping JSON."""
     return Mapping.model_validate_json(
-        (path or Path(__file__).with_name("mapping_v1.json")).read_bytes()
+        (path or Path(__file__).with_name("mapping_v1_1.json")).read_bytes()
     )
 
 
@@ -241,6 +241,8 @@ def _equity(
     published: tuple[FinancialFact, ...],
     config: NormalizationConfig,
     na_metrics: frozenset[str],
+    *,
+    inclusive_fallback: bool = False,
 ) -> None:
     # Both directions require original reported inputs, so no circular inference is possible.
     _cross_metric(
@@ -262,6 +264,36 @@ def _equity(
         subtract=False,
         reported_only=True,
     )
+    if inclusive_fallback and {"equity", "equity_including_noncontrolling"} <= series.keys():
+        assumption = "no_noncontrolling_interest_reported"
+        nci_tags = set(config.noncontrolling_interest_tags)
+        nci_tags.discard(
+            "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+        )
+        if "noncontrolling_interest" in definitions:
+            nci_tags.update(definitions["noncontrolling_interest"].tags)
+        for period, inclusive in series["equity_including_noncontrolling"].items():
+            current = series["equity"].get(period)
+            if (
+                "equity" not in na_metrics
+                and inclusive.status == "reported"
+                and (current is None or not _present(current))
+                and not any(
+                    _tag(f) in nci_tags and f.period_start is None and f.period_end == period.end
+                    for f in published
+                )
+            ):
+                _store(
+                    series["equity"],
+                    _derived(
+                        definitions["equity"],
+                        period,
+                        (inclusive,),
+                        f"equity_including_noncontrolling (assumption: {assumption})",
+                        subtract=False,
+                        assumptions=(assumption,),
+                    ),
+                )
     target = "equity_including_noncontrolling"
     if target in na_metrics or not {target, "equity"} <= series.keys():
         return
@@ -597,6 +629,17 @@ def normalize(
             tuple(f for f in original if f.filed_at <= cutoff),
             config,
             na_metrics,
+            inclusive_fallback=mapping.version == "1.1.0",
+        )
+    if mapping.version == "1.1.0":
+        _cross_metric(
+            series,
+            definitions,
+            "net_income",
+            "profit_loss",
+            "net_income_noncontrolling",
+            na_metrics,
+            reported_only=True,
         )
     if config.derive_liabilities:
         _cross_metric(
