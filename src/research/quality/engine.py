@@ -522,14 +522,27 @@ def _changes(
                 and b.period.end is not None
                 and a.period.end < action.ex_date <= b.period.end
             )
-            if not relevant:
+            expected_factor = Decimal(1)
+            for action in sorted(relevant, key=lambda a: a.model_dump_json()):
+                assert action.split_numerator is not None and action.split_denominator is not None
+                expected_factor *= Decimal(action.split_numerator) / Decimal(
+                    action.split_denominator
+                )
+            observed_factor = b.value / a.value
+            if not relevant or abs(observed_factor - expected_factor) > config.shares_jump_fraction:
                 findings.append(
                     _finding(
                         "shares_split",
                         (a, b),
-                        "Aktienzahlsprung ohne passenden Split in den verfügbaren Kursdaten; "
+                        "Aktienzahlsprung weicht vom erwarteten Splitfaktor ab; "
                         "Kapitalmaßnahmen/Aktienklassen manuell prüfen.",
-                        measured=(("previous", a.value), ("current", b.value), ("jump", jump)),
+                        measured=(
+                            ("previous", a.value),
+                            ("current", b.value),
+                            ("jump", jump),
+                            ("observed_factor", observed_factor),
+                            ("expected_factor", expected_factor),
+                        ),
                         tolerance=config.shares_jump_fraction,
                         period=b.period,
                     )
@@ -632,11 +645,16 @@ def evaluate(
         )
         values = unit_evidence(values, result, evidence)
         active_prices = tuple(
-            p
-            for p in prices
-            if p.trading_day <= result.as_of.date()
-            and p.provenance.retrieved_at <= result.as_of
-            and (security_id is None or p.security_id == security_id)
+            sorted(
+                (
+                    p
+                    for p in prices
+                    if p.trading_day <= result.as_of.date()
+                    and p.provenance.retrieved_at <= result.as_of
+                    and (security_id is None or p.security_id == security_id)
+                ),
+                key=lambda p: p.model_dump_json(),
+            )
         )
         active_actions = tuple(
             a
@@ -768,13 +786,32 @@ def evaluate(
             critical, _valuation_values(result, critical, config), strict=True
         ):
             period = latest.period if latest else Period(kind="other")
+            stub_basis = any(
+                m.metric == metric
+                and any(
+                    v.period.calendar_issue == "fiscal_year_change"
+                    and not any(
+                        fy.period.kind == "FY"
+                        and fy.period.calendar_issue is None
+                        and (fy.period.end or date.min) >= (v.period.end or date.min)
+                        for fy in m.values
+                    )
+                    for v in m.values
+                )
+                for m in result.metrics
+            )
             findings.append(
                 _finding(
                     "valuation_input",
                     (latest,) if latest else (),
                     f"Maßgeblicher Bewertungsinput ({config.critical_basis} für Ströme; "
                     "Bestände am jüngsten Bilanz-/eigenen Berichtsstichtag). "
-                    "Leere Fremdperioden-Slots sind keine fehlenden eigenen Berichte.",
+                    "Leere Fremdperioden-Slots sind keine fehlenden eigenen Berichte."
+                    + (
+                        " Rumpfjahr – Basis prüfen; aktuelle vollständige TTM-Basis oder Lücke."
+                        if stub_basis
+                        else ""
+                    ),
                     metric=metric,
                     period=period,
                     severity="info",
@@ -783,6 +820,7 @@ def evaluate(
                         ("input_status", latest.status if latest else "not_reported"),
                         ("value", latest.value if latest else None),
                         ("basis", config.critical_basis),
+                        ("selected_basis", latest.period.kind if latest else None),
                         ("formula", latest.formula if latest else None),
                         ("normalization_reason", latest.reason if latest else "metric_missing"),
                     ),
