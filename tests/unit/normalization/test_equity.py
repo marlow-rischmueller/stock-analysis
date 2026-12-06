@@ -2,8 +2,9 @@
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import Path
 
-from research.normalization import NormalizationConfig, normalize
+from research.normalization import NormalizationConfig, load_mapping, normalize
 
 AS_OF = datetime(2025, 12, 31, tzinfo=UTC)
 ASSUMPTION = "no_noncontrolling_interest_reported"
@@ -72,6 +73,9 @@ def test_cat_shape_excludes_reported_minority_interest(load_facts):
 
 
 def test_equity_derivations_require_same_units_and_reported_inputs(load_facts):
+    import research.normalization.engine as engine
+
+    legacy = load_mapping(Path(engine.__file__).with_name("mapping_v1.json"))
     facts = load_facts("equity_minorities.json")
     incompatible = [
         f.model_copy(update={"unit": "EUR", "currency": "EUR"})
@@ -79,12 +83,12 @@ def test_equity_derivations_require_same_units_and_reported_inputs(load_facts):
         else f
         for f in facts
     ]
-    result = normalize(incompatible, AS_OF)
+    result = normalize(incompatible, AS_OF, mapping=legacy)
     assert at(result, "equity_including_noncontrolling", 2022).value is None
     assert at(result, "equity", 2024).value is None
     # The inclusive value in 2024 still blocks assumptions throughout the history.
     without_minorities = [f for f in facts if f.concept != "MinorityInterest"]
-    result = normalize(without_minorities, AS_OF)
+    result = normalize(without_minorities, AS_OF, mapping=legacy)
     assert at(result, "equity", 2024).value is None
     assert at(result, "equity_including_noncontrolling", 2022).value is None
 
