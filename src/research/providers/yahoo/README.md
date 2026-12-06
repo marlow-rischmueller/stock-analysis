@@ -91,3 +91,9 @@ Offline-Tests verwenden ausschließlich handgeschriebene Fixtures/Fakes und
 blockieren Python-Sockets. Optionaler Manager-Smoke: `pytest -m live
 tests/live/test_yahoo_prices.py` (MSFT, fünf Kalendertage), niemals im Standardlauf.
 Alle Quellenangaben oben sind offline dokumentiert, nicht neu online geprüft.
+
+M2.12: Während des serialisierten Adapterabrufs werden `yfinance` und vorhandene
+Unterlogger deaktiviert und auf ein Niveau oberhalb CRITICAL gesetzt. Die
+Einstellungen werden auch bei Exceptions wiederhergestellt; neu erzeugte
+Unterlogger erben währenddessen das sichere Niveau. Keine Änderung des
+Root-Loggers, anderer Bibliotheken oder der bereinigten Service-Exceptions.
