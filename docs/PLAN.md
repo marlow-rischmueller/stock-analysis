@@ -54,7 +54,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | fertig (E52) |
 | M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | fertig (E53); Nachtrag: yfinance-Logging dämpfen (Review 2, mittel) |
 | M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | fertig (7a7e15a, E58) |
-| M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | läuft |
+| M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | Umsetzung fertig (Branch, 651 grün), Review blockiert: Codex-Limit bis 10.12.2026 12:43 (E60) |
 | M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | offen |
 | M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | offen |
 | M2.11 | Frühe Datenansicht | Einfache Streamlit-Ansicht als reiner API-Client: Firmen der Testliste, Fakten mit Periode/Einheit/Quelle/Abrufzeit, Kurse, Datenqualität, Jobstatus – für frühes Nutzerfeedback (E36) | N | M2.8 | offen |
