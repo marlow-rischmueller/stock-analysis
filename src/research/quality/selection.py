@@ -79,6 +79,39 @@ def valuation_values(
                 )
             selected.append(picked or metric.ttm)
             continue
+        stub = max(
+            (v for v in metric.values if v.period.calendar_issue == "fiscal_year_change"),
+            key=_dated,
+            default=None,
+        )
+        latest_fy = max(
+            (v for v in metric.values if v.period.kind == "FY" and v.period.calendar_issue is None),
+            key=_dated,
+            default=None,
+        )
+        if stub is not None and (latest_fy is None or _dated(stub) > _dated(latest_fy)):
+            ttm = metric.ttm
+            if (
+                ttm.value is not None
+                and ttm.period.kind == "TTM"
+                and ttm.period.start is not None
+                and _dated(ttm) >= _dated(stub)
+                and result.config.windows.fy_min
+                <= (_dated(ttm) - ttm.period.start).days + 1
+                <= result.config.windows.fy_max
+            ):
+                selected.append(ttm)
+            else:
+                selected.append(
+                    NormalizedValue(
+                        metric=name,
+                        unit=metric.ttm.unit,
+                        period=stub.period,
+                        status="not_reported",
+                        reason="fiscal_year_change",
+                    )
+                )
+            continue
         if config.critical_basis == "ttm":
             selected.append(metric.ttm)
             continue

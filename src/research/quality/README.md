@@ -215,3 +215,18 @@ keine Netzabfrage. `balance` gibt diese Zusatzwerte und Originalprovenienzen aus
 Temporäre Eigenkapital-/redeemable-NCI-Tags sind über `temporary_equity_tags`
 konfigurierbar; sie werden nur diagnostisch und einzeln betrachtet, nie summiert
 oder als Ersatz für das inklusive Eigenkapital eingesetzt.
+
+## M2.12 – Qualitätsregeln 1.2.0
+
+Aktienzahlsprünge ab `shares_jump_fraction` (unverändert 0,5) werden gegen das
+Produkt aller Splitfaktoren Zähler/Nenner derselben Security im Intervall geprüft.
+`abs(observed_factor - expected_factor) > shares_jump_fraction` warnt; ohne
+Split bleibt die bisherige Sprungwarnung bestehen. Beide Faktoren stehen im
+Befund. Quelle: Auftrag M2.12 und Definition des Splitverhältnisses aus M2.5;
+kein neuer Schwellenwert. Die Toleranz bleibt konfigurierbar.
+
+Bei jüngerem `fiscal_year_change` wird eine von M2.4 ausgewiesene aktuelle TTM-Basis
+im dort konfigurierten FY-Dauerfenster gewählt; fehlt sie, entsteht eine Lücke mit
+„Rumpfjahr – Basis prüfen“. Das ältere FY ersetzt diese Basis nicht. Der Befund
+nennt den Übergang. Ein späteres vollständiges FY wird wieder regulär ausgewählt.
+Kursbelege und Messwerte werden unabhängig von der Eingabereihenfolge sortiert.

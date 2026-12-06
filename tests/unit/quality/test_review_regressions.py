@@ -274,3 +274,104 @@ def test_cli_handfixture_current_inputs_and_conflict_origin(tmp_path):
     assert "keine Wertquelle" not in next(
         line for line in text.splitlines() if "|eps_basic:" in line and "|unit|" in line
     )
+
+
+@pytest.mark.parametrize(
+    "numerator,denominator,current,warning",
+    [
+        (1, 2, "200", True),
+        (3, 1, "200", True),
+        (1, 2, "50", False),
+        (2, 1, "200", False),
+    ],
+)
+def test_split_factor_and_direction(numerator, denominator, current, warning):
+    from research.domain import CorporateAction
+
+    first = value("shares_outstanding", "100", year=2023, kind="instant")
+    action = CorporateAction(
+        security_id="common",
+        kind="split",
+        ex_date=date(2024, 6, 1),
+        split_numerator=numerator,
+        split_denominator=denominator,
+        provenance=first.inputs[0].provenance,
+    )
+    output = evaluate(
+        result(first, value("shares_outstanding", current, kind="instant")),
+        actions=(action,),
+        security_id="common",
+    )
+    checks = rule(output, "shares_split")
+    assert bool(checks) is warning
+    if warning:
+        assert dict(checks[0].measured)["observed_factor"] == Decimal(current) / 100
+        assert dict(checks[0].measured)["expected_factor"] == Decimal(numerator) / denominator
+
+
+@pytest.mark.parametrize("has_ttm", [False, True])
+def test_stub_year_never_silently_uses_old_fy(has_ttm):
+    from research.normalization.models import MetricResult
+
+    old = value("revenue", "100", year=2023)
+    stub = value(
+        "revenue",
+        "30",
+        period=Period(
+            kind="H1",
+            start=date(2024, 1, 1),
+            end=date(2024, 6, 30),
+            calendar_issue="fiscal_year_change",
+        ),
+    )
+    ttm = (
+        value(
+            "revenue",
+            "120",
+            period=Period(kind="TTM", start=date(2023, 7, 1), end=date(2024, 6, 30)),
+        )
+        if has_ttm
+        else NormalizedValue(
+            metric="revenue",
+            unit="USD",
+            status="not_reported",
+            reason="fiscal_year_change",
+            period=Period(kind="TTM", end=date(2024, 6, 30)),
+        )
+    )
+    normalized = result(old, stub)
+    normalized = normalized.model_copy(
+        update={
+            "metrics": (
+                MetricResult(metric="revenue", status="reported", values=(old, stub), ttm=ttm),
+            )
+        }
+    )
+    output = evaluate(normalized, config=QualityConfig(critical_inputs=(("flow", ("revenue",)),)))
+    selected = rule(output, "valuation_input")[0]
+    assert selected.period.end == date(2024, 6, 30)
+    assert "Rumpfjahr \u2013 Basis pr\u00fcfen" in selected.reason
+    assert output.valuation_blocked is (not has_ttm)
+    assert dict(selected.measured)["value"] == (120 if has_ttm else None)
+
+
+def test_price_basis_order_is_deterministic():
+    from research.domain import PriceBar
+
+    v = value("revenue", "100")
+    bars = tuple(
+        PriceBar(
+            security_id="test",
+            trading_day=date(2025, 2, 28),
+            open="2",
+            high="1",
+            low="1",
+            close="2",
+            currency="USD",
+            delayed=False,
+            price_basis=basis,
+            provenance=v.inputs[0].provenance,
+        )
+        for basis in ("unadjusted", "split_adjusted")
+    )
+    assert evaluate(result(v), prices=bars) == evaluate(result(v), prices=reversed(bars))

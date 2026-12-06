@@ -1,8 +1,10 @@
 """Provider-neutral response boundary; yfinance is imported only by the live source."""
 
+import logging
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -81,6 +83,30 @@ PROCESS_LIMITER = RateLimiter()
 _SOURCE_LOCK = threading.Lock()  # yfinance's shared singleton/session is not isolated.
 
 
+@contextmanager
+def _quiet_yfinance() -> Iterator[None]:
+    """Suppress provider messages only during the serialized adapter call, then restore."""
+    logger = logging.getLogger("yfinance")
+    loggers = [
+        logger,
+        *(
+            item
+            for name, item in logging.Logger.manager.loggerDict.items()
+            if name.startswith("yfinance.") and isinstance(item, logging.Logger)
+        ),
+    ]
+    states = [(item, item.disabled, item.level) for item in loggers]
+    try:
+        for item in loggers:
+            item.disabled = True
+            item.setLevel(logging.CRITICAL + 1)
+        yield
+    finally:
+        for item, disabled, level in states:
+            item.disabled = disabled
+            item.setLevel(level)
+
+
 class HttpGate:
     """No internal HTTP retry after a transient failure within one source attempt."""
 
@@ -124,7 +150,7 @@ class YahooPriceSource:
                     raise PriceError("Named HTTP options required")
                 return gate.request(super().request, method, url, **kwargs)
 
-        with _SOURCE_LOCK:
+        with _SOURCE_LOCK, _quiet_yfinance():
             yf.config.network.retries = 0
             yf.set_tz_cache_location(str(self.cache_dir))
             # curl_cffi TLS impersonation does not start a browser.
