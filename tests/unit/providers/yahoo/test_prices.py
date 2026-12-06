@@ -304,11 +304,16 @@ def test_import_does_not_load_yfinance():
     assert YahooPriceSource is not None and parse_history is not None
 
 
-def test_overlap_uses_observed_sessions_over_weekday_estimates(setup):
+@pytest.mark.parametrize("line_ending", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_overlap_uses_observed_sessions_over_weekday_estimates(setup, line_ending):
     service, source, repo, archive, clock = setup
     # Jan 8 absent: the two previous observed sessions before Jan 10 are Jan 7/9.
+    body = line_ending.join(response().body.splitlines()) + line_ending
+    absent_row = b"2025-01-08T00:00:00-05:00,103,105,102,104,102,1200,0.5,0"
+    lines = body.splitlines()
+    assert lines.count(absent_row) == 1
     source.value = PriceResponse(
-        response().body.replace(b"2025-01-08T00:00:00-05:00,103,105,102,104,102,1200,0.5,0\n", b""),
+        line_ending.join(line for line in lines if line != absent_row) + line_ending,
         response().metadata,
         "1.8.0",
     )
