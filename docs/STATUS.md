@@ -6,7 +6,7 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 ## Tests
 | Prüfung | Stand | Ergebnis | Status | Beleg |
 |---|---|---|---|---|
-| volle Suite (`tools/check.sh`) | develop 56e9fc0 | 219 passed, 1 skipped (Symlink-Recht), Ruff/mypy grün, Historien-Scan 0 | SIMULIERT (Fixtures) | Manager-Lauf außerhalb Sandbox 05.12.2026 |
+| volle Suite (`tools/check.sh`) | develop 032c98e | 606 passed, 1 skipped (Symlink-Recht), 1 abgewählt (Live), Ruff/mypy grün | SIMULIERT (Fixtures) | Manager-Lauf außerhalb Sandbox 06.12.2026, `.local/verify-032c98e` |
 | Hook-Tests `.claude/hooks/tests` | develop 2fcc4b2 | 40 OK | SIMULIERT | Manager-Lauf 05.12.2026 |
 | Leak-Scan mit echter `.env` | develop 2fcc4b2 | Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 erwarteter Fund | LIVE | `tools/secret-guard.sh scan`, Wert nie ausgegeben |
 
