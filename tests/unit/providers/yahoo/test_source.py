@@ -155,3 +155,64 @@ def test_endpoint_does_not_retry_non_network_error():
 
 class Simple429(Exception):
     status_code = 429
+
+
+@pytest.mark.parametrize("endpoint", ["history", "splits", "dividends"])
+def test_internal_logs_never_expose_network_messages(monkeypatch, tmp_path, caplog, endpoint):
+    import io
+    import logging
+
+    secret = "SYNTHETIC_SECRET_PARAMETER"
+    logger = logging.getLogger("yfinance")
+    child = logging.getLogger("yfinance.network")
+    output = io.StringIO()
+    handler = logging.StreamHandler(output)
+    child.addHandler(handler)
+    old_level = logger.level
+
+    class Session:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    class Ticker:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def history(self, **kwargs):
+            try:
+                raise ConnectionError(secret)
+            except ConnectionError:
+                logger.exception("request %s", secret)
+                child.error("request %s", secret, stack_info=True)
+                raise
+
+    monkeypatch.setitem(
+        sys.modules,
+        "yfinance",
+        SimpleNamespace(
+            Ticker=Ticker,
+            config=SimpleNamespace(network=SimpleNamespace(retries=1)),
+            set_tz_cache_location=lambda path: None,
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules, "curl_cffi", SimpleNamespace(requests=SimpleNamespace(Session=Session))
+    )
+    try:
+        with caplog.at_level(logging.DEBUG):
+            with pytest.raises(ConnectionError):
+                getattr(YahooPriceSource(cache_dir=tmp_path), endpoint)(
+                    "TEST", date(2025, 1, 1), date(2025, 2, 1)
+                )
+        assert secret not in caplog.text
+        assert all(secret not in str(record.__dict__) for record in caplog.records)
+        assert secret not in output.getvalue()
+        assert logger.level == old_level
+    finally:
+        child.removeHandler(handler)
