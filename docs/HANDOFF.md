@@ -3,18 +3,20 @@
 Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERSCHRIEBEN, nicht ergänzt (≤ 40 Zeilen).
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
-## Aktueller Stand (2026-12-05)
-- Branch `develop`; M0, M1.2–M1.7, M2.1–M2.6, M2.12 gemergt; volle Suite siehe `.local/verify-<HEAD>`. `main` = v0.1.
-- **Läuft:** nichts. PAUSE nach Bericht 4 (Nutzervorgabe 06.12.2026) bis Freigabe des neuen Plans. M2.7 auf `feature/M2.7-jobs` (Worktree `.local/worktrees/M2.7`, Commits db22ee7/1f999dc) wartet auf Review; Codex-Limit bis 10.12.2026 12:43 (E60).
-- **Nächster Schritt:** Nach Planfreigabe und verfügbarem Codex: M2.7-Review (Prompt aus M2.6-review-1 ableiten; Session 01a24922 hat keinen Abschlussbericht → Red/Green aus Commit-Reihenfolge prüfen lassen), Merge; dann M2.8 API, M2.9 IR-Registry, M2.10 Testlisten-Import mit Speichermessung (Speicherstrategie laut Nutzerentscheidung), M2.11 Datenansicht.
-- **Wartet auf Nutzer:**
-  - Entscheidung Speicherstrategie (Bericht 4) und Freigabe des neuen Plans. Ollama-PC nicht erreichbar. Ollama-PC erledigt (E50, M1.5/M1.6 gelaufen). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
-- **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
-- **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
-- Offene Worktrees/Branches: M2.7 (`feature/M2.7-jobs`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
-- Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
+## Aktueller Stand (2026-12-06, PAUSE)
+- **PAUSE (E65):** Keine Codex-Sessions, Implementierungen, produktiven Änderungen oder umfangreichen Machbarkeitstests. Auch nach Codex-Limit-Reset (10.12.2026 12:43) **nicht** eigenständig weiterarbeiten – nur nach erneuter ausdrücklicher Startfreigabe des Nutzers.
+- Branch `develop` (Doku-Stand siehe `git log`); Code-Stand develop = 032c98e (606 grün, `.local/verify-032c98e`). `main` = v0.1 (`8c53a62`, Tag).
+- **M2.7 gesichert, ungeprüft:** Branch `feature/M2.7-jobs`, Worktree `.local/worktrees/M2.7` (sauber), Commits `db22ee7` (Tests) → `1f999dc` (Impl.), Tag `sicherung/M2.7-vor-review`. Codex-Implementierungssession `01a24922` (am Limit abgebrochen, kein Abschlussbericht); Protokoll `.local/reviews/M2.7-impl-1.log` (letzter Codex-Testlauf dort: 1 failed/650 passed), Auftrag `.local/prompts/M2.7-impl-1.md`; volle Suite des Stands `.local/verify-1f999dc/check.log`. Kein Merge ohne unabhängiges Codex-Review.
+- **Nächster Schritt nach Freigabe:** M2.7-Review in frischer Codex-Session (Prompt `.local/prompts/M2.7-review-1.md` aus M2.6-review-1 ableiten; Red/Green aus Commit-Reihenfolge prüfen lassen, Abweichung gegen Auftrag, E61 C: keine Ausdünnung alter companyfacts-Versionen). Befunde per `resume` in Session `01a24922` nachbessern (bei Kontextverlust neue Implementierungssession), höchstens zwei Reviews (E26). Danach Reihenfolge laut PLAN: M2.13 → M2.14 → M2.8 → M2.9 → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
+- **Entscheidungen 06.12.:** E61 Speicherstrategie, E62 Planfreigabe (wirksam erst mit neuer Startfreigabe), E63 Identitätsmodell (M2.13–M2.15), E64 Zeitbegriffe Analysten, E65 Pause/Option A, E66 Referenzprojekt (`docs/15_Referenzprojekte.md`, Commit c70a4a5 gesichtet, keine Code-Übernahme).
+- **Bekannte Fehler/Einschränkungen:** PLAN Abschnitt „Bekannte Fehler und Einschränkungen“ (F1–F11).
+- **Wartet auf Nutzer:** erneute Startfreigabe; Ollama-PC derzeit nicht erreichbar (vor KI-Läufen Bereitstellung erfragen).
+- **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"`.
+- Offene Worktrees: `.local/worktrees/M2.7` (aktiv), `.local/worktrees/main`; Restordner alter Pakete (BEREINIGUNG).
+- Lokal (nicht in Git): `.env`, `.venv` (Python 3.13), Berichte `.local/berichte/` (zuletzt `uebergabe-pause-20261206.html`).
 
 ## Protokoll
+- 2026-12-06 17:20 Nutzerantwort Bericht 4 umgesetzt (E61–E66): PLAN/08/06/09/11/README/CHANGELOG/STATUS aktualisiert, Referenzrepo gesichtet (15), M2.7 gesichert (Tag, volle Suite), Übergabebericht. Danach PAUSE bis Startfreigabe.
 - 2026-12-06 03:25 M2.7 Codex am Nutzungslimit abgebrochen (bis 10.12.); Stand gesichert, 651 grün; E60. Bericht 4 erstellt, danach Pause.
 - 2026-12-06 03:15 M2.12 Review `01a2491d` FREIGABE, Merge; E59. M2.7 gestartet.
 - 2026-12-06 03:00 M2.6 Review `01a2490d` FREIGABE (2 mittlere Punkte → M2.12), Merge 7a7e15a, volle Suite develop 592 grün; E58. M2.12 gestartet.

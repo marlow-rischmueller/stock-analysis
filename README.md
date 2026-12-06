@@ -1,69 +1,93 @@
 # Aktienresearch
 
-Lokales Aktienresearch; Fachkonzept und Workflow stehen unter [docs/](docs/README.md).
-Offline-Prüfung mit der vorhandenen venv: `bash tools/check.sh`.
+Privates, lokales Research-System für **langfristige fundamentale Aktienanalyse** (Anlagehorizont 5+ Jahre):
+offizielle Finanzdaten (SEC EDGAR), nachvollziehbare Kennzahlen und Bewertungsmodelle, später lokale KI (Ollama) mit
+Belegpflicht. Keine Pflichtabos, keine Cloud-KI, keine öffentlichen Ports, keine Handelsfunktionen.
+Fachkonzept und Entscheidungen: [docs/](docs/README.md).
 
-## Vertrauliche Werte
+> **Stand 06.12.2026:** Software **v0.1** (Machbarkeit) liegt auf `main` (Tag `v0.1`). **v0.2** (Daten) ist auf `develop`
+> größtenteils umgesetzt. Die Entwicklung ist **pausiert** bis zur erneuten Startfreigabe des Nutzers (E65).
+> Es gibt noch **keine Bedienoberfläche und keine API**. Der Code ist eine getestete Backend-Bibliothek plus Messskripte (Spikes).
 
-Die lokale `.env` bleibt außerhalb von Git. Secret-Guard liest standardmäßig nur
-`SEC_CONTACT_EMAIL` aus der `.env` im Hauptrepo (auch bei verknüpften Worktrees).
-Leere Werte und Platzhalter wie `<kontakt-email>` werden ignoriert. Keine
-Variableninterpolation; einzeilige Werte, optional mit einfachen/doppelten
-Anführungszeichen und `export`, werden unterstützt.
+## Funktionsumfang und Entwicklungsstand
 
-Hooks lokal aktivieren (keine automatische Installation):
+Status: **getestet** = umgesetzt, mit Fixtures getestet, unabhängig reviewt und gemergt · **umgesetzt, ungeprüft** = Code
+vorhanden, Review fehlt · **geplant** = nur Konzept/Plan.
+
+| Bereich | Inhalt | Status |
+|---|---|---|
+| Datenverträge (M2.1) | Typisierte, unveränderliche Modelle für Firma, Wertpapier, Filing, Fakt, Kurs, Kapitalmaßnahme, Quelle/Provenienz | getestet |
+| Speicher (M2.2) | DuckDB mit Migrationen, ein koordinierter Writer, Rohdatenarchiv (gzip, SHA-256), Revisionen, Stichtagsabfrage (as-of) | getestet |
+| SEC-Adapter (M2.3) | Ticker→CIK, submissions, companyfacts; Ratenbegrenzung, Cache, Backoff; Kontaktadresse maskiert | getestet |
+| XBRL-Normalisierung (M2.4, M2.12) | Tag-Ketten je Kennzahl und Periode, Quartal/YTD/Q4/TTM, 52/53-Wochen-Jahre, Restatements, gekennzeichnete Ableitungen | getestet |
+| Kursdaten (M2.5) | yfinance: Kurse, Splits, Dividenden; unbereinigt und bereinigt getrennt, Revisionshistorie | getestet |
+| Datenqualität (M2.6, M2.12) | Prüfregeln, Qualitätsindikator 0–100 mit Rechenweg, Bewertungssperre bei fehlenden kritischen Werten | getestet |
+| Secret-Schutz (W0.2–W0.5) | Commit-Sperre und Leak-Scan für vertrauliche `.env`-Werte | getestet |
+| Jobs und Freigaben (M2.7) | Persistente Aufträge ohne Duplikate, Wiederholung, Nachholen beim Start, Testlisten-/Freigabesperren | umgesetzt, ungeprüft (Branch `feature/M2.7-jobs`) |
+| Abweichende GJ-Enden, Identitätsmodell, Aktienklassen (M2.13–M2.15) | Fristen bei 52/53 Wochen, CIK-/Ticker-Historie, Aktienzahl je Klasse | geplant (v0.2) |
+| Lokale API (M2.8), IR-Registry (M2.9), Testlisten-Import (M2.10), Datenansicht Streamlit (M2.11) | | geplant (v0.2) |
+| Kennzahlen, Multiples, Sektorprofile, Scores | 60–80 Kennzahlen, historische Perzentile, Banken/Versicherer/REITs gesondert | geplant (v0.3) |
+| Bewertung | Einfache Methoden, Buffett/Owner Earnings, DCF mit Szenarien, Reverse DCF, EPV, Analyse-Snapshots, LAN-Oberfläche | geplant (v0.4, MVP) |
+| Analysten, Dokumente/RAG, qualitative KI, Screener, Automatisierung | | geplant (v0.5–v0.9), US-Plattform v1.0, Europa v2.0 |
+
+Gemessene Machbarkeit (v0.1, Details in [STATUS](docs/STATUS.md)): SEC-Abruf der Testliste (16 US-Firmen), yfinance-Feldmatrix,
+Dokumentkonvertierung (HTML MarkItDown, PDF pypdf), Ollama-Modellvergleich und RAG-Spike (Hybridsuche BM25 + Embeddings).
+
+## Architektur und Technik
+
+- **Backend** Python 3.13, Paket `src/research/` (domain, storage, providers/sec, providers/yahoo, normalization, quality);
+  unabhängig von der Oberfläche testbar. UI ist ein austauschbarer Client ohne Geschäftslogik.
+- **Speicher** DuckDB (eingebettet) und Rohdatenarchiv unter `var/` (nicht in Git).
+- **Geplant** FastAPI nur auf Loopback, Streamlit-Oberfläche als API-Client, Ollama auf separatem PC im LAN.
+- Abhängigkeiten (gepinnt in `pyproject.toml`): duckdb, pydantic, pydantic-settings, python-dotenv, yfinance; Entwicklung:
+  pytest, ruff, mypy, pre-commit. Extra `spikes`: markitdown, pypdf, pymupdf (AGPL, nur Spike), pdfplumber.
+- Architektur: [02](docs/02_Architektur.md), Datenmodell: [11](docs/11_Datenmodell.md).
+
+## Voraussetzungen, Installation, Konfiguration
+
+Windows 11 (entwickelt und getestet), Python 3.13, Git, Git Bash.
 
 ```bash
-pre-commit install --hook-type pre-commit --hook-type commit-msg
+python -m venv .venv
+.venv/Scripts/python -m pip install -e ".[dev]"      # optional zusätzlich ".[spikes]"
+cp .env.example .env                                  # lokal ausfüllen, nie committen
+.venv/Scripts/pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 
-Die Hooks prüfen Index und Commit-Nachricht, einschließlich Binärinhalten,
-unabhängig von Groß-/Kleinschreibung und zusätzlich URL-kodiert. Sie verwenden
-dieselbe lokale venv wie `tools/check.sh`; `VPY` kann den Interpreter überschreiben.
-`check.sh` scannt zusätzlich alle über Git-Refs erreichbaren Blobs.
+`.env` (Vorlage [.env.example](.env.example)): `DATA_DIR`, SEC (`SEC_APP_NAME`, `SEC_CONTACT_EMAIL` – vertraulich, ohne
+echte Adresse sind SEC-Abrufe gesperrt), Ollama-Adresse und Modelle, Ports, Timeouts, `RUN_LIVE_TESTS`.
+Details zum Schutz vertraulicher Werte: [docs/workflow/SECRET_SCHUTZ.md](docs/workflow/SECRET_SCHUTZ.md).
 
-Direktaufruf in einer Umgebung mit installiertem Paket bzw. `PYTHONPATH=src`:
+## Bedienung
+
+Eine Anwendung zum Starten gibt es noch nicht (Oberfläche ab M2.11). Vorhanden sind Messskripte für Live-Abrufe, z. B.
+`python -m spikes.sec.collect …` oder `python -m spikes.yfinance.collect …`. Aufrufe und Parameter stehen in
+`spikes/*/README.md`. Live-Abrufe nur im vereinbarten Rahmen (Testliste, Ratenbegrenzung; E23).
+
+## Tests
 
 ```bash
-python -m research.secret_guard staged
-python -m research.secret_guard staged --commit-msg-file pfad/zur/nachricht
-python -m research.secret_guard scan .local/berichte .local/logs
-python -m research.secret_guard scan --git-history
-python -m research.secret_guard --env-file pfad/zur/test.env --key SEC_CONTACT_EMAIL scan ordner
+bash tools/check.sh        # Ruff, Format, mypy strict, pytest mit Coverage, Leak-Scan der Git-Historie
 ```
 
-`--key` ist wiederholbar und ersetzt die Standard-Schlüsselauswahl. Ausgabe:
-nur Fundort und Schlüssel, keine Inhalte; auch Werte in Fundortnamen werden
-maskiert. Exitcodes: `0` sauber/kein Wert, `1` Fund, `2` unvollständige Prüfung.
-Der Scan verändert keine Dateien und bereinigt keine Historie. Verzeichnisscans
-folgen keinen enthaltenen symbolischen Links. Nur referenzierte Git-Objekte
-werden historisch geprüft. Lokale Hooks können umgangen werden.
+Tests laufen offline mit Fixtures. Live-Tests sind mit `-m live` getrennt und standardmäßig abgewählt. Letzter Stand: develop
+606 Tests grün, M2.7-Branch 651 (siehe [STATUS](docs/STATUS.md)). Entwicklung testgetrieben (TDD, [07](docs/07_Roadmap_Tests.md)).
 
-Für isolierte Prüfungen der Shell-Werkzeuge lässt sich mit
-`SECRET_GUARD_ENV_FILE` explizit eine eigene Temp-Konfiguration auswählen;
-ohne diese Variable gilt der Hauptrepo-Standard. Tests verwenden ausschließlich
-synthetische Temp-Dateien und benötigen kein Netzwerk.
+## Datenquellen und bekannte Einschränkungen
 
-Windows-Logs werden auch als UTF-8 mit BOM und UTF-16 LE/BE mit oder ohne BOM
-geprüft. Ausgewählte `.env`-Schlüssel sind wie bei `Settings` unabhängig von
-Groß-/Kleinschreibung; bei mehrfacher Zuweisung gilt die letzte.
-Beide Shell-Werkzeuge verwenden `tools/secret-output.py`: stdout und stderr
-jedes Prüfschritts werden zusammengeführt, zeilenweise maskiert und sofort
-ausgegeben. Der Filter liest denselben Laufzeitkontakt aus der ausgewählten
-Temp-/Hauptrepo-Konfiguration und maskiert auch Groß-/Kleinschreibung und
-URL-Kodierung. UTF-8 und Windows-UTF-16 werden als lesbares UTF-8 ausgegeben.
-Der erste fehlgeschlagene Schritt beendet den Lauf mit seinem Exitcode.
-Der Standardbibliotheks-Filter startet mit `python -I -S` aus dem PATH;
-`VPY` wählt weiterhin den Interpreter der Prüfwerkzeuge. Bootstrap-Fehler
-und nicht lesbare Filter-Konfigurationen werden ausschließlich generisch
-gemeldet; bei defekter Konfiguration starten keine ungefilterten Werkzeuge.
-Im pre-commit-Lauf steht `secret-guard` zuerst und beendet bei einem Fund
-mit `fail_fast` den Lauf vor `research-check`.
+- **SEC EDGAR** (offiziell, primär für US-Finanzzahlen), Fair-Access-Regeln, eigener User-Agent mit Kontakt, ≤ 2 Anfragen/s.
+- **Yahoo via yfinance** (inoffiziell, nur privat, E38) für Kurse/Splits/Dividenden, später Analystendaten. Keine Weitergabe der Rohdaten.
+- Einschränkungen (vollständige Liste in [PLAN](docs/PLAN.md), Abschnitt „Bekannte Fehler“): Aktienzahl bei mehreren
+  Aktienklassen (BRK, V, F) und XOM-Holdingwechsel sperren derzeit die Bewertung. Aktualitätsfehlalarm bei Quartalsenden
+  außerhalb des Monatsendes (KO). Banken, Versicherer und REITs brauchen eigene Modelle. Qualitätsgewichte sind noch nicht
+  validiert. Nur US. Nur Testliste, S&P 500 erst nach Speichermessung und Freigabe.
 
-Nur `check.sh` aktiviert beim Historien-Scan `--ignore-test-contact`: Der
-reservierte synthetische SEC-Testkontakt wird dort ignoriert, weil ältere
-Git-Blobs bereits Testfixtures mit diesem Wert enthalten. Ein Umbau aktueller
-Fixtures würde diese Historie nicht bereinigen. Andere Werte und Schlüssel
-bleiben geschützt. Ohne diese explizite Option sowie bei Staging- und
-Dateiscans wird auch der Testkontakt weiterhin erkannt; für Dateiscans ist
-die Option unzulässig.
+## Roadmap und Dokumentation
+
+v0.1 Machbarkeit ✓ · v0.2 Daten (in Arbeit) · v0.3 Fundamentalanalyse · v0.4 quantitatives MVP · v0.5 Analysten ·
+v0.6 Dokumente/RAG · v0.7 qualitative KI · v0.8 Screener · v0.9 Automatisierung · v1.0 US-Plattform · v2.0 Europa.
+
+- [docs/PLAN.md](docs/PLAN.md) – einziger gültiger Arbeitsplan · [docs/HANDOFF.md](docs/HANDOFF.md) – aktueller Stand
+- [docs/STATUS.md](docs/STATUS.md) – gemessene Werte · [docs/08_Entscheidungen.md](docs/08_Entscheidungen.md) – Entscheidungslog
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) – Änderungen · [docs/15_Referenzprojekte.md](docs/15_Referenzprojekte.md) – externe Referenzen
+- [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [docs/14_Agenten_Workflow.md](docs/14_Agenten_Workflow.md) – Entwicklungsprozess (Claude als Manager, Codex)

@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 0.6.0 – 2026-12-06
+- Software: v0.1 auf `main` (Tag `v0.1`, E56); v0.2 auf `develop`: M2.1–M2.6 und M2.12 gemergt (606 Tests), M2.7 umgesetzt, aber ungeprüft (E60).
+- Nutzerentscheidungen zu Zwischenbericht 4: Speicherstrategie (E61), Planfreigabe v0.2 ff. (E62), allgemeines Identitätsmodell für CIK/Ticker/Aktienklassen und abweichende GJ-Enden (E63, Pakete M2.13–M2.15), Zeitbegriffe Analystendaten (E64), Codex-Option A und vollständige Entwicklungspause bis zur erneuten Startfreigabe (E65), Referenzprojekt daily_stock_analysis (E66).
+- Neu: `15_Referenzprojekte.md`, `workflow/SECRET_SCHUTZ.md` (aus Projekt-README verschoben). Projekt-README neu als Nutzerübersicht. PLAN: Status vereinheitlicht, Liste bekannter Fehler/Einschränkungen, Reihenfolge nach Freigabe, Backlog ergänzt. 06, 09, 11 ergänzt.
+
 ## 0.5.0 – 2026-12-05
 - Erprobten Entwicklungsworkflow übernommen und angepasst (E21–E31): Review für alle Codepakete, Git mit `develop`, Live-Zugriffe in P0 durch Manager (SEC erst nach Kontaktadresse und Freigabe), eigenständige fachliche Detailentscheidungen (E25), Eskalation ohne ungeprüfte Restkorrekturen (E26), volle Suite je Meilenstein/vor `main` (E27), Qualitätskriterien der KI-Spikes (E28), `.env.example` (E29).
 - 14 neu gefasst; 07, 13, README angepasst. Steuerdateien PLAN, HANDOFF, STATUS, BEREINIGUNG, archiv angelegt. Workflow nach `docs/workflow/`, Skripte nach `tools/workflow/`.

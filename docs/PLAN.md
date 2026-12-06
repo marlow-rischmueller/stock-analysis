@@ -6,7 +6,10 @@ Klasse: K = kritisch, N = normal (beide mit E19-Review), S = Spike (Manager prü
 Meilensteine gemäß E20 (Softwareversionen). Pakete ab v0.2 sind vorläufig geschnitten und werden vor Beginn des Meilensteins
 präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung in 08).
 
-**Startfreigabe:** erteilt am 05.12.2026 (E35). Blockierte Pakete werden geparkt, unabhängige Pakete mit erfüllten Voraussetzungen laufen weiter.
+**Startfreigabe:** **AUSGESETZT seit 06.12.2026 (E65).** Vollständige Entwicklungspause: keine Codex-Sessions, Implementierungen, produktiven Änderungen oder umfangreichen Machbarkeitstests – auch nicht nach dem Codex-Limit-Reset (10.12.2026 12:43). Wiederaufnahme nur nach erneuter ausdrücklicher Startfreigabe des Nutzers; dann zuerst M2.7-Review. (Ursprüngliche Freigabe 05.12.2026, E35; Planung v0.2 ff. freigegeben E62.)
+**Reihenfolge nach Freigabe (v0.2):** M2.7 Review/Nachbesserung → Merge → M2.13 → M2.14 → M2.8 → M2.9 → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
+**Speicher (E61):** Originale und nicht wiederbeschaffbare Daten bleiben erhalten; nur reproduzierbare Zwischenergebnisse, Temp-Dateien und identische Duplikate werden eingespart.
+**Referenz (E66):** Bei jedem Paket `docs/15_Referenzprojekte.md` auf passende Ansätze prüfen; nichts ungeprüft übernehmen.
 **Meilenstein-Kickoff:** Vor Beginn jedes Meilensteins präzisiert der Manager Pakete und Abnahmekriterien in diesem Plan (E35).
 **Modellwahl:** KI- und Embedding-Modelle nach gemessener Qualität, Zuverlässigkeit und Ressourcen, nicht nach Größe oder Geschwindigkeit allein (E35).
 
@@ -49,18 +52,35 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
 | M2.1 | Datenverträge | Typisierte Domänenmodelle (Company, Security, Filing, Fact, Price, CorporateAction, SourceSnapshot, Provenienz) | K | M1.7 | FERTIG e5a8dc4 |
-| M2.2 | Speicher | DuckDB-Schema mit Migrationen, ein koordinierter Writer-Service, Rohdatenarchiv mit Hash, Revisionen, As-of-Abfrage | K | M2.1 | fertig (55d9534) |
-| M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | fertig (06d2b92) |
-| M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | fertig (E52) |
-| M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | fertig (E53); Nachtrag: yfinance-Logging dämpfen (Review 2, mittel) |
-| M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | fertig (7a7e15a, E58) |
-| M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | Umsetzung fertig (Branch, 651 grün), Review blockiert: Codex-Limit bis 10.12.2026 12:43 (E60) |
+| M2.2 | Speicher | DuckDB-Schema mit Migrationen, ein koordinierter Writer-Service, Rohdatenarchiv mit Hash, Revisionen, As-of-Abfrage | K | M2.1 | FERTIG 55d9534 |
+| M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | FERTIG 06d2b92 |
+| M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | FERTIG aec263e (E52) |
+| M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | FERTIG (E53); Nachtrag yfinance-Logging in M2.12 erledigt |
+| M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | FERTIG 7a7e15a (E58) |
+| M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | wartet: Startfreigabe (E65), dann Review. Umsetzung gesichert auf `feature/M2.7-jobs` (db22ee7 Tests, 1f999dc Impl., Codex 01a24922 ohne Abschlussbericht), volle Suite `.local/verify-1f999dc`; kein Merge ohne Codex-Review |
 | M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | offen |
 | M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | offen |
 | M2.11 | Frühe Datenansicht | Einfache Streamlit-Ansicht als reiner API-Client: Firmen der Testliste, Fakten mit Periode/Einheit/Quelle/Abrufzeit, Kurse, Datenqualität, Jobstatus – für frühes Nutzerfeedback (E36) | N | M2.8 | offen |
-| M2.12 | Nachträge Datenbasis | Mapping v1.1 (CAT/F net_income aus ProfitLoss − NCI, V equity inkl. NCI; Befund M2.6-Echtdaten), yfinance-Logging bereinigen (M2.5-Review 2), M2.6-Review-Punkte Split-Richtung/Rumpfjahr | K | M2.6 | fertig (E59) |
-| M2.13 | Aktualität 52/53-Wochen-Quartale | M2.6-Aktualität ordnet Einreichungen per exaktem Monatsende zu → Fehlalarm bei KO (Quartalsende z. B. 03.04.); Zuordnung über Periodenfenster wie M2.4 (E52) | K | M2.6 | offen |
-| M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.8 | offen |
+| M2.12 | Nachträge Datenbasis | Mapping v1.1 (CAT/F net_income aus ProfitLoss − NCI, V equity inkl. NCI; Befund M2.6-Echtdaten), yfinance-Logging bereinigen (M2.5-Review 2), M2.6-Review-Punkte Split-Richtung/Rumpfjahr | K | M2.6 | FERTIG 032c98e (E59) |
+| M2.13 | Abweichende Geschäftsjahres-/Quartalsenden | M2.6-Aktualität ordnet Einreichungen per exaktem Monatsende zu → Fehlalarm bei KO (Quartalsende z. B. 03.04.); allgemein für 52/53-Wochen-Jahre, Nicht-Monatsenden und GJ-Wechsel über Periodenfenster wie M2.4 (E52, E63) | K | M2.6 | offen |
+| M2.14 | Identitätsmodell | Allgemein statt firmenspezifisch (E63): Emittent mit interner ID, zeitlich begrenzte CIK-Verknüpfungen (Vorgänger/Nachfolger mit Beleg oder manueller Bestätigung), Ticker-Historie je Wertpapier, Aktienklassen als eigene Wertpapiere; Historien nur bei nachgewiesener Vergleichbarkeit zusammenführen, sonst getrennt mit sichtbarer Lücke (Fall XOM CIK 2115436) | K | M2.2, M2.3 | offen |
+| M2.15 | Aktienzahl je Aktienklasse | Aktienzahl je Klasse aus Filing-iXBRL (`ClassOfStockAxis`), wirtschaftlich gleichwertige Gesamtzahl nur bei belegtem Umtauschverhältnis (BRK-A/B, V A/B/C, F B) → hebt Bewertungssperren auf (E59, E63) | K | M2.14 | offen |
+| M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, Speichermessung je Datenart (E61), manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.9, M2.13–M2.15 | offen |
+
+## Bekannte Fehler und Einschränkungen (Stand 06.12.2026)
+| # | Thema | Wirkung | Erledigung |
+|---|---|---|---|
+| F1 | M2.7 nicht unabhängig geprüft; letzter Codex-Lauf ohne Abschlussbericht (im Codex-Protokoll zuletzt 1 failed/650 passed, danach Manager-Lauf grün) | kein Merge | M2.7-Review nach Startfreigabe |
+| F2 | Aktualität KO: Fehlalarm bei Quartalsende nicht am Monatsende (Indikator 81,7) | Indikator zu niedrig | M2.13 |
+| F3 | XOM: neue Holding CIK 2115436 ohne Historie (Indikator 75,5, Sperre) | Bewertung gesperrt | M2.14 |
+| F4 | Aktienzahl bei mehreren Aktienklassen (BRK-B, V, F) nur je Klasse | Bewertung gesperrt | M2.15 |
+| F5 | Banken/REITs/Versicherer (JPM, O, BRK) ohne passende Kennzahlen | not_applicable, bewusst | Sektormodelle M3.4 |
+| F6 | XBRL: 8-K-Recasts übersprungen (Fakten ohne fy), Dimensionen, Fremdwährung (E52) | einzelne Werte fehlen | M3.1/M3.2 prüfen |
+| F7 | Qualitätsgewichte 30/25/20/15/10 nicht validiert (E58) | Indikator vorläufig | nach M2.10-Stichprobe |
+| F8 | yfinance-Spike: Lauf an Handelstag nach Börsenschluss fehlt (E57); Analystenwerte ohne Veröffentlichungsdatum (E64) | Änderungsverhalten unbekannt | vor/in v0.5 |
+| F9 | Ollama: Benchmark gesättigt, VRAM-Messung unplausibel (E54); RAG-Testset klein, Enthaltung nicht trennbar, Tabellen-Chunks (E55, E46) | Modellwahl vorläufig | v0.5/v0.6 |
+| F10 | Ollama-PC derzeit nicht erreichbar (E56) | KI-Läufe nicht möglich | Nutzer stellt bereit |
+| F11 | Restordner alter Worktrees (BEREINIGUNG) | nur Speicher | manuell nach Neustart |
 
 ## v0.3 – Fundamentalanalyse
 | ID | Paket | Ziel | Klasse | Abhängig | Status |
@@ -89,9 +109,9 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 ## v0.5–v2.0 (grob, Zuschnitt vor Beginn)
 | Meilenstein | Inhalt |
 |---|---|
-| v0.5 Analysten | Ereignisschema, Konsens/Ratings/Ziele nach M1.3-Feldmatrix, Analystenszenario, eigener Reiter |
-| v0.6 Dokumente/RAG | IR-/SEC-Dokumentarchiv, Konvertierung mit Seitenankern, Hybridindex (Technik nach M1.6) |
-| v0.7 Qualitative KI | Standardmodule mit Belegpflicht, Gegenanalyse, Belegprüfung, Modellvergleich |
+| v0.5 Analysten | Ereignisschema, Konsens/Ratings/Ziele nach M1.3-Feldmatrix, eigene Snapshot-Historie (E57) mit getrenntem Abruf-/Veröffentlichungszeitpunkt bzw. „Aktualität unbekannt“ (E64), Analystenszenario, eigener Reiter; härterer Ollama-Benchmark v2 (E54) |
+| v0.6 Dokumente/RAG | IR-/SEC-Dokumentarchiv (IR-PDFs selektiv, Standard 3 Jahre, nie automatisch löschen – E61 D), Konvertierung mit Seitenankern, Volltext erhalten, Hybridindex mit einem Embedding-Modell float32 nach Benchmark, Standard relevante Abschnitte/optional voll (E61 E/F), Tabellen-Chunks (E46) |
+| v0.7 Qualitative KI | Standardmodule mit Belegpflicht, Gegenanalyse, Belegprüfung, Modellvergleich; Vorschlag: versionierter Analysekontext mit Datenstatus/-limits und strukturierte These mit Belegen und Ungültigkeitsbedingungen (Referenz 15, E66); Prompts/Antworten/Modellversionen archiviert (E61 G) |
 | v0.8 Screener/Watchlists | E14, Peer-Vergleich, Export |
 | v0.9 Automatisierung/QA | Intervalle/Catch-up E10, Benachrichtigungen E16, Nachrichten E15, Backup-Ausbau E18; Auslegung „Browser geschlossen“ zur Bestätigung |
 | v1.0 US-Plattform | Ressourcenmessung, Entscheidungsvorlage S&P 500 (Nutzerfreigabe), US-Abnahme 07 |
@@ -111,6 +131,8 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | Weitere Nachrichtenmedien über offizielle Quellen hinaus | E15 |
 | Alternative Web-Oberfläche (React/Vue) auf derselben API | E06 |
 | Europa (v2.0) | E20 |
+| Thesen-Überwachung: Ungültigkeitsbedingungen gespeicherter Investmentthesen automatisch gegen neue Daten prüfen und melden (Vorschlag, neue Funktion) | E66, Referenz 15 |
+| SEC-Originale auslagern/Cache-Grenze, stärkere Kompression, Parquet-Archiv – nur bei Bedarf und neuer Entscheidung | E61 B/I |
 
 ## Nutzertests / Freigaben
 | Wann | Inhalt | Vorbedingung | Status |
@@ -119,7 +141,10 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) in `.env` | – | erledigt 05.12.2026 (E39) |
 | vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden | – | erledigt 05.12.2026 (3 Modelle geladen) |
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
+| nach Pause (E65) | Erneute ausdrückliche Startfreigabe Entwicklung/Codex | Codex-Limit zurückgesetzt (10.12.2026 12:43) | offen |
+| vor Erweiterung Universum | Speichermessung und Hochrechnung vorlegen (E09, E61) | M2.10 | offen |
 | nach M2.11 | Frühe Datenansicht ansehen, Rückmeldung (optional, blockiert nicht) | Testlisten-Daten importiert | offen |
 | nach M3.7 | Kennzahlenansicht ansehen, Rückmeldung (optional) | – | offen |
+| Bericht 4 | Speicherstrategie, Planfreigabe, Codex-Option | – | erteilt 06.12.2026 (E61–E66) |
 | M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | erteilt 06.12.2026, `main` `8c53a62`, Tag `v0.1` (E56) |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |
