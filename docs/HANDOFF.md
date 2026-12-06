@@ -4,17 +4,18 @@ Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERS
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
 ## Aktueller Stand (2026-12-05)
-- Branch `develop`; M0, M1.2–M1.6, M2.1–M2.5 gemergt; volle Suite auf develop-Checkout: 1 Fehlschlag (M2.5-Test abhängig von Zeilenenden der Fixtures, CRLF) – Fix im M2.6-Paket; Lehre: nach jedem Merge volle Suite auf develop selbst laufen lassen.
-- **Läuft:** M2.6 Datenqualität (Worktree `.local/worktrees/M2.6`).
+- Branch `develop`; M0, M1.2–M1.7, M2.1–M2.6 gemergt; volle Suite develop 7a7e15a: 592 passed, 1 skipped (`.local/verify-7a7e15a`). `main` = v0.1.
+- **Läuft:** M2.12 Nachträge (Worktree `.local/worktrees/M2.12`). Danach M2.7 (Auftrag liegt bereit).
 - **Nächster Schritt:** M2.6 Review/Merge; dann M2.7 Jobs (+ Nachtrag yfinance-Logging aus M2.5-Review 2 als kleines Paket); v0.1 auf `main` (E56). Bericht 4 bis 06.12.2026 09:00 (Stand, Planung, Speicher-Sparansätze) im Firefox öffnen, danach Arbeit und Ziel PAUSIEREN bis Nutzer neuen Plan freigibt.
 - **Wartet auf Nutzer:**
   - Entscheidung Speicherstrategie (Bericht 4) und Freigabe des neuen Plans. Ollama-PC nicht erreichbar. Ollama-PC erledigt (E50, M1.5/M1.6 gelaufen). SEC-Adresse in `.env` hinterlegt (E39); SEC-Live erst nach W0.2+W0.4.
 - **Ollama-PC:** Windows mit Ollama-App, läuft nur bei angemeldetem Nutzer; 05.12.2026 erreichbar geprüft (0.40.13, 13 Modelle, kein Embedding-Modell). 05.12.2026 vom Nutzer anderweitig genutzt: vor M1.5/M1.6-Live-Läufen Nutzer um Bereitstellung und Freigabe bitten. Embedding-Modelle bge-m3, qwen3-embedding:0.6b, embeddinggemma nach Nutzerfreigabe geladen.
 - **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"` (Wert aus .env, nie echo).
-- Offene Worktrees/Branches: M2.6 (`feature/M2.6-quality`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
+- Offene Worktrees/Branches: M2.12 (`feature/M2.12-nachtraege`); Restordner W0.2/W0.4 möglich; Restordner `.local/worktrees/W0.2` (gesperrte Sandbox-Dateien, BEREINIGUNG).
 - Lokal (nicht in Git): `.env` mit Ollama-Adresse und SEC-Kontakt; `.venv` (Python 3.13, Basiswerkzeuge); Entwurf `.local/berichte/vorgehen-entwurf.html`.
 
 ## Protokoll
+- 2026-12-06 03:00 M2.6 Review `01a2490d` FREIGABE (2 mittlere Punkte → M2.12), Merge 7a7e15a, volle Suite develop 592 grün; E58. M2.12 gestartet.
 - 2026-12-06 00:45 M2.6 Echtdatenlauf → Fix (impl-3, QUALITY_VERSION 1.1.0); Review 1 brach am Codex-Nutzungslimit ab (bis 02:50, Session 01a24896 ohne Urteil) → frischer Review-Start 02:53 geplant. M2.7-Auftrag liegt bereit (`.local/prompts/M2.7-impl-1.md`).
 - 2026-12-06 Nutzer: Merge v0.1 frei → `main` `8c53a62` Tag `v0.1` (E56); yfinance Tag 2 gelaufen (Wochenende, keine Änderung, E57); Speicher-Messung für Bericht 4.
 - 2026-12-06 M2.5 Fix (Migration 0002 Beobachtungshistorie, Split-Brüche ≤ 1000), Review `01a24867` FREIGABE (nicht blockierend: yfinance-internes Logging), Merge; 522 Tests. M2.6 gestartet.

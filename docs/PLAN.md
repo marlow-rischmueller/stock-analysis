@@ -53,12 +53,12 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | fertig (06d2b92) |
 | M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | fertig (E52) |
 | M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | fertig (E53); Nachtrag: yfinance-Logging dämpfen (Review 2, mittel) |
-| M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | läuft |
+| M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | fertig (7a7e15a, E58) |
 | M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | offen |
 | M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | offen |
 | M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | offen |
 | M2.11 | Frühe Datenansicht | Einfache Streamlit-Ansicht als reiner API-Client: Firmen der Testliste, Fakten mit Periode/Einheit/Quelle/Abrufzeit, Kurse, Datenqualität, Jobstatus – für frühes Nutzerfeedback (E36) | N | M2.8 | offen |
-| M2.12 | Nachträge Datenbasis | Mapping v1.1 (CAT/F net_income aus ProfitLoss − NCI, V equity inkl. NCI; Befund M2.6-Echtdaten), yfinance-Logging bereinigen (M2.5-Review 2) | K | M2.6 | offen |
+| M2.12 | Nachträge Datenbasis | Mapping v1.1 (CAT/F net_income aus ProfitLoss − NCI, V equity inkl. NCI; Befund M2.6-Echtdaten), yfinance-Logging bereinigen (M2.5-Review 2), M2.6-Review-Punkte Split-Richtung/Rumpfjahr | K | M2.6 | läuft |
 | M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.8 | offen |
 
 ## v0.3 – Fundamentalanalyse
