@@ -1,4 +1,4 @@
-# M2.1 – Datenverträge 1.0.0
+# Datenverträge 1.1.0 (M2.1, Identität M2.14a)
 
 Öffentliche Modelle und reine Abfragen werden aus `research.domain` importiert.
 `CONTRACT_VERSION` verwendet SemVer; jede inkompatible Änderung benötigt eine
@@ -65,6 +65,35 @@ Konstruktoren oder `model_validate`/`model_validate_json` einlesen.
   in beliebigen Freitexten kann der Vertrag ohne Kenntnis der Konfiguration nicht
   erkennen. Hashes werden nicht aus Dateien nachberechnet. yfinance-Snapshots
   belegen die archivierte Bibliotheksantwort, nicht originale HTTP-Bytes.
+
+## Identitätsmodell (M2.14a, E63)
+
+Version 1.1.0 ist eine additive Minor-Erweiterung; alle 1.0.0-Verträge bleiben
+unverändert (`Company.cik` bleibt als Stammdatum erhalten).
+
+- `IssuerCikLink`: CIK eines Emittenten (`issuer_id` = `Company.id`) im halboffenen
+  Zeitraum `[valid_from, valid_to)`, Herkunft `official_filing` oder
+  `manual_confirmed`, Beleg (`evidence`) immer Pflicht. `validate_issuer_cik_links`
+  verbietet je Emittent überlappende Zeiträume (eine CIK zur Zeit) und dieselbe
+  CIK gleichzeitig bei zwei Emittenten; eine Weitergabe nach Ablauf ist zulässig.
+- `HistoryContinuity`: Vergleichbarkeit zweier CIK-Abschnitte (gleicher Emittent oder
+  Vorgänger/Nachfolger) mit `comparable`, den Kriterien `same_reporting_entity` und
+  `no_structural_break` (keine Abspaltung/Fusion mit Bruch), Grund und Pflichtbeleg.
+  `comparable=True` erfordert beide Kriterien. Ohne Eintrag gilt: nicht vergleichbar.
+- Reine Abfragen: `cik_at`, `issuer_for_cik`, `ticker_at` (alle am Tag gültigen
+  Listings einer Security, sortiert nach Börse/Ticker), `security_for_ticker`
+  (Ticker-Wiederverwendung zeitlich getrennt) und `history_segments`. Letztere
+  liefert die CIK-Abschnitte des Emittenten und seiner Vorgänger (transitiv über
+  `CompanyLink`) chronologisch als `HistorySegment`; gleiche `series` = eine Reihe.
+  Verbunden wird nur bei `comparable=True` für genau das benachbarte Paar, über
+  Emittentengrenzen zusätzlich nur mit direktem `CompanyLink`. Sonst neue Reihe mit
+  `boundary` `no_continuity` bzw. `not_comparable` und Grund; `gap_days` zeigt eine
+  Kalenderlücke auch innerhalb einer Reihe. Zeitlich überlappende Vorgänger-/
+  Nachfolgerabschnitte werden abgelehnt. Mehrdeutige Einträge je Paar ebenfalls.
+- Aktienklassen bleiben eigene Securities; hier wird nichts zusammengeführt.
+- Keine stille Rückfüllung: bestehende `Company`-Zeilen erhalten keine implizite
+  `IssuerCikLink`; ohne Verknüpfung liefert `cik_at` `None`. Die automatische
+  Ableitung aus SEC submissions/8-K folgt in M2.14b.
 
 ## JSON-Schemas
 

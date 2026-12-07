@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 
 
 def _utc(value: datetime) -> datetime:
@@ -187,6 +187,47 @@ class CompanyLink(ContractModel):
     def validate_link(self) -> Self:
         if self.predecessor_id == self.successor_id:
             raise ValueError("Vorgänger und Nachfolger müssen verschieden sein")
+        return self
+
+
+class IssuerCikLink(ContractModel):
+    """Zeitlich begrenzte CIK eines Emittenten (issuer_id = Company.id), [von, bis)."""
+
+    issuer_id: Text
+    cik: Cik
+    valid_from: date
+    valid_to: date | None = None
+    origin: Literal["official_filing", "manual_confirmed"]
+    evidence: Text
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> Self:
+        if self.valid_to is not None and self.valid_to <= self.valid_from:
+            raise ValueError("CIK-Zeitraum muss eine positive Länge haben")
+        return self
+
+
+class HistoryContinuity(ContractModel):
+    """Belegte Vergleichbarkeit zweier CIK-Abschnitte; ohne Eintrag nicht vergleichbar."""
+
+    from_issuer_id: Text
+    from_cik: Cik
+    to_issuer_id: Text
+    to_cik: Cik
+    comparable: Annotated[bool, Field(strict=True)]
+    same_reporting_entity: Annotated[bool, Field(strict=True)]
+    no_structural_break: Annotated[bool, Field(strict=True)]
+    reason: Text
+    evidence: Text
+
+    @model_validator(mode="after")
+    def validate_continuity(self) -> Self:
+        if (self.from_issuer_id, self.from_cik) == (self.to_issuer_id, self.to_cik):
+            raise ValueError("Vergleichbarkeit benötigt zwei verschiedene Abschnitte")
+        if self.comparable and not (self.same_reporting_entity and self.no_structural_break):
+            raise ValueError(
+                "Vergleichbar nur bei gleicher Berichtseinheit und ohne strukturellen Bruch"
+            )
         return self
 
 

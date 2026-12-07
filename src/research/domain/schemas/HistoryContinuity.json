@@ -1,0 +1,66 @@
+{
+  "additionalProperties": false,
+  "description": "Belegte Vergleichbarkeit zweier CIK-Abschnitte; ohne Eintrag nicht vergleichbar.",
+  "properties": {
+    "comparable": {
+      "title": "Comparable",
+      "type": "boolean"
+    },
+    "evidence": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Evidence",
+      "type": "string"
+    },
+    "from_cik": {
+      "pattern": "^[0-9]{10}$",
+      "title": "From Cik",
+      "type": "string"
+    },
+    "from_issuer_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "From Issuer Id",
+      "type": "string"
+    },
+    "no_structural_break": {
+      "title": "No Structural Break",
+      "type": "boolean"
+    },
+    "reason": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Reason",
+      "type": "string"
+    },
+    "same_reporting_entity": {
+      "title": "Same Reporting Entity",
+      "type": "boolean"
+    },
+    "to_cik": {
+      "pattern": "^[0-9]{10}$",
+      "title": "To Cik",
+      "type": "string"
+    },
+    "to_issuer_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "To Issuer Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from_issuer_id",
+    "from_cik",
+    "to_issuer_id",
+    "to_cik",
+    "comparable",
+    "same_reporting_entity",
+    "no_structural_break",
+    "reason",
+    "evidence"
+  ],
+  "title": "HistoryContinuity",
+  "type": "object",
+  "x-contract-version": "1.1.0"
+}

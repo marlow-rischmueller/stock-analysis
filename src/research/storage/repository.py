@@ -18,12 +18,15 @@ from research.domain import (
     FactKey,
     Filing,
     FinancialFact,
+    HistoryContinuity,
+    IssuerCikLink,
     MissingValue,
     PriceBar,
     PriceBasis,
     Security,
     SourceSnapshot,
     TickerAssignment,
+    validate_issuer_cik_links,
     validate_ticker_assignments,
 )
 
@@ -40,6 +43,8 @@ type StorageModel = (
     | FinancialFact
     | PriceBar
     | CorporateAction
+    | IssuerCikLink
+    | HistoryContinuity
 )
 
 
@@ -52,6 +57,9 @@ class Repository(Protocol):
     def securities(self, company_id: str) -> tuple[Security, ...]: ...
     def ticker_assignments(self, ticker: str, exchange: str) -> tuple[TickerAssignment, ...]: ...
     def company_links(self, company_id: str) -> tuple[CompanyLink, ...]: ...
+    def issuer_cik_links(self, issuer_id: str) -> tuple[IssuerCikLink, ...]: ...
+    def issuer_cik_links_for_cik(self, cik: str) -> tuple[IssuerCikLink, ...]: ...
+    def history_continuity(self, issuer_id: str) -> tuple[HistoryContinuity, ...]: ...
     def snapshots(self) -> tuple[SourceSnapshot, ...]: ...
     def filings(self, cik: str) -> tuple[Filing, ...]: ...
     def facts(self, company_id: str) -> tuple[FinancialFact, ...]: ...
@@ -90,6 +98,10 @@ _SPECS: dict[type[BaseModel], _Spec] = {
     Security: _Spec("security", ("id",)),
     TickerAssignment: _Spec("ticker_assignment", ("ticker", "exchange", "valid_from")),
     CompanyLink: _Spec("company_link", ("predecessor_id", "successor_id")),
+    IssuerCikLink: _Spec("issuer_cik_link", ("issuer_id", "valid_from")),
+    HistoryContinuity: _Spec(
+        "history_continuity", ("from_issuer_id", "from_cik", "to_issuer_id", "to_cik")
+    ),
     SourceSnapshot: _Spec("source_snapshot", ("id",)),
     Filing: _Spec("filing", ("accession",)),
     FinancialFact: _Spec("financial_fact", ("record_id",), True),
@@ -244,6 +256,13 @@ class DuckDBRepository:
                 [model.ticker, model.exchange],
             ).fetchall()
             validate_ticker_assignments([*(_decode(TickerAssignment, row) for row in rows), model])
+        if isinstance(model, IssuerCikLink):
+            rows = connection.execute(
+                f"SELECT {_projection(IssuerCikLink)} FROM issuer_cik_link "
+                "WHERE issuer_id = ? OR cik = ?",
+                [model.issuer_id, model.cik],
+            ).fetchall()
+            validate_issuer_cik_links([*(_decode(IssuerCikLink, row) for row in rows), model])
         names = ", ".join(f'"{column}"' for column in values)
         placeholders = ", ".join("?" for _ in values)
         connection.execute(
@@ -292,6 +311,20 @@ class DuckDBRepository:
     def company_links(self, company_id: str) -> tuple[CompanyLink, ...]:
         return self._read(
             CompanyLink, "predecessor_id = ? OR successor_id = ?", [company_id, company_id]
+        )
+
+    def issuer_cik_links(self, issuer_id: str) -> tuple[IssuerCikLink, ...]:
+        return self._read(IssuerCikLink, "issuer_id = ?", [issuer_id], "valid_from, seq")
+
+    def issuer_cik_links_for_cik(self, cik: str) -> tuple[IssuerCikLink, ...]:
+        # Same zero padding as the Cik contract type; no other normalization.
+        return self._read(
+            IssuerCikLink, "cik = ?", [str(cik).zfill(10)], "valid_from, issuer_id, seq"
+        )
+
+    def history_continuity(self, issuer_id: str) -> tuple[HistoryContinuity, ...]:
+        return self._read(
+            HistoryContinuity, "from_issuer_id = ? OR to_issuer_id = ?", [issuer_id, issuer_id]
         )
 
     def snapshots(self) -> tuple[SourceSnapshot, ...]:
