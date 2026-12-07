@@ -239,7 +239,7 @@ Nominales nächstes Ende: Vorgänger + 3 Monate (Monatsende bleibt Monatsende),
 bei 52/53-Wochen-Jahren (Anker 364/371 Tage, Konvention nach ASC 270/Regulation S-X
 Rule 3-01 ff. „52-53 week fiscal year“) Vorgänger + `weekly_quarter_days` = 91
 Tage (13 Wochen); Geschäftsjahresenden über die M2.4-Jahrestagsregel
-(`normalization.periods._anniversary`, nächster gleicher Wochentag). Zugeordnet
+(`normalization.periods.anniversary`, nächster gleicher Wochentag). Zugeordnet
 wird die nächstliegende Einreichung gleicher Formart im Fenster
 ±`match_window_days` = 14 Tage (`ScheduleConfig`), Herkunft
 `observed_period_end`; das beobachtete Ende ist Basis der nächsten Projektion.
@@ -268,3 +268,22 @@ nach dem nächsten vollen FY wieder regulär), gleich weit entfernte Kandidaten
 Dauerperiodenenden außerhalb aller Fenster (`unexpected_period_end`, Kadenzbruch).
 Versionssprung 1.2.0 → 1.3.0 (Minor): geänderte Aktualitätsergebnisse und neue
 `basis`-Werte bei unveränderten Datenverträgen und Engine.
+
+## M2.17 – Nachträge Einreichungsplan (1.3.1)
+
+- Monatsendkalender (`projected_calendar_month_end`): nominale Quartalsenden werden
+  vom Anker-Monatsende aus gebildet (Anker + 3·n Monate), nicht vom beobachteten
+  Vorgängerende. Endet ein beobachtetes Quartal vor dem Monatsende (z. B. 28.03.),
+  bleibt die nächste offene Erwartung das Kalenderquartalsende (30.06.) und die
+  Frist damit nicht zu früh (30.06. + 45 = 14.08. statt 12.08.).
+- Instant-Rückfall: Einreichungen ohne Dauerwerte erhalten ihr Periodenende nur aus
+  Abschluss-Instants (nicht `dei`); das späteste davon ist der Bilanzstichtag
+  (Vergleichs-Instants liegen davor). Deckblatt-Instants (`dei`, z. B.
+  `EntityCommonStockSharesOutstanding`) liegen nach dem Periodenende und liefern nie
+  ein Periodenende; eine Einreichung nur mit `dei`-Instants wird ignoriert (keine
+  eindeutige eigene Periode).
+- `normalization.periods.anniversary` ist öffentlich (alter Name `_anniversary`
+  bleibt als Alias).
+
+Versionssprung 1.3.0 → 1.3.1 (Patch): Korrekturen können Aktualitätsergebnisse in
+Randfällen ändern; Datenverträge und Engine unverändert.
