@@ -156,3 +156,15 @@ msvcrt/fcntl) und die installierte DuckDB-Version 2.0.1; offline geprüft, keine
 Online-Recherche. Keine fachlichen Parameter oder Schwellenwerte eingeführt.
 Konsistentes Backup/Restore von DB und Archiv samt praktischer Restore-Prüfung
 bleibt beim späteren Betriebspaket; vor produktiven Migrationen dort einbinden.
+
+## Identität (M2.14a, Migration 0005)
+
+Additive Migration `0005_issuer_identity.sql` legt `issuer_cik_link` und
+`history_continuity` an; 0001–0004 bleiben unverändert (Prüfsummen im Test fixiert).
+`put`/`write_batch` akzeptieren zusätzlich `IssuerCikLink` und `HistoryContinuity`.
+Vor dem Einfügen einer CIK-Verknüpfung wird gegen die gespeicherten Zeilen desselben
+Emittenten bzw. derselben CIK `validate_issuer_cik_links` geprüft; ein Verstoß rollt
+den gesamten Batch zurück. Lesen: `issuer_cik_links(issuer_id)` (nach `valid_from`),
+`issuer_cik_links_for_cik(cik)` (CIK wird auf zehn Stellen aufgefüllt) und
+`history_continuity(issuer_id)` (Einträge mit dem Emittenten als Quelle oder Ziel).
+Bestehende `company`-Zeilen erhalten keine implizite Verknüpfung (keine Rückfüllung).
