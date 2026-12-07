@@ -10,7 +10,7 @@ from research.domain import Provenance
 from research.domain.models import ExactDecimal, Text, UtcTimestamp
 from research.normalization.models import Period
 
-QUALITY_VERSION: Final = "1.2.0"
+QUALITY_VERSION: Final = "1.3.0"
 type Severity = Literal["info", "warning", "critical"]
 type CheckStatus = Literal["passed", "failed", "not_assessable", "not_comparable"]
 type ComponentName = Literal["completeness", "sources", "freshness", "reconciliation", "history"]
@@ -31,7 +31,7 @@ class QualityModel(BaseModel):
 
 
 class QualityConfig(QualityModel):
-    version: Literal["1.2.0"] = QUALITY_VERSION
+    version: Literal["1.3.0"] = QUALITY_VERSION
     balance_tolerance: Fraction = Decimal("0.005")
     quarter_tolerance: Fraction = Decimal("0.005")
     source_tolerance: Fraction = Decimal("0.01")
@@ -148,6 +148,20 @@ class FilingExpectation(QualityModel):
     basis: Text = "explicit_schedule"
 
 
+class ScheduleConfig(QualityModel):
+    """Derived filing schedule (M2.13).
+
+    ``match_window_days``: an observed 10-Q/10-K period end within +/- this many calendar
+    days of the projected end satisfies the expectation. 14 days covers the extra week of a
+    53-week year (7 days) plus the at most +/-3..6 day offset of 52/53-week or weekday
+    quarter ends from calendar month ends, while staying far below half a quarter
+    (PeriodWindows.q_min 75 days / 2), so consecutive quarters cannot compete for a fact.
+    """
+
+    match_window_days: Annotated[int, Field(strict=True, ge=1, le=37)] = 14
+    weekly_quarter_days: Annotated[int, Field(strict=True, ge=84, le=98)] = 91
+
+
 class SecondaryValue(QualityModel):
     metric: Text
     period: Period
@@ -165,7 +179,7 @@ class SecondarySource(Protocol):
 
 
 class QualityResult(QualityModel):
-    quality_version: Literal["1.2.0"] = QUALITY_VERSION
+    quality_version: Literal["1.3.0"] = QUALITY_VERSION
     company_id: Text | None
     as_of: UtcTimestamp
     module: Text
