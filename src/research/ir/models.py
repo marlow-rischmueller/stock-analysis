@@ -2,12 +2,13 @@
 
 import re
 import unicodedata
+from collections.abc import Mapping
 from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal, Self
-from urllib.parse import unquote, urlsplit, urlunsplit
+from urllib.parse import SplitResult, unquote, urlsplit, urlunsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, ValidationError, model_validator
 
 from research.domain.models import Text, UtcTimestamp
 
@@ -41,26 +42,36 @@ SECRET_TOKENS: frozenset[str] = frozenset(
         "sig", "sigs", "signature", "signatures", "session", "sessions", "sessionid", "sid",
         "jsessionid", "phpsessid", "aspsessionid", "cfid", "cftoken", "otp", "totp", "mfa",
         "bearer", "jwt", "private", "cookie", "cookies", "nonce", "hmac", "csrf", "xsrf",
-        "saml", "ticket", "pin",
+        "saml", "ticket", "pin", "pw",
     }
 )  # fmt: skip
-# Substrings that are unambiguous inside a single token ("accesstoken", "clientsecret").
+# Stems rejected anywhere in the joined normalised name (all tokens without separators),
+# e.g. "userpwd", "sess_id", "awscreds", "idjwt". No exceptions except AUTH_RELEASED_WORDS.
 SECRET_SUBSTRINGS: tuple[str, ...] = (
-    "token", "secret", "passw", "credential", "signature", "session", "sessid",
-    "apikey", "appkey", "authkey", "accesskey", "privatekey", "signingkey", "masterkey",
-    "clientkey", "subscriptionkey", "encryptionkey", "authcode", "accesscode", "passcode",
-    "oauth", "bearer", "cookie",
+    "token", "secret", "passw", "pwd", "pass", "credential", "creds", "apikey",
+    "privatekey", "privkey", "passkey", "signature", "jwt", "bearer", "session", "sessid",
+    "otp", "saml", "cookie", "nonce",
 )  # fmt: skip
+# "auth" is a stem as well; whole tokens from this list are ignored for it.
+AUTH_RELEASED_WORDS: frozenset[str] = frozenset(
+    {"author", "authors", "authority", "authorities", "authorship", "authored"}
+)
+# "key": rejected if the joined name ends with key/keys or has key followed by a digit
+# or "id" ("accountkey", "key1", "keyid"); only these joined names are released.
+KEY_RELEASED_NAMES: frozenset[str] = frozenset({"keyword", "keywords"})
+_KEY_WITH_SUFFIX = re.compile(r"key(?:[0-9]|id)")
 # Whole normalised names (tokens joined) that are confidential (S3/GCS V2 signed URLs).
 SECRET_COMPACT_NAMES: frozenset[str] = frozenset({"googleaccessid", "awsaccesskeyid"})
 # Signed-URL prefixes of AWS SigV4 (X-Amz-*) and Google Cloud Storage V4 (X-Goog-*).
 SIGNED_URL_PREFIXES: tuple[str, ...] = ("xamz", "xgoog")
-# "code" is confidential only as the whole name (OAuth) or next to one of these tokens,
-# so that country_code, currency_code or lang_code stay valid.
+# "code" is confidential only as the whole name (OAuth) or with one of these qualifiers
+# (as a token, or directly before "code" at the end of the joined name), so that
+# country_code, zipcode, postcode, currencycode or langcode stay valid.
 CODE_QUALIFIERS: frozenset[str] = frozenset(
     {
         "auth", "authorization", "oauth", "access", "verification", "verify", "activation",
-        "reset", "confirm", "confirmation", "login", "security", "otp", "mfa", "pass",
+        "reset", "confirm", "confirmation", "login", "security", "otp", "mfa", "pass", "sms",
+        "invite", "promo", "pin", "twofa", "2fa", "recovery",
     }
 )  # fmt: skip
 # Azure SAS: "sv" (signed version) together with one of these marks a signed URL.
@@ -122,22 +133,41 @@ def _name_tokens(raw_name: str) -> list[str]:
     return _split_tokens(_normalized_name(raw_name))
 
 
-def _is_secret_name(raw_name: str) -> bool:
-    # Homoglyphs NFKC does not fold (Cyrillic "о", "İ") cannot be compared reliably.
-    if not _normalized_name(raw_name).isascii():
+def _is_code_secret(tokens: list[str], compact: str) -> bool:
+    if compact == "code":
         return True
-    tokens = _name_tokens(raw_name)
+    if "code" in tokens and CODE_QUALIFIERS.intersection(tokens):
+        return True
+    return any(compact.endswith((f"{q}code", f"{q}codes")) for q in CODE_QUALIFIERS)
+
+
+def _is_key_secret(compact: str) -> bool:
+    if compact in KEY_RELEASED_NAMES:
+        return False
+    return compact.endswith(("key", "keys")) or _KEY_WITH_SUFFIX.search(compact) is not None
+
+
+def _is_secret_name(raw_name: str) -> bool:
+    normalized = _normalized_name(raw_name)
+    # Control characters (C0, DEL, C1) would otherwise act as separators ("tok%00en").
+    if any(unicodedata.category(char) == "Cc" for char in normalized):
+        return True
+    # Homoglyphs NFKC does not fold (Cyrillic "о", "İ") cannot be compared reliably.
+    if not normalized.isascii():
+        return True
+    tokens = _split_tokens(normalized)
     if not tokens:
         return False
     compact = "".join(tokens)
     if compact in SECRET_COMPACT_NAMES or compact.startswith(SIGNED_URL_PREFIXES):
         return True
-    for token in tokens:
-        if token in SECRET_TOKENS:
-            return True
-        if any(part in token for part in SECRET_SUBSTRINGS):
-            return True
-    return "code" in tokens and (len(tokens) == 1 or bool(CODE_QUALIFIERS.intersection(tokens)))
+    if any(token in SECRET_TOKENS for token in tokens):
+        return True
+    if any(stem in compact for stem in SECRET_SUBSTRINGS):
+        return True
+    if "auth" in "".join(token for token in tokens if token not in AUTH_RELEASED_WORDS):
+        return True
+    return _is_key_secret(compact) or _is_code_secret(tokens, compact)
 
 
 def _pair_names(text: str, separators: str, *, require_equals: bool) -> list[str]:
@@ -167,20 +197,31 @@ def _check_url_parts(path: str, query: str, fragment: str) -> None:
         raise ValueError(_SECRET_PART_MESSAGE)
 
 
+def _split_url(raw: str) -> tuple[SplitResult, str | None, int | None] | None:
+    """urlsplit plus hostname/port; any parser error becomes None (its text may echo input)."""
+    try:
+        parts = urlsplit(raw)
+        return parts, parts.hostname, parts.port
+    except ValueError:
+        return None
+
+
 def normalize_ir_url(value: str) -> str:
     """https only, no credentials or confidential URL parts; canonical form."""
     raw = value.strip()
     if not raw or any(ch.isspace() for ch in raw):
         raise ValueError("IR-URL ist leer oder enthält Leerzeichen")
-    parts = urlsplit(raw)
+    parsed = _split_url(raw)
+    if parsed is None:  # raised outside the except block: no cause/context with the input
+        raise ValueError("IR-URL ist syntaktisch ungültig (Host oder Port)")
+    parts, hostname, port = parsed
     if parts.scheme.lower() != "https":
         raise ValueError("IR-URL muss https verwenden")
     if "@" in parts.netloc:
         raise ValueError("IR-URL darf keine Zugangsdaten enthalten")
-    host = (parts.hostname or "").rstrip(".")
+    host = (hostname or "").rstrip(".")
     if not host or not _HOST.match(host):
         raise ValueError("IR-URL benötigt einen gültigen Host")
-    port = parts.port
     netloc = host if port in (None, 443) else f"{host}:{port}"
     _check_url_parts(parts.path, parts.query, parts.fragment)
     return urlunsplit(("https", netloc, parts.path or "/", parts.query, ""))
@@ -197,6 +238,33 @@ class IrModel(BaseModel):
         hide_input_in_errors=True,
         json_schema_extra={"x-ir-registry-version": IR_REGISTRY_VERSION},
     )
+
+    @classmethod
+    def from_input(cls, data: Mapping[str, object]) -> Self:
+        """Safe entry point for external input (UI/API, M2.8).
+
+        Pydantic keeps the input in ValidationError.errors()/json() even with
+        hide_input_in_errors; this path raises IrInputError with field names only,
+        created outside the except block so __cause__ and __context__ stay None.
+        """
+        fields: list[str] = []
+        try:
+            return cls.model_validate(data)
+        except ValidationError as error:
+            details = error.errors(include_url=False, include_context=False, include_input=False)
+            fields = sorted({_field_label(cls, detail["loc"]) for detail in details})
+        raise IrInputError("ungültige IR-Eingabe; betroffene Felder: " + ", ".join(fields))
+
+
+class IrInputError(ValueError):
+    """Invalid IR input; the message names fields only, never values."""
+
+
+def _field_label(model: type[BaseModel], loc: tuple[int | str, ...]) -> str:
+    if not loc:
+        return "Modellregel"
+    first = loc[0]
+    return first if isinstance(first, str) and first in model.model_fields else "unbekanntes Feld"
 
 
 class IrSource(IrModel):

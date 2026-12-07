@@ -115,6 +115,7 @@ class IrRegistry:
             if current.status == status:
                 raise IrRegistryError("Status unverändert")
             verified = status == "verified"
+            updated: IrSource | None = None
             try:
                 updated = IrSource.model_validate(
                     current.model_dump()
@@ -127,8 +128,10 @@ class IrRegistry:
                         "valid_to": valid_to if valid_to is not None else current.valid_to,
                     }
                 )
-            except ValueError as error:
-                raise IrRegistryError("ungültiger Statuswechsel") from error
+            except ValueError:
+                pass  # the error text/inputs may echo note or URL; never chain it
+            if updated is None:
+                raise IrRegistryError("ungültiger Statuswechsel")
             if updated.recorded_at < current.recorded_at:
                 raise IrRegistryError("Zeitpunkt liegt vor dem letzten Eintrag")
             _insert(db, updated)
