@@ -34,15 +34,16 @@ Verkettung aller Token ohne Trenner (`sess_id` → `sessid`, `Basic-Auth` → `b
 Ablehnung, wenn
 1. ein Token in `SECRET_TOKENS` steht (token, secret, password, passwd, pwd, pw, passw, pass, passphrase,
    credential(s), auth, authorization, oauth, apikey, key, sig, signature, session, sessionid, sid, jsessionid,
-   phpsessid, aspsessionid, otp, totp, mfa, bearer, jwt, private, cookie, nonce, hmac, csrf/xsrf, saml, ticket, pin u. a.);
+   phpsessid, aspsessionid, otp, totp, mfa, bearer, jwt, private, cookie, nonce, hmac, csrf/xsrf, saml, ticket, pin, `policy` (CloudFront), `verify` (Cloudflare-Token-Authentifizierung) u. a.);
 2. der zusammengefügte Name einen Stamm aus `SECRET_SUBSTRINGS` enthält (token, secret, passw, pwd, pass, credential,
-   creds, apikey, privatekey, privkey, passkey, signature, jwt, bearer, session, sessid, otp, saml, cookie, nonce) –
+   creds, apikey, privatekey, privkey, passkey, signature, jwt, bearer, session, sessid, otp, saml, cookie, nonce, `hdnts`/`hdnea` (Akamai EdgeAuth),
+   `assertion` (RFC 7521/7523 `client_assertion`), `verifier` (RFC 7636 PKCE `code_verifier`)) –
    ohne Ausnahmen; erfasst `userpwd`, `userpass`, `awscreds`, `idjwt`, `samlresponse`, `accesstoken`, `sessId`;
 3. der zusammengefügte Name `auth` enthält, nachdem ganze Token aus `AUTH_RELEASED_WORDS` (author, authors, authority,
    authorities, authorship, authored) weggelassen wurden (`basicauth`, `xauth`, `authentication`, `authid`);
-4. **key:** der zusammengefügte Name auf `key`/`keys` endet oder `key` gefolgt von Ziffer oder `id` enthält
-   (`accountkey`, `consumerkey`, `sharedkey`, `hashkey`, `key1`, `keyid`); freigegeben nur `KEY_RELEASED_NAMES`
-   (keyword, keywords);
+4. **key:** der zusammengefügte Name an beliebiger Stelle `key` enthält, nachdem ganze Token aus
+   `KEY_RELEASED_WORDS` (keyword, keywords) weggelassen wurden (`accountkey`, `key1`, `keyid`, `Key-Pair-Id`);
+   damit werden `key_figures`, `keyFigures` und `keyfigures` einheitlich abgelehnt;
 5. **code:** der ganze Name `code` ist (OAuth-Autorisierungscode, RFC 6749) oder `code` mit einem Qualifizierer aus
    `CODE_QUALIFIERS` steht – als Token oder direkt davor im zusammengefügten Namen am Ende (verification, verify, reset,
    otp, sms, auth, access, confirm, activation, invite, promo, security, pin, pass, mfa, twofa, 2fa, recovery, login,
@@ -52,9 +53,20 @@ Ablehnung, wenn
 7. die Query `sv` zusammen mit `se`/`sp`/`sr`/`st`/`srt`/`ss`/`spr` enthält (Azure SAS, auch ohne `sig`).
 
 Bewusste Fehlablehnungen (Sicherheit vor Bequemlichkeit; IR-URLs werden manuell gepflegt und sind selten
-parametrisiert): `tokenizer`, `secretary`, `monkey`, `turkey` (Endung `key`), `pincode` (Qualifizierer `pin`),
-`compass`/`passage` (Stamm `pass`), `footprint` (Stamm `otp`), `authorname` ohne Trenner, Namen mit `session`,
-harmlose Nicht-ASCII-Namen (`pagé`).
+parametrisiert), vollständige Liste der bekannten Fälle:
+- `key`: `key_figures`, `keyFigures`, `keyfigures`, `key_dates`, `monkey`, `turkey`, `hockey`, `jockey`, `whiskey`,
+  `donkey` (frei nur `keyword`, `keywords`);
+- `pass`: `passthrough`, `bypass`, `passport`, `passage`, `compass`;
+- `otp`: `hotpot`, `footprint`;
+- `token`/`secret`/`session`: `tokenizer`, `secretary`, alle Namen mit `session`;
+- `auth`: `authorname` ohne Trenner (mit Trenner oder camelCase wie `author_name`/`authorName` erlaubt);
+- `code`: `pincode` (Qualifizierer `pin`), `promocode`/`promo_code` (Qualifizierer `promo`);
+- `policy` (z. B. `privacy_policy`), `verify`;
+- harmlose Nicht-ASCII-Namen (`pagé`) und Namen mit Steuerzeichen.
+Bewusst erlaubt: `code_challenge` (RFC 7636 §4.2: öffentlich, aus dem Verifier abgeleitet), `country_code`, `zipcode`.
+
+Fragmente werden vor der Zerlegung mit derselben Logik wie Namen dekodiert, damit `%3D`/`%26` keinen Parameter
+verbergen (`#access_token%3Dabc`, `#x=1%26token%3Dabc` → abgelehnt; `#top`, `#section-2` bleiben erlaubt).
 
 ### Fehler ohne Eingabewerte
 Alle Meldungen von `normalize_ir_url` sind generisch und nennen weder Namen noch Wert; Parserfehler aus `urllib`
@@ -63,7 +75,8 @@ eine generische Meldung ersetzt (`__cause__`/`__context__` sind `None`). Die Mod
 **Pydantic liefert die Eingabe trotzdem in `ValidationError.errors()`/`.json()`**. Externe Eingaben (UI, später die API
 aus M2.8) müssen daher den sicheren Pfad `IrSource.from_input(data)` nutzen: Er wirft `IrInputError` (ein `ValueError`)
 nur mit Feldnamen (unbekannte Felder als „unbekanntes Feld“), ohne Ursache/Kontext. `IrRegistry.update_status` wandelt
-ungültige Statuswechsel ebenso ohne Verkettung in `IrRegistryError` um. Für M2.8 gilt: `ValidationError` aus direkter
+ungültige Statuswechsel ebenso ohne Verkettung in `IrRegistryError` um; gespeicherte Zeilen, die beim Laden nicht
+validieren (z. B. manipuliert), melden `IrRegistryError` ohne Inhalt und ohne Ursache/Kontext. Für M2.8 gilt: `ValidationError` aus direkter
 Modellkonstruktion nie ausgeben, loggen oder an Clients zurückgeben.
 
 Quellen: OWASP „Information exposure through query strings in URL“ und OWASP ASVS V8/V3 (keine sensiblen Daten

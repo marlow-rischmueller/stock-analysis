@@ -32,7 +32,19 @@ def _rows(db: duckdb.DuckDBPyConnection, company_id: str, url: str | None = None
         sql += " AND url = ?"
         params.append(url)
     rows = db.execute(sql + " ORDER BY seq", params).fetchall()
-    return [IrSource.model_validate_json(row[0]) for row in rows]
+    return [_load(row[0]) for row in rows]
+
+
+def _load(payload: str) -> IrSource:
+    """Parse a stored row; its ValidationError would echo the JSON, so never chain it."""
+    item: IrSource | None = None
+    try:
+        item = IrSource.model_validate_json(payload)
+    except ValueError:
+        pass
+    if item is None:
+        raise IrRegistryError("gespeicherter Registry-Eintrag ist ungültig")
+    return item
 
 
 def _latest(history: list[IrSource]) -> dict[str, IrSource]:

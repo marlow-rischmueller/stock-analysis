@@ -43,6 +43,8 @@ SECRET_TOKENS: frozenset[str] = frozenset(
         "jsessionid", "phpsessid", "aspsessionid", "cfid", "cftoken", "otp", "totp", "mfa",
         "bearer", "jwt", "private", "cookie", "cookies", "nonce", "hmac", "csrf", "xsrf",
         "saml", "ticket", "pin", "pw",
+        # CloudFront signed URLs (Policy), Cloudflare token authentication (verify)
+        "policy", "verify",
     }
 )  # fmt: skip
 # Stems rejected anywhere in the joined normalised name (all tokens without separators),
@@ -51,15 +53,16 @@ SECRET_SUBSTRINGS: tuple[str, ...] = (
     "token", "secret", "passw", "pwd", "pass", "credential", "creds", "apikey",
     "privatekey", "privkey", "passkey", "signature", "jwt", "bearer", "session", "sessid",
     "otp", "saml", "cookie", "nonce",
+    # Akamai EdgeAuth tokens; RFC 7521/7523 client assertions; RFC 7636 PKCE verifier
+    "hdnts", "hdnea", "assertion", "verifier",
 )  # fmt: skip
 # "auth" is a stem as well; whole tokens from this list are ignored for it.
 AUTH_RELEASED_WORDS: frozenset[str] = frozenset(
     {"author", "authors", "authority", "authorities", "authorship", "authored"}
 )
-# "key": rejected if the joined name ends with key/keys or has key followed by a digit
-# or "id" ("accountkey", "key1", "keyid"); only these joined names are released.
-KEY_RELEASED_NAMES: frozenset[str] = frozenset({"keyword", "keywords"})
-_KEY_WITH_SUFFIX = re.compile(r"key(?:[0-9]|id)")
+# "key": rejected anywhere in the joined name ("accountkey", "key1", "keyfigures",
+# "key_figures", "monkey"); only whole tokens from this list are ignored for it.
+KEY_RELEASED_WORDS: frozenset[str] = frozenset({"keyword", "keywords"})
 # Whole normalised names (tokens joined) that are confidential (S3/GCS V2 signed URLs).
 SECRET_COMPACT_NAMES: frozenset[str] = frozenset({"googleaccessid", "awsaccesskeyid"})
 # Signed-URL prefixes of AWS SigV4 (X-Amz-*) and Google Cloud Storage V4 (X-Goog-*).
@@ -141,10 +144,8 @@ def _is_code_secret(tokens: list[str], compact: str) -> bool:
     return any(compact.endswith((f"{q}code", f"{q}codes")) for q in CODE_QUALIFIERS)
 
 
-def _is_key_secret(compact: str) -> bool:
-    if compact in KEY_RELEASED_NAMES:
-        return False
-    return compact.endswith(("key", "keys")) or _KEY_WITH_SUFFIX.search(compact) is not None
+def _is_key_secret(tokens: list[str]) -> bool:
+    return "key" in "".join(token for token in tokens if token not in KEY_RELEASED_WORDS)
 
 
 def _is_secret_name(raw_name: str) -> bool:
@@ -167,7 +168,7 @@ def _is_secret_name(raw_name: str) -> bool:
         return True
     if "auth" in "".join(token for token in tokens if token not in AUTH_RELEASED_WORDS):
         return True
-    return _is_key_secret(compact) or _is_code_secret(tokens, compact)
+    return _is_key_secret(tokens) or _is_code_secret(tokens, compact)
 
 
 def _pair_names(text: str, separators: str, *, require_equals: bool) -> list[str]:
@@ -188,7 +189,8 @@ def _check_url_parts(path: str, query: str, fragment: str) -> None:
     for segment in path.split("/"):
         params = _decode_name(segment).split(";")[1:]
         matrix_names.extend(param.partition("=")[0] for param in params if param)
-    fragment_names = _pair_names(fragment, "&;?", require_equals=True)
+    # Decode first (same logic as names) so "%3D"/"%26" cannot hide a parameter.
+    fragment_names = _pair_names(_decode_name(fragment), "&;?", require_equals=True)
     for name in (*query_names, *matrix_names, *fragment_names):
         if _is_secret_name(name):
             raise ValueError(_SECRET_PART_MESSAGE)
