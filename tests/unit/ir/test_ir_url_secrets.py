@@ -5,6 +5,7 @@ Expectations are written by hand from the rules in src/research/ir/README.md
 they are never derived from the implementation. All values are synthetic.
 """
 
+import re
 from datetime import UTC, date, datetime
 
 import pytest
@@ -105,7 +106,56 @@ REJECTED_QUERY_NAMES = [
     "sessiontoken",
     "authcode",
     "passcode",
+    # review-1: compounds via the joined normalised name
+    "userpwd",
+    "dbpwd",
+    "adminpwd",
+    "basicauth",
+    "proxyauth",
+    "xauth",
+    "authentication",
+    "authid",
+    "verificationcode",
+    "resetcode",
+    "otpcode",
+    "smscode",
+    "invitecode",
+    "recoverycode",
+    "twofacode",
+    "2fa_code",
+    "user_verification_code",
+    "sessId",
+    "sess_id",
+    "accountkey",
+    "AccountKey",
+    "consumerkey",
+    "passkey",
+    "privkey",
+    "sharedkey",
+    "hashkey",
+    "key1",
+    "keyid",
+    "accountkeys",
+    "awscreds",
+    "userpass",
+    "pw",
+    "PW",
+    "idjwt",
+    "samlresponse",
+    "SAMLResponse",
+    # control characters after decoding (C0, DEL, C1)
+    "tok%00en",
+    "tok%7Fen",
+    "tok%0Aen",
+    "tok%C2%85en",
+    "tok%2500en",
+    "pa%00ge",  # harmless after removal, rejected only for the control character
+    "pa%1Fge",
+    "pa%7Fge",
     # deliberate false rejections (security before convenience)
+    "monkey",
+    "turkey",
+    "pincode",
     "tokenizer",
     "secretary",
     # encoded variants
@@ -174,8 +224,15 @@ ACCEPTED_QUERY_NAMES = [
     "filter[year]",
     "sv",
     "se",
-    "monkey",
     "promo",
+    "postcode",
+    "currencycode",
+    "isocode",
+    "langcode",
+    "authorities",
+    "authorship",
+    "authored",
+    "author_name",
     "ｐａｇｅ",  # full-width "page", NFKC folds it to ASCII
 ]
 
@@ -259,6 +316,11 @@ RULE_SPECIFIC = {
     "camel_case": f"{BASE}?userAuth=x",
     "camel_case_acronym": f"{BASE}?myAPISig=x",
     "compound": f"{BASE}?accesstoken=x",
+    "joined_name": f"{BASE}?sess_id=x",
+    "key_ending": f"{BASE}?accountkey=x",
+    "key_digit_or_id": f"{BASE}?key_1=x",
+    "code_qualifier_joined": f"{BASE}?smscode=x",
+    "control_character": f"{BASE}?pa%00ge=x",
     "matrix": f"{BASE};jsessionid=x",
     "fragment": f"{BASE}#access_token=x",
     "nfkc": f"{BASE}?ａｕｔｈ=x",
@@ -299,3 +361,34 @@ def test_error_message_never_contains_name_or_value():
 def test_registry_version_raised_for_stricter_validation():
     assert IR_REGISTRY_VERSION == "1.1"
     assert make(q("page")).version == "1.1"
+
+
+# Example names that the 1.0 rule (regex of e76fbc1, applied case-insensitively to the
+# decoded name) rejected. Version 1.1 rejects all of them except the explicitly
+# released "author" words, which 1.0 rejected only through the bare "auth" substring.
+V10_PATTERN = re.compile(
+    r"(token|secret|passw|pwd|api[_-]?key|apikey|^key$|signature|^sig$|auth|session|"
+    r"credential|x-amz-)",
+    re.IGNORECASE,
+)
+V10_REJECTED_EXAMPLES = [
+    "token", "mytoken", "tokenizer", "secret", "secretary", "password", "passwort",
+    "userpwd", "dbpwd", "pwdhash", "api-key", "api_key", "apikey", "APIKEY", "key", "sig",
+    "signature", "auth", "basicauth", "proxyauth", "xauth", "authentication", "authid",
+    "oauth", "authorization", "AUTHKEY", "session", "sessionid", "credential",
+    "credentials", "x-amz-date", "X-Amz-Anything",
+]  # fmt: skip
+V10_RELEASED = ["author", "authors", "authority", "authorities", "authorship", "authored"]
+
+
+@pytest.mark.parametrize("name", V10_REJECTED_EXAMPLES)
+def test_names_rejected_in_1_0_stay_rejected(name):
+    assert V10_PATTERN.search(name)
+    with pytest.raises(ValueError):
+        normalize_ir_url(q(name))
+
+
+@pytest.mark.parametrize("name", V10_RELEASED)
+def test_author_words_are_the_only_released_1_0_names(name):
+    assert V10_PATTERN.search(name)
+    assert normalize_ir_url(q(name)) == q(name)
