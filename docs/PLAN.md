@@ -6,7 +6,7 @@ Klasse: K = kritisch, N = normal (beide mit E19-Review), S = Spike (Manager prü
 Meilensteine gemäß E20 (Softwareversionen). Pakete ab v0.2 sind vorläufig geschnitten und werden vor Beginn des Meilensteins
 präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung in 08).
 
-**Startfreigabe:** **AUSGESETZT seit 06.12.2026 (E65).** Vollständige Entwicklungspause: keine Codex-Sessions, Implementierungen, produktiven Änderungen oder umfangreichen Machbarkeitstests – auch nicht nach dem Codex-Limit-Reset (10.12.2026 12:43). Wiederaufnahme nur nach erneuter ausdrücklicher Startfreigabe des Nutzers; dann zuerst M2.7-Review. (Ursprüngliche Freigabe 05.12.2026, E35; Planung v0.2 ff. freigegeben E62.)
+**Startfreigabe:** **Befristete Ausnahme 07.12.2026 bis 23:00 (E68, Claude-Subagenten statt Codex); sonst AUSGESETZT seit 06.12.2026 (E65).** Vollständige Entwicklungspause: keine Codex-Sessions, Implementierungen, produktiven Änderungen oder umfangreichen Machbarkeitstests – auch nicht nach dem Codex-Limit-Reset (10.12.2026 12:43). Wiederaufnahme nur nach erneuter ausdrücklicher Startfreigabe des Nutzers; dann zuerst M2.7-Review. (Ursprüngliche Freigabe 05.12.2026, E35; Planung v0.2 ff. freigegeben E62.)
 **Reihenfolge nach Freigabe (v0.2):** M2.7 Review/Nachbesserung → Merge → M2.13 → M2.14 → M2.8 → M2.9 → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
 **Speicher (E61):** Originale und nicht wiederbeschaffbare Daten bleiben erhalten; nur reproduzierbare Zwischenergebnisse, Temp-Dateien und identische Duplikate werden eingespart.
 **Referenz (E66):** Bei jedem Paket `docs/15_Referenzprojekte.md` auf passende Ansätze prüfen; nichts ungeprüft übernehmen.
