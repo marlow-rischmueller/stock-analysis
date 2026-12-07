@@ -1,7 +1,9 @@
 """Serialized, transactional job state on the existing owning writer.
 
-JSON payloads retain the versioned contracts. Queue scans favor a simple local
-implementation; all read/decide/write operations run under the writer batch lock.
+JSON payloads retain the versioned contracts. Migration 0004 mirrors kind, key
+and status into columns so open-job and per-key queries filter in SQL instead of
+parsing the whole history. All read/decide/write operations run under the writer
+batch lock.
 """
 
 from collections.abc import Callable, Iterable
@@ -25,26 +27,52 @@ from .models import (
     JobStatus,
     JobType,
     MassIntakeError,
+    MassIntakeStatus,
     Result,
     Schedule,
 )
 
 T = TypeVar("T")
 OPEN = {"queued", "running", "blocked"}
+_OPEN_SQL = "status IN ('queued', 'running', 'blocked')"
+_WAITING_SQL = "status IN ('queued', 'blocked')"
 
 
-def _jobs(db: duckdb.DuckDBPyConnection) -> list[Job]:
-    return [
-        Job.model_validate_json(row[0])
-        for row in db.execute("SELECT payload FROM job_record ORDER BY rowid").fetchall()
-    ]
+def _select(
+    db: duckdb.DuckDBPyConnection, where: str = "true", params: list[object] | None = None
+) -> list[Job]:
+    # Insertion order (rowid) is FIFO order and per-key history order.
+    rows = db.execute(
+        f"SELECT payload FROM job_record WHERE {where} ORDER BY rowid", params or []
+    ).fetchall()
+    return [Job.model_validate_json(row[0]) for row in rows]
+
+
+def _for_key(db: duckdb.DuckDBPyConnection, kind: str, key: str, where: str) -> list[Job]:
+    return _select(db, f"kind = ? AND job_key = ? AND {where}", [str(kind), key])
+
+
+def _by_id(db: duckdb.DuckDBPyConnection, job_id: str) -> Job:
+    return _select(db, "id = ?", [job_id])[0]
 
 
 def _save(db: duckdb.DuckDBPyConnection, job: Job) -> None:
     db.execute(
-        "INSERT INTO job_record VALUES (?, ?) "
-        "ON CONFLICT (id) DO UPDATE SET payload = excluded.payload",
-        [job.id, job.model_dump_json()],
+        "INSERT INTO job_record (id, payload, kind, job_key, status) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, status = excluded.status",
+        [job.id, job.model_dump_json(), str(job.kind), job.key, job.status],
+    )
+
+
+def _absorb(target: Job, source: Job | JobRequest, next_run: datetime) -> Job:
+    """Coalesce source into target: higher priority, given time, data_change kept."""
+    trigger = "data_change" if "data_change" in (target.trigger, source.trigger) else target.trigger
+    return target.model_copy(
+        update={
+            "priority": max(target.priority, source.priority),
+            "next_run": next_run,
+            "trigger": trigger,
+        }
     )
 
 
@@ -70,10 +98,7 @@ def _intake_allowed(
     db: duckdb.DuckDBPyConnection,
     requests: Iterable[JobRequest],
     config: JobsConfig,
-    mass_approved: bool = False,
 ) -> bool:
-    if mass_approved:
-        db.execute("INSERT OR REPLACE INTO job_control VALUES ('mass_intake', true)")
     approved = db.execute("SELECT approved FROM job_control WHERE id = 'mass_intake'").fetchone()
     if approved and approved[0]:
         return True
@@ -86,30 +111,15 @@ def _intake_allowed(
 
 
 def _enqueue(db: duckdb.DuckDBPyConnection, request: JobRequest, config: JobsConfig) -> Job:
-    existing = next(
-        (
-            job
-            for job in _jobs(db)
-            if (job.kind, job.key) == (request.kind, request.key) and job.status in OPEN
-        ),
-        None,
-    )
-    if existing:
-        if (existing.company_id, existing.provider) != (request.company_id, request.provider):
+    open_jobs = _for_key(db, request.kind, request.key, _OPEN_SQL)
+    for job in open_jobs:
+        if (job.company_id, job.provider) != (request.company_id, request.provider):
             raise ValueError("dedup identity conflict")
+    # A running job stays untouched; at most one waiting follow-up per key exists.
+    existing = next((job for job in open_jobs if job.status != "running"), None)
+    if existing:
         # A fundamental-data event must survive coalescing with a price trigger.
-        trigger = (
-            "data_change"
-            if "data_change" in (existing.trigger, request.trigger)
-            else existing.trigger
-        )
-        job = existing.model_copy(
-            update={
-                "priority": max(existing.priority, request.priority),
-                "next_run": min(existing.next_run, request.next_run),
-                "trigger": trigger,
-            }
-        )
+        job = _absorb(existing, request, min(existing.next_run, request.next_run))
     else:
         allowed = _allowed(request, _company(db, request.company_id), config)
         job = Job(
@@ -161,14 +171,13 @@ class JobStore:
         requests: Iterable[JobRequest],
         *,
         config: JobsConfig = DEFAULT_CONFIG,
-        mass_approved: bool = False,
     ) -> tuple[Job, ...]:
         batch = tuple(requests)
         rejected = False
 
         def operation(db: duckdb.DuckDBPyConnection) -> tuple[Job, ...]:
             nonlocal rejected
-            if not _intake_allowed(db, batch, config, mass_approved):
+            if not _intake_allowed(db, batch, config):
                 rejected = True
                 return ()
             return tuple(_enqueue(db, item, config) for item in batch)
@@ -180,7 +189,7 @@ class JobStore:
 
     def jobs(self) -> tuple[Job, ...]:
         with self.writer._cursor() as db:
-            return tuple(_jobs(db))
+            return tuple(_select(db))
 
     def schedule(
         self,
@@ -188,7 +197,6 @@ class JobStore:
         *,
         interval: timedelta | None = None,
         config: JobsConfig = DEFAULT_CONFIG,
-        mass_approved: bool = False,
     ) -> None:
         market = (
             request.kind == JobType.PRICES and interval is None and config.prices_market_schedule
@@ -218,7 +226,7 @@ class JobStore:
 
         def operation(db: duckdb.DuckDBPyConnection) -> None:
             nonlocal rejected
-            if not _intake_allowed(db, (request,), config, mass_approved):
+            if not _intake_allowed(db, (request,), config):
                 rejected = True
                 return
             db.execute(
@@ -258,33 +266,42 @@ class JobStore:
 
     def recover(self, now: datetime, config: JobsConfig) -> None:
         def operation(db: duckdb.DuckDBPyConnection) -> None:
-            for job in _jobs(db):
-                if job.status == "running":
-                    _save(
-                        db,
-                        job.model_copy(
-                            update={
-                                "status": "failed"
-                                if job.attempts >= config.max_attempts
-                                else "queued",
-                                "next_run": now,
-                                "error": ErrorClass.INTERRUPTED,
-                            }
-                        ),
-                    )
+            for job in _select(db, "status = 'running'"):
+                waiting = _for_key(db, job.kind, job.key, _WAITING_SQL)
+                if waiting:
+                    # The follow-up repeats the same idempotent work: it absorbs the
+                    # interrupted run instead of creating a second waiting job.
+                    interrupted = {"status": "failed", "error": ErrorClass.INTERRUPTED}
+                    _save(db, job.model_copy(update=interrupted))
+                    _save(db, _absorb(waiting[0], job, min(waiting[0].next_run, now)))
+                    continue
+                _save(
+                    db,
+                    job.model_copy(
+                        update={
+                            "status": "failed" if job.attempts >= config.max_attempts else "queued",
+                            "next_run": now,
+                            "error": ErrorClass.INTERRUPTED,
+                        }
+                    ),
+                )
 
         self._transaction(operation)
 
     def claim(self, now: datetime, config: JobsConfig) -> Job | None:
         def operation(db: duckdb.DuckDBPyConnection) -> Job | None:
-            jobs = _jobs(db)
+            jobs = _select(db, _OPEN_SQL)
             running: dict[str, int] = {}
+            running_keys = set()
             for job in jobs:
                 if job.status == "running":
                     running[job.provider] = running.get(job.provider, 0) + 1
+                    running_keys.add((job.kind, job.key))
             for job in sorted(jobs, key=lambda j: (-j.priority, j.next_run)):
                 if job.status not in {"queued", "blocked"} or job.next_run > now:
                     continue
+                if (job.kind, job.key) in running_keys:
+                    continue  # follow-up waits until the active run finished
                 error = None
                 if not _allowed(job, _company(db, job.company_id), config):
                     error = ErrorClass.MISSING_APPROVAL
@@ -334,7 +351,7 @@ class JobStore:
 
     def finish(self, job: Job, result: Result, now: datetime, config: JobsConfig) -> None:
         def operation(db: duckdb.DuckDBPyConnection) -> None:
-            current = next(j for j in _jobs(db) if j.id == job.id)
+            current = _by_id(db, job.id)
             if current.status != "running" or current.attempts != job.attempts:
                 raise ValueError("job is not the claimed attempt")
             permanent = result.error in {
@@ -348,6 +365,12 @@ class JobStore:
             delay = min(
                 config.max_backoff_seconds, config.backoff_seconds * 2 ** (job.attempts - 1)
             )
+            follow = _for_key(db, current.kind, current.key, _WAITING_SQL)
+            if retry and follow:
+                # The waiting follow-up absorbs the retry, but not before the backoff.
+                not_before = max(follow[0].next_run, now + timedelta(seconds=delay))
+                _save(db, _absorb(follow[0], current, not_before))
+                retry = False
             _save(
                 db,
                 current.model_copy(
@@ -372,7 +395,7 @@ class JobStore:
 
     def cancel(self, job_id: str) -> None:
         def operation(db: duckdb.DuckDBPyConnection) -> None:
-            job = next(j for j in _jobs(db) if j.id == job_id)
+            job = _by_id(db, job_id)
             if job.status == "running":
                 raise ValueError("running handlers must finish before cancellation")
             if job.status in OPEN:
@@ -382,7 +405,7 @@ class JobStore:
 
     def status(self, kind: JobType | str, key: str) -> JobStatus:
         with self.writer._cursor() as db:
-            jobs = [j for j in _jobs(db) if j.kind == kind and j.key == key]
+            jobs = _for_key(db, kind, key, "true")
             row = db.execute(
                 "SELECT payload FROM job_schedule WHERE kind = ? AND job_key = ?", [kind, key]
             ).fetchone()
@@ -400,3 +423,30 @@ class JobStore:
             next_run=min(dates, default=None),
             error=latest.error if latest else None,
         )
+
+    def approve_mass_intake(self, now: datetime) -> None:
+        """Trusted backend action after an explicit user approval (E09)."""
+        self._set_mass_intake(True, now)
+
+    def revoke_mass_intake(self, now: datetime) -> None:
+        self._set_mass_intake(False, now)
+
+    def _set_mass_intake(self, approved: bool, now: datetime) -> None:
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError("mass intake time must be timezone aware")
+
+        def operation(db: duckdb.DuckDBPyConnection) -> None:
+            db.execute(
+                "INSERT OR REPLACE INTO job_control (id, approved, changed_at) "
+                "VALUES ('mass_intake', ?, ?)",
+                [approved, now],
+            )
+
+        self._transaction(operation)
+
+    def mass_intake(self) -> MassIntakeStatus:
+        with self.writer._cursor() as db:
+            row = db.execute(
+                "SELECT approved, changed_at FROM job_control WHERE id = 'mass_intake'"
+            ).fetchone()
+        return MassIntakeStatus(approved=bool(row and row[0]), changed_at=row[1] if row else None)

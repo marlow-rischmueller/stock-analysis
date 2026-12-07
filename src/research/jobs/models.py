@@ -140,6 +140,11 @@ class JobStatus(Frozen):
     error: ErrorClass | None = None
 
 
+class MassIntakeStatus(Frozen):
+    approved: bool = False
+    changed_at: AwareDatetime | None = None
+
+
 class MassIntakeError(ValueError):
     """Explicit mass intake approval is required; no partial enqueue."""
 

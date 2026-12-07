@@ -226,7 +226,8 @@ def test_mass_intake_atomic_across_batches(store):
     with pytest.raises(MassIntakeError):
         store.enqueue([request(key="Z"), request(key="Q")], config=config)
     assert len(store.jobs()) == 2
-    store.enqueue([request(key="Z")], config=config, mass_approved=True)
+    store.approve_mass_intake(stamp())
+    store.enqueue([request(key="Z")], config=config)
     assert len(store.jobs()) == 3
 
 
@@ -235,7 +236,8 @@ def test_schedules_cannot_bypass_mass_gate_and_approval_persists(store):
     store.schedule(request(key="X"), config=config)
     with pytest.raises(MassIntakeError):
         store.schedule(request(key="Y"), config=config)
-    store.enqueue([request(key="Y")], config=config, mass_approved=True)
+    store.approve_mass_intake(stamp())
+    store.enqueue([request(key="Y")], config=config)
     store.enqueue([request(key="Z")], config=config)
     assert len(store.jobs()) == 2
 
@@ -355,8 +357,9 @@ def test_failed_batch_rolls_back_jobs(store):
 
 def test_transaction_failure_rolls_back_partial_job_and_mass_approval(store):
     with pytest.raises(StorageError, match="rolled back"):
-        store.enqueue([request(), request(provider="other")], mass_approved=True)
+        store.enqueue([request(), request(provider="other")])
     assert store.jobs() == ()
+    assert store.mass_intake().approved is False
     with pytest.raises(MassIntakeError):
         store.enqueue([request(key="X")], config=JobsConfig(max_unapproved_companies=0))
 

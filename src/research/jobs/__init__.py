@@ -12,6 +12,7 @@ from .models import (
     JobStatus,
     JobType,
     MassIntakeError,
+    MassIntakeStatus,
     Result,
 )
 from .scheduler import Handler, Scheduler
@@ -30,6 +31,7 @@ __all__ = [
     "JobType",
     "JobsConfig",
     "MassIntakeError",
+    "MassIntakeStatus",
     "Result",
     "Scheduler",
     "next_market_close",
