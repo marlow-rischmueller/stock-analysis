@@ -14,7 +14,7 @@ from typing import Literal, NamedTuple
 from research.domain import FinancialFact, Provider, SnapshotStatus, SourceSnapshot
 from research.normalization import normalize
 from research.normalization.models import NormalizationResult
-from research.normalization.periods import _anniversary
+from research.normalization.periods import anniversary
 from research.providers.sec.companyfacts import parse_companyfacts
 from research.providers.sec.errors import SecError
 
@@ -85,7 +85,9 @@ def schedule_assessment(
         return (), "fiscal_year_change_after_latest_FY"
     # One filing (accession) = one candidate. Its own period end is the latest end of its
     # reported durations; instants are comparatives or cover-page dates (e.g. shares
-    # outstanding) and only serve as fallback for filings without durations.
+    # outstanding) and only serve as fallback for filings without durations. Cover-page
+    # (dei) instants are dated after the period end and never give a period end; a filing
+    # with neither durations nor financial-statement instants is ignored (M2.17).
     grouped: dict[str, list[FinancialFact]] = {}
     for fact in facts:
         if fact.form.removesuffix("/A") in {"10-Q", "10-K"}:
@@ -93,14 +95,17 @@ def schedule_assessment(
     filings: list[_Filing] = []
     for accession, group in grouped.items():
         durations = [f.period_end for f in group if f.period_start is not None]
+        instants = [f.period_end for f in group if f.period_start is None and f.taxonomy != "dei"]
         forms = {f.form.removesuffix("/A") for f in group}
         if len(forms) != 1:
             return (), f"ambiguous_form: {accession}"
+        if not durations and not instants:
+            continue
         filings.append(
             _Filing(
                 accession=accession,
                 form=forms.pop(),
-                end=max(durations or [f.period_end for f in group]),
+                end=max(durations or instants),
                 filed_at=min(f.filed_at for f in group),
                 has_duration=bool(durations),
             )
@@ -134,7 +139,11 @@ def schedule_assessment(
     while previous.year < 9998:
         form: Literal["10-K", "10-Q"] = "10-K" if step % 4 == 0 else "10-Q"
         if form == "10-K":
-            nominal = _anniversary(anchor.end, anchor.end.year + step // 4, weekly)
+            nominal = anniversary(anchor.end, anchor.end.year + step // 4, weekly)
+        elif exact:
+            # Month-end calendar: quarter ends follow the anchor's month ends, even after an
+            # observed quarter that closed before the month end (M2.17).
+            nominal = _add_months(anchor.end, 3 * step)
         elif weekly:
             nominal = previous + timedelta(days=config.weekly_quarter_days)
         else:
