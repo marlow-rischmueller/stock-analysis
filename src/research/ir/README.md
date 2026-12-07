@@ -50,14 +50,23 @@ Ablehnung, wenn
    oauth, authorization); `country_code`, `zipcode`, `postcode`, `currencycode`, `langcode`, `isocode` bleiben gültig;
 6. der zusammengefügte Name mit `xamz` (AWS SigV4 `X-Amz-*`) oder `xgoog` (GCS V4 `X-Goog-*`) beginnt oder
    `awsaccesskeyid`/`googleaccessid` lautet (V2-signierte URLs);
-7. die Query `sv` zusammen mit `se`/`sp`/`sr`/`st`/`srt`/`ss`/`spr` enthält (Azure SAS, auch ohne `sig`).
+7. die Query `sv` zusammen mit `se`/`sp`/`sr`/`st`/`srt`/`ss`/`spr` enthält (Azure SAS, auch ohne `sig`);
+8. **Ablaufregel:** die Query oder die Fragment-Parameter einen Ablaufparameter (Token in `EXPIRY_TOKENS`: expires,
+   expiry, expire, exp, e, ttl, deadline; oder `validuntil`/`valid_until`) und mindestens einen weiteren Parameter
+   enthalten – typisch für CDN-signierte, befristete Links (nginx `secure_link` `md5`+`expires`, Limelight/Edgio
+   `h`+`e`, CloudFront `Expires`). IR-Quellen sind dauerhafte Adressen, Ablaufzeiten sind dort nicht legitim;
+   ein Ablaufparameter allein (`?e=1`) bleibt erlaubt;
+9. ein Token `sign`, `signed`, `hash`, `digest`, `mac`, `hmac`, `urlsig`, `tkn` oder `gda` (Akamai `__gda__`) ist
+   oder der zusammengefügte Name `md5`, `sha1`, `sha256` oder `urlsig` enthält.
 
 Bewusste Fehlablehnungen (Sicherheit vor Bequemlichkeit; IR-URLs werden manuell gepflegt und sind selten
-parametrisiert), vollständige Liste der bekannten Fälle:
-- `key`: `key_figures`, `keyFigures`, `keyfigures`, `key_dates`, `monkey`, `turkey`, `hockey`, `jockey`, `whiskey`,
-  `donkey` (frei nur `keyword`, `keywords`);
-- `pass`: `passthrough`, `bypass`, `passport`, `passage`, `compass`;
-- `otp`: `hotpot`, `footprint`;
+parametrisiert) – bekannte bewusste Fehlablehnungen (Beispiele, keine abschließende Liste):
+- `key`: `key_figures`, `keyFigures`, `keyfigures`, `key_dates`, `key_metrics`, `keynote`, `keys`, `hotkey`,
+  `keywordsearch`, `monkey`, `turkey`, `hockey`, `jockey`, `whiskey`, `donkey` (frei nur die Token `keyword`, `keywords`);
+- `pass`: `passthrough`, `bypass`, `passport`, `passage`, `compass`, `passive`;
+- `otp`: `hotpot`, `footprint`, `spotprice`, `notPublished`, `notpaid`;
+- Signatur/Hash: `sign`, `signed`, `hash`, `digest`, `mac`, `md5`/`sha1`/`sha256` in jedem Namen, `tkn`;
+- Ablauf: `expires`, `exp`, `e`, `ttl`, `deadline`, `valid_until` neben einem weiteren Parameter;
 - `token`/`secret`/`session`: `tokenizer`, `secretary`, alle Namen mit `session`;
 - `auth`: `authorname` ohne Trenner (mit Trenner oder camelCase wie `author_name`/`authorName` erlaubt);
 - `code`: `pincode` (Qualifizierer `pin`), `promocode`/`promo_code` (Qualifizierer `promo`);

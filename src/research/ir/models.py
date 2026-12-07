@@ -45,6 +45,8 @@ SECRET_TOKENS: frozenset[str] = frozenset(
         "saml", "ticket", "pin", "pw",
         # CloudFront signed URLs (Policy), Cloudflare token authentication (verify)
         "policy", "verify",
+        # CDN signatures/hashes (Tencent sign, Akamai __gda__, generic URL signing)
+        "sign", "signed", "hash", "digest", "mac", "urlsig", "tkn", "gda",
     }
 )  # fmt: skip
 # Stems rejected anywhere in the joined normalised name (all tokens without separators),
@@ -55,6 +57,8 @@ SECRET_SUBSTRINGS: tuple[str, ...] = (
     "otp", "saml", "cookie", "nonce",
     # Akamai EdgeAuth tokens; RFC 7521/7523 client assertions; RFC 7636 PKCE verifier
     "hdnts", "hdnea", "assertion", "verifier",
+    # hash names split at letter/digit boundaries ("md5" -> md, 5), so match joined
+    "md5", "sha1", "sha256", "urlsig",
 )  # fmt: skip
 # "auth" is a stem as well; whole tokens from this list are ignored for it.
 AUTH_RELEASED_WORDS: frozenset[str] = frozenset(
@@ -79,6 +83,13 @@ CODE_QUALIFIERS: frozenset[str] = frozenset(
 )  # fmt: skip
 # Azure SAS: "sv" (signed version) together with one of these marks a signed URL.
 AZURE_SAS_COMPANIONS: frozenset[str] = frozenset({"se", "sp", "sr", "st", "srt", "ss", "spr"})
+# Expiry parameters: next to any other parameter of the same group (query or fragment)
+# they mark a signed, time-limited link (nginx secure_link, Limelight h/e, CloudFront
+# Expires); IR sources are permanent addresses, so expiry times are never legitimate.
+EXPIRY_TOKENS: frozenset[str] = frozenset(
+    {"expires", "expiry", "expire", "exp", "e", "ttl", "deadline"}
+)
+EXPIRY_COMPACT_NAMES: frozenset[str] = frozenset({"validuntil"})
 
 _SECRET_PART_MESSAGE = (
     "IR-URL enthält einen vertraulich wirkenden Parameter (Query, Matrix oder Fragment)"
@@ -182,6 +193,17 @@ def _pair_names(text: str, separators: str, *, require_equals: bool) -> list[str
     ]
 
 
+def _is_expiring_group(names: list[str]) -> bool:
+    """An expiry parameter plus at least one further parameter (signed, expiring URL)."""
+    if len(names) < 2:
+        return False
+    for name in names:
+        tokens = _name_tokens(name)
+        if EXPIRY_TOKENS.intersection(tokens) or "".join(tokens) in EXPIRY_COMPACT_NAMES:
+            return True
+    return False
+
+
 def _check_url_parts(path: str, query: str, fragment: str) -> None:
     """Reject confidential-looking query, matrix (RFC 3986 ';') or fragment parameter names."""
     query_names = _pair_names(query, "&;", require_equals=False)
@@ -194,6 +216,8 @@ def _check_url_parts(path: str, query: str, fragment: str) -> None:
     for name in (*query_names, *matrix_names, *fragment_names):
         if _is_secret_name(name):
             raise ValueError(_SECRET_PART_MESSAGE)
+    if _is_expiring_group(query_names) or _is_expiring_group(fragment_names):
+        raise ValueError(_SECRET_PART_MESSAGE)
     compact_query = {"".join(_name_tokens(name)) for name in query_names}
     if "sv" in compact_query and AZURE_SAS_COMPANIONS.intersection(compact_query):
         raise ValueError(_SECRET_PART_MESSAGE)
