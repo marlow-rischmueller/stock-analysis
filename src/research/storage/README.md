@@ -168,3 +168,9 @@ den gesamten Batch zurück. Lesen: `issuer_cik_links(issuer_id)` (nach `valid_fr
 `issuer_cik_links_for_cik(cik)` (CIK wird auf zehn Stellen aufgefüllt) und
 `history_continuity(issuer_id)` (Einträge mit dem Emittenten als Quelle oder Ziel).
 Bestehende `company`-Zeilen erhalten keine implizite Verknüpfung (keine Rückfüllung).
+
+## IR-Registry (M2.9, Migration 0006)
+
+Additive Migration `0006_ir_registry.sql` legt `ir_source_event` (nur Einfügungen,
+Statushistorie) an; Zugriff ausschließlich über `research.ir.IrRegistry`, siehe
+`src/research/ir/README.md`. 0001–0005 bleiben unverändert.
