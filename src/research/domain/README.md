@@ -85,11 +85,21 @@ unverändert (`Company.cik` bleibt als Stammdatum erhalten).
   (Ticker-Wiederverwendung zeitlich getrennt) und `history_segments`. Letztere
   liefert die CIK-Abschnitte des Emittenten und seiner Vorgänger (transitiv über
   `CompanyLink`) chronologisch als `HistorySegment`; gleiche `series` = eine Reihe.
-  Verbunden wird nur bei `comparable=True` für genau das benachbarte Paar, über
-  Emittentengrenzen zusätzlich nur mit direktem `CompanyLink`. Sonst neue Reihe mit
-  `boundary` `no_continuity` bzw. `not_comparable` und Grund; `gap_days` zeigt eine
-  Kalenderlücke auch innerhalb einer Reihe. Zeitlich überlappende Vorgänger-/
-  Nachfolgerabschnitte werden abgelehnt. Mehrdeutige Einträge je Paar ebenfalls.
+  Paare entstehen nur entlang tatsächlicher Verknüpfungen: innerhalb eines Emittenten
+  der vorherige Abschnitt, für den ersten Abschnitt eines Nachfolgers der jeweils
+  letzte vorher beginnende Abschnitt jedes direkten `CompanyLink`-Vorgängers
+  (ersatzweise indirekter Vorgänger, dann nie verbunden). Verbunden wird nur bei
+  genau einem beendeten Vorgängerabschnitt und `comparable=True` für genau dieses
+  Paar, über Emittentengrenzen zusätzlich nur mit direktem `CompanyLink`. Mehrere
+  Vorgänger (`boundary` `merger`) oder ein am Übergang fortbestehender Vorgänger
+  (`spin_off`) ergeben stets getrennte Reihen mit Grund, auch bei
+  `comparable=True`-Eintrag; die Historie des Vorgängers selbst bleibt unverändert.
+  Sonst neue Reihe mit `no_continuity` bzw. `not_comparable` und Grund. Eine
+  Kalenderlücke trotz `comparable=True` bleibt eine Reihe; `gap_days` zeigt sie
+  (bei fortbestehendem Vorgänger 0). Überlappende CIKs desselben Emittenten und
+  mehrdeutige Einträge je Paar bleiben Fehler; Zyklen in `CompanyLink` terminieren.
+  Grenze: Ein Vorgänger, der in einen schon bestehenden Abschnitt des Nachfolgers
+  aufgeht (Aufnahme), erscheint als eigene Reihe ohne Bruchmarke am Nachfolger.
 - Aktienklassen bleiben eigene Securities; hier wird nichts zusammengeführt.
 - Keine stille Rückfüllung: bestehende `Company`-Zeilen erhalten keine implizite
   `IssuerCikLink`; ohne Verknüpfung liefert `cik_at` `None`. Die automatische
