@@ -7,7 +7,7 @@ Meilensteine gemäß E20 (Softwareversionen). Pakete ab v0.2 sind vorläufig ges
 präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung in 08).
 
 **Startfreigabe:** **Befristete Ausnahme 07.12.2026 bis 23:00 (E68, Claude-Subagenten statt Codex); sonst AUSGESETZT seit 06.12.2026 (E65).** Vollständige Entwicklungspause: keine Codex-Sessions, Implementierungen, produktiven Änderungen oder umfangreichen Machbarkeitstests – auch nicht nach dem Codex-Limit-Reset (10.12.2026 12:43). Wiederaufnahme nur nach erneuter ausdrücklicher Startfreigabe des Nutzers; dann zuerst M2.7-Review. (Ursprüngliche Freigabe 05.12.2026, E35; Planung v0.2 ff. freigegeben E62.)
-**Reihenfolge nach Freigabe (v0.2):** M2.7 (FERTIG) → M2.13 (FERTIG) → M2.16 → M2.14 → M2.8 → M2.9 → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
+**Reihenfolge nach Freigabe (v0.2):** M2.7 (FERTIG) → M2.13 (FERTIG) → M2.16 (FERTIG) → M2.17 → M2.14 → M2.8 → M2.9 → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
 **Speicher (E61):** Originale und nicht wiederbeschaffbare Daten bleiben erhalten; nur reproduzierbare Zwischenergebnisse, Temp-Dateien und identische Duplikate werden eingespart.
 **Referenz (E66):** Bei jedem Paket `docs/15_Referenzprojekte.md` auf passende Ansätze prüfen; nichts ungeprüft übernehmen.
 **Meilenstein-Kickoff:** Vor Beginn jedes Meilensteins präzisiert der Manager Pakete und Abnahmekriterien in diesem Plan (E35).
@@ -65,14 +65,14 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M2.13 | Abweichende Geschäftsjahres-/Quartalsenden | M2.6-Aktualität ordnet Einreichungen per exaktem Monatsende zu → Fehlalarm bei KO (Quartalsende z. B. 03.04.); allgemein für 52/53-Wochen-Jahre, Nicht-Monatsenden und GJ-Wechsel über Periodenfenster wie M2.4 (E52, E63) | K | M2.6 | FERTIG d737d25 (**Impl. und Review Claude-Subagent statt Codex, E68**; QUALITY_VERSION 1.3.0; geringe Befunde → M2.17) |
 | M2.14 | Identitätsmodell | Allgemein statt firmenspezifisch (E63): Emittent mit interner ID, zeitlich begrenzte CIK-Verknüpfungen (Vorgänger/Nachfolger mit Beleg oder manueller Bestätigung), Ticker-Historie je Wertpapier, Aktienklassen als eigene Wertpapiere; Historien nur bei nachgewiesener Vergleichbarkeit zusammenführen, sonst getrennt mit sichtbarer Lücke (Fall XOM CIK 2115436) | K | M2.2, M2.3 | offen |
 | M2.15 | Aktienzahl je Aktienklasse | Aktienzahl je Klasse aus Filing-iXBRL (`ClassOfStockAxis`), wirtschaftlich gleichwertige Gesamtzahl nur bei belegtem Umtauschverhältnis (BRK-A/B, V A/B/C, F B) → hebt Bewertungssperren auf (E59, E63) | K | M2.14 | offen |
-| M2.16 | Nachträge Jobs | M2.7-Review: Einreihen (data_change) während laufendem Job darf nicht verloren gehen (Folgelauf/Flag, E11); Jobhistorie indizieren/abschließen statt Vollscan; Massenaufnahme-Freigabe als widerrufbare Backend-Aktion (mit M2.8) | K | M2.7 | offen |
+| M2.16 | Nachträge Jobs | M2.7-Review: Einreihen (data_change) während laufendem Job darf nicht verloren gehen (Folgelauf/Flag, E11); Jobhistorie indizieren/abschließen statt Vollscan; Massenaufnahme-Freigabe als widerrufbare Backend-Aktion (mit M2.8) | K | M2.7 | FERTIG 223ce8a (**Impl. und Review Claude-Subagent statt Codex, E68**; Migration 0004) |
 | M2.17 | Nachträge Einreichungsplan | M2.13-Review (gering): Monatsend-Kalender nach Nicht-Monatsende-Quartal vom Monatsende projizieren; `_anniversary` öffentlich machen; Instant-Rückfall nur mit Dauerwerten; Fenster 14 Tage an M2.10-Echtdaten validieren | N | M2.13 | offen |
 | M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, Speichermessung je Datenart (E61), manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.9, M2.13–M2.15 | offen |
 
 ## Bekannte Fehler und Einschränkungen (Stand 06.12.2026)
 | # | Thema | Wirkung | Erledigung |
 |---|---|---|---|
-| F1 | Jobs: Einreihen während laufendem Job wird mit diesem zusammengeführt und geht verloren (M2.7-Review, mittel) | data_change-Folgelauf fehlt | M2.16 |
+| F1 | Jobs: Folgejob übernimmt Retry mit attempts=0 – dauerndes Einreihen während Läufen verlängert Retry-Kette ohne globale Obergrenze (M2.16-Review, gering); Backfill-Test prüft Reihenfolge nur über id | theoretisch erhöhte Providerlast | vor Produktivnutzung Scheduler (M2.8/M3) |
 | F2 | ~~Aktualität KO Fehlalarm~~ behoben durch M2.13 (KO 25→100; AAPL/COST/JNJ/NVDA jetzt bewertbar); Fenster 14 Tage nur an 16 Titeln geprüft | – | M2.17/M2.10 |
 | F3 | XOM: neue Holding CIK 2115436 ohne Historie (Indikator 75,5, Sperre) | Bewertung gesperrt | M2.14 |
 | F4 | Aktienzahl bei mehreren Aktienklassen (BRK-B, V, F) nur je Klasse | Bewertung gesperrt | M2.15 |
