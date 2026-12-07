@@ -3,20 +3,22 @@
 Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERSCHRIEBEN, nicht ergänzt (≤ 40 Zeilen).
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
-## Aktueller Stand (2026-12-06, PAUSE)
-- **PAUSE (E65):** Keine Codex-Sessions, Implementierungen, produktiven Änderungen oder umfangreichen Machbarkeitstests. Auch nach Codex-Limit-Reset (10.12.2026 12:43) **nicht** eigenständig weiterarbeiten – nur nach erneuter ausdrücklicher Startfreigabe des Nutzers.
-- Branch `develop` (Doku-Stand siehe `git log`); Code-Stand develop = 032c98e (606 grün, `.local/verify-032c98e`). `main` = v0.1 (`8c53a62`, Tag).
-- **M2.7 gesichert, ungeprüft:** Branch `feature/M2.7-jobs`, Worktree `.local/worktrees/M2.7` (sauber), Commits `db22ee7` (Tests) → `1f999dc` (Impl.), Tag `sicherung/M2.7-vor-review`. Codex-Implementierungssession `01a24922` (am Limit abgebrochen, kein Abschlussbericht); Protokoll `.local/reviews/M2.7-impl-1.log` (letzter Codex-Testlauf dort: 1 failed/650 passed), Auftrag `.local/prompts/M2.7-impl-1.md`; volle Suite des Stands `.local/verify-1f999dc/check.log`. Kein Merge ohne unabhängiges Codex-Review.
-- **Nächster Schritt nach Freigabe:** M2.7-Review in frischer Codex-Session (Prompt `.local/prompts/M2.7-review-1.md` aus M2.6-review-1 ableiten; Red/Green aus Commit-Reihenfolge prüfen lassen, Abweichung gegen Auftrag, E61 C: keine Ausdünnung alter companyfacts-Versionen). Befunde per `resume` in Session `01a24922` nachbessern (bei Kontextverlust neue Implementierungssession), höchstens zwei Reviews (E26). Danach Reihenfolge laut PLAN: M2.13 → M2.14 → M2.8 → M2.9 → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
-- **Entscheidungen 06.12.:** E61 Speicherstrategie, E62 Planfreigabe (wirksam erst mit neuer Startfreigabe), E63 Identitätsmodell (M2.13–M2.15), E64 Zeitbegriffe Analysten, E65 Pause/Option A, E66 Referenzprojekt (`docs/15_Referenzprojekte.md`, Commit c70a4a5 gesichtet, keine Code-Übernahme).
-- **Git/Remote (E67):** `origin` = privates GitHub-Repo, Stand 06.12. vom Nutzer gepusht (main, develop f1a7374, feature/M2.7-jobs, Tags). Vor jedem Bericht Checks + Push-Empfehlung; Push macht der Nutzer.
-- **Bekannte Fehler/Einschränkungen:** PLAN Abschnitt „Bekannte Fehler und Einschränkungen“ (F1–F11).
-- **Wartet auf Nutzer:** erneute Startfreigabe; Ollama-PC derzeit nicht erreichbar (vor KI-Läufen Bereitstellung erfragen).
-- **SEC:** Adresse in `.env` (`SEC_CONTACT_EMAIL`, E32/E39); nie in Git/Berichten/Logs, nie ausgeben. Leak-Prüfung nur mit `grep -c -F "$V"`.
-- Offene Worktrees: `.local/worktrees/M2.7` (aktiv), `.local/worktrees/main`; Restordner alter Pakete (BEREINIGUNG).
-- Lokal (nicht in Git): `.env`, `.venv` (Python 3.13), Berichte `.local/berichte/` (zuletzt `uebergabe-pause-20261206.html`).
+## Aktueller Stand (2026-12-07, PAUSE nach Ausnahmefenster E68)
+- **PAUSE (E65 gilt wieder):** Ausnahmefenster E68 (07.12.2026 ab 20:25, längstens 23:00) beendet. Keine Codex-Sessions, Subagenten, Implementierungen oder produktiven Änderungen; auch nach Codex-Limit-Reset (10.12.2026 12:43) nur nach erneuter ausdrücklicher Startfreigabe. Danach wieder Codex als Implementierer/Reviewer (E19).
+- **Kennzeichnung E68:** Durch **Claude-Subagenten statt Codex** implementiert und/oder geprüft: M2.7 (nur Review; Impl. Codex 01a24922), M2.13, M2.16, M2.17, M2.14a, M2.9, M2.14b1 (Impl. + Review), M2.18 (Impl. + 2 Reviews, nicht freigegeben). Belege: `.local/prompts/<ID>-*.md`, `.local/reviews/<ID>-*.out` (je Datei Kopfzeile „Claude-Subagent statt Codex, E68“), Commit-/Merge-Nachrichten.
+- Branch `develop`: Code-Stand nach Merges M2.7 de59b00, M2.13 d737d25, M2.16 223ce8a, M2.17 3ddcc18, M2.14a 77fe66b, M2.9 1a43c08, M2.14b1 af0fced; volle Suite siehe STATUS (`.local/verify-<stand>`). `main` = v0.1 (`8c53a62`).
+- **Geparkt:** M2.18 (`feature/M2.18-ir-followup`, Tag `sicherung/M2.18-nach-review-2`) – 2 Reviews ohne Freigabe (E26/E76); neu schneiden (Secret-Query-Erkennung eigenes Paket; Stichtag/URL-Härtung separat; Zeitpunkte E76).
+- **Nächste Schritte nach Freigabe:** M2.18 neu schneiden → M2.14b2 (SEC-Ableitung formerNames/8-K12B, Anwendung auf Faktenreihen, XOM; Restbefunde E75) → M2.8 (API; Massenaufnahme-Aktion, Job-/IR-Status) → M2.15 → M2.10 → M2.11 → Abschluss v0.2.
+- **Bekannte Fehler/Einschränkungen:** PLAN F1–F12 (u. a. F1 Retry-Kette Folgejob, F12 10-Q/A-Datum).
+- **Migrationen:** 0001–0006 auf develop (0003/0004 Jobs, 0005 Identität, 0006 IR).
+- **Git/Remote (E67):** Push durch Nutzer; Empfehlung im Zwischenbericht 5 (`.local/berichte/zwischenbericht-05.html`).
+- **Wartet auf Nutzer:** erneute Startfreigabe; Push; Ollama-PC derzeit nicht erreichbar.
+- **SEC:** Adresse nur in `.env` (E32/E39); nie in Git/Berichten/Logs. Leak-Prüfung nur mit `grep -c -F "$V"`.
+- Offene Worktrees: `.local/worktrees/M2.18` (geparkt), `.local/worktrees/main`; erledigte Paket-Worktrees (M2.7, M2.13, M2.16, M2.17, M2.14a, M2.9, M2.14b1) können entfernt werden (BEREINIGUNG). Gesperrter Ordner `tmp/pytest-of-Darts` im M2.7-Worktree (Codex-Sandbox, WinError 5).
+- Lokal (nicht in Git): `.env`, `.venv` (Python 3.13), Berichte `.local/berichte/`.
 
 ## Protokoll
+- 2026-12-07 20:25–22:xx Ausnahmefenster E68 (Claude-Subagenten statt Codex): M2.7 Review FREIGABE → Merge (E69, Nachtrag M2.16); M2.13 Impl./Review FREIGABE → Merge (E70); M2.16 (E71); M2.17 (E72); M2.14 geteilt, M2.14a (E73); M2.9 (E74); M2.14b1 (E75); M2.18 2× KEINE FREIGABE → geparkt (E76). Zwischenbericht 5, danach PAUSE.
 - 2026-12-06 17:20 Nutzerantwort Bericht 4 umgesetzt (E61–E66): PLAN/08/06/09/11/README/CHANGELOG/STATUS aktualisiert, Referenzrepo gesichtet (15), M2.7 gesichert (Tag, volle Suite), Übergabebericht. Danach PAUSE bis Startfreigabe.
 - 2026-12-06 03:25 M2.7 Codex am Nutzungslimit abgebrochen (bis 10.12.); Stand gesichert, 651 grün; E60. Bericht 4 erstellt, danach Pause.
 - 2026-12-06 03:15 M2.12 Review `01a2491d` FREIGABE, Merge; E59. M2.7 gestartet.

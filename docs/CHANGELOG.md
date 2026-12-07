@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 0.7.0 – 2026-12-07
+- **Befristete Ausnahme E68 (07.12.2026, bis 23:00):** Implementierung und Reviews durch **Claude-Subagenten statt Codex** (Codex-Limit). Betroffen: M2.7 (nur Review; Implementierung Codex), M2.13, M2.16, M2.17, M2.14a, M2.9, M2.14b1 (Implementierung und Review), M2.18 (Implementierung, zwei Reviews ohne Freigabe – geparkt, nicht gemergt). Kennzeichnung in PLAN, 08 (E68–E76), Commit-/Merge-Nachrichten, HANDOFF und Zwischenbericht 5.
+- Software (develop): Jobs und Freigaben (M2.7) mit Folgejob, indizierter Historie und widerrufbarer Massenaufnahme-Freigabe (M2.16, Migrationen 0003/0004); Einreichungsplan bei 52/53-Wochen- und Nicht-Monatsend-Kalendern (M2.13/M2.17, QUALITY_VERSION 1.3.1); Identitätsmodell Teil 1 (M2.14a, Vertragsversion 1.1.0, Migration 0005) und getrennte Reihen bei Fusion/Abspaltung (M2.14b1); IR-Registry (M2.9, Migration 0006); Nachträge M2.18 nur als Sicherungsbranch.
+- Neue Nachtragspakete M2.16–M2.18, M2.14 geteilt (a/b1/b2). Danach vollständige Pause bis zur erneuten Freigabe (E65 gilt wieder).
+
 ## 0.6.0 – 2026-12-06
 - Software: v0.1 auf `main` (Tag `v0.1`, E56); v0.2 auf `develop`: M2.1–M2.6 und M2.12 gemergt (606 Tests), M2.7 umgesetzt, aber ungeprüft (E60).
 - Nutzerentscheidungen zu Zwischenbericht 4: Speicherstrategie (E61), Planfreigabe v0.2 ff. (E62), allgemeines Identitätsmodell für CIK/Ticker/Aktienklassen und abweichende GJ-Enden (E63, Pakete M2.13–M2.15), Zeitbegriffe Analystendaten (E64), Codex-Option A und vollständige Entwicklungspause bis zur erneuten Startfreigabe (E65), Referenzprojekt daily_stock_analysis (E66).
