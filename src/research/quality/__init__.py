@@ -8,6 +8,7 @@ from .models import (
     Finding,
     QualityConfig,
     QualityResult,
+    ScheduleConfig,
     SecondarySource,
     SecondaryValue,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "Finding",
     "QualityConfig",
     "QualityResult",
+    "ScheduleConfig",
     "SecondarySource",
     "SecondaryValue",
     "evaluate",

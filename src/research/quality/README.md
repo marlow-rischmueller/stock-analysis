@@ -179,13 +179,10 @@ anlegen, kein Überschreiben und keine Quell-Symlinks. Parser-Auslassungen sind
 sichtbar, Dateihash und Dateizeit dienen als Offline-Snapshot-Metadaten.
 Kurs-/Zweitquellendaten werden durch diese CLI nicht erfunden oder abgerufen.
 
-Die CLI projiziert ab dem letzten eindeutigen FY bei Monatsendkalendern
-Quartals-/Jahresenden bis zum Stichtag. Herkunft ausdrücklich
-`assumed_calendar_month_end_from_latest_FY`, kein offizieller Einreichungsplan.
-Ohne zuverlässigen Anker, bei 52/53-Wochen- oder unsicherem Kalender bleibt
-Aktualität nicht bewertbar. Für solche Firmen bzw. exakte Fälligkeiten liefert
-der Aufrufer einen expliziten Plan. Diese Projektion und 45/90 bei unbekanntem
-Status sind offene Validierungspunkte für den Manager; Echtdatenlauf durch ihn.
+Die CLI leitet den Einreichungsplan seit 1.3.0 aus beobachteten Periodenenden
+ab (M2.13, siehe unten); kein offizieller Einreichungsplan. Für exakte
+Fälligkeiten liefert der Aufrufer weiterhin einen expliziten Plan. 45/90 bei
+unbekanntem Status bleibt offener Validierungspunkt.
 
 Handfixtures: `tests/fixtures/quality/`, Tests offline ohne Sockets; keine
 Live-/Produktionsdaten nötig. Änderungen dieses Pakets benötigen unabhängiges Review.
@@ -230,3 +227,44 @@ im dort konfigurierten FY-Dauerfenster gewählt; fehlt sie, entsteht eine Lücke
 „Rumpfjahr – Basis prüfen“. Das ältere FY ersetzt diese Basis nicht. Der Befund
 nennt den Übergang. Ein späteres vollständiges FY wird wieder regulär ausgewählt.
 Kursbelege und Messwerte werden unabhängig von der Eingabereihenfolge sortiert.
+
+## M2.13 – Einreichungsplan aus beobachteten Periodenenden (1.3.0)
+
+`report.schedule_assessment` (bzw. `expected_schedule`) bildet ab dem letzten
+eindeutigen FY-Wert mit 10-K-Beleg (Anker, Herkunft `observed_fiscal_year_end`)
+die erwarteten 10-Q/10-K-Perioden bis zum Stichtag. Jede Einreichung
+(Accession, inkl. `/A`) ist ein Kandidat mit dem spätesten Ende ihrer berichteten
+Dauerwerte; Stichtags-/Deckblatt-Instants (z. B. Aktienzahl) zählen nur ersatzweise.
+Nominales nächstes Ende: Vorgänger + 3 Monate (Monatsende bleibt Monatsende),
+bei 52/53-Wochen-Jahren (Anker 364/371 Tage, Konvention nach ASC 270/Regulation S-X
+Rule 3-01 ff. „52-53 week fiscal year“) Vorgänger + `weekly_quarter_days` = 91
+Tage (13 Wochen); Geschäftsjahresenden über die M2.4-Jahrestagsregel
+(`normalization.periods._anniversary`, nächster gleicher Wochentag). Zugeordnet
+wird die nächstliegende Einreichung gleicher Formart im Fenster
+±`match_window_days` = 14 Tage (`ScheduleConfig`), Herkunft
+`observed_period_end`; das beobachtete Ende ist Basis der nächsten Projektion.
+Original und `/A` derselben Periode zählen einmal mit der frühesten Einreichung;
+jede Accession höchstens einer Erwartung.
+
+Begründung 14 Tage: deckt die Zusatzwoche des 53-Wochen-Jahres (7 Tage, z. B.
+14-Wochen-Quartal) und die Abweichung von Wochen-/Wochentag-Quartalsenden
+gegenüber Monatsenden (KO: 03.04./03.07./02.10.) ab und liegt weit unter einem
+halben Quartal (`PeriodWindows.q_min` 75 / 2), sodass Nachbarquartale nie um
+dieselbe Einreichung konkurrieren. Konfigurierbar 1–37 Tage.
+
+Fehlt eine Einreichung, bleibt die Erwartung offen: bei Monatsendkalendern
+(Anker Monatsende, kein Wochenjahr, alle 10-Q-Enden des Ankerjahres Monatsenden)
+mit dem exakten Monatsende wie bisher (`projected_calendar_month_end`), sonst
+konservativ mit dem spätesten Ende im Fenster (`projected_from_observed_cadence`),
+damit keine Frist zu früh endet. Fristen unverändert Periodenende + 10-Q-/10-K-Tage
+der Engine (SEC Form 10-Q General Instruction A.1 / Form 10-K General
+Instruction A.(2): 40/45 bzw. 60/75/90 Tage je Filer-Status).
+
+Nicht bewertbar (leerer Plan, Grund in der Berichtszeile „Einreichungsplan“),
+statt zu raten: kein FY-Anker mit 10-K (`no_unambiguous_fiscal_year_anchor`),
+GJ-Wechsel bzw. 10-KT/10-QT nach dem Anker (`fiscal_year_change_after_latest_FY`;
+nach dem nächsten vollen FY wieder regulär), gleich weit entfernte Kandidaten
+(`ambiguous_period_end`), Accession mit 10-Q und 10-K (`ambiguous_form`) sowie
+Dauerperiodenenden außerhalb aller Fenster (`unexpected_period_end`, Kadenzbruch).
+Versionssprung 1.2.0 → 1.3.0 (Minor): geänderte Aktualitätsergebnisse und neue
+`basis`-Werte bei unveränderten Datenverträgen und Engine.
