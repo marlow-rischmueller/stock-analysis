@@ -253,14 +253,111 @@ def test_ticker_at_multiple_listings_sorted():
     assert ticker_at([primary, second], "sec-1", date(2024, 1, 1)) == (second, primary)
 
 
-def test_overlapping_predecessor_and_successor_rejected():
+def company_link(predecessor_id, successor_id, reason="Übergang"):
+    return CompanyLink(
+        predecessor_id=predecessor_id,
+        successor_id=successor_id,
+        reason=reason,
+        origin="official_filing",
+    )
+
+
+def test_continuing_predecessor_is_separate_series_not_error():
+    # M2.14b1: ersetzt den M2.14a-Test, der hier den Abbruch erwartete (E63: getrennte Reihen).
     pred = cik_link(issuer_id="pred", cik="111", valid_to=None)
     succ = cik_link(issuer_id="succ", cik="222", valid_from=date(2010, 1, 1), valid_to=None)
-    link = CompanyLink(
-        predecessor_id="pred", successor_id="succ", reason="Fusion", origin="official_filing"
+    segments = history_segments("succ", [pred, succ], [company_link("pred", "succ")], [])
+    assert [(s.series, s.issuer_id, s.boundary, s.gap_days) for s in segments] == [
+        (0, "pred", "start", 0),
+        (1, "succ", "spin_off", 0),
+    ]
+
+
+MERGER_DAY = date(2020, 1, 1)
+A = cik_link(issuer_id="a", cik="111", valid_to=MERGER_DAY)
+B = cik_link(issuer_id="b", cik="222", valid_from=date(2005, 1, 1), valid_to=MERGER_DAY)
+C = cik_link(issuer_id="c", cik="333", valid_from=MERGER_DAY, valid_to=None)
+MERGER_LINKS = [company_link("a", "c", "Fusion"), company_link("b", "c", "Fusion")]
+
+
+def test_merger_two_predecessors_three_separate_series():
+    segments = history_segments("c", [C, B, A], MERGER_LINKS, [])
+    assert segments == (
+        HistorySegment(0, "a", "0000000111", date(2000, 1, 1), MERGER_DAY, "start", None, 0),
+        HistorySegment(1, "b", "0000000222", date(2005, 1, 1), MERGER_DAY, "start", None, 0),
+        HistorySegment(
+            2,
+            "c",
+            "0000000333",
+            MERGER_DAY,
+            None,
+            "merger",
+            "Fusion: mehrere Vorgängerabschnitte, nicht vergleichbar",
+            0,
+        ),
     )
+
+
+def test_merger_stays_separate_even_with_comparable_record():
+    record = continuity(from_issuer_id="a", from_cik="111", to_issuer_id="c", to_cik="333")
+    segments = history_segments("c", [A, B, C], MERGER_LINKS, [record])
+    assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
+        (0, "a", "start"),
+        (1, "b", "start"),
+        (2, "c", "merger"),
+    ]
+
+
+def test_spin_off_separate_and_parent_history_unchanged():
+    parent = cik_link(issuer_id="p", cik="111", valid_to=None)
+    child = cik_link(issuer_id="s", cik="222", valid_from=MERGER_DAY, valid_to=None)
+    links = [company_link("p", "s", "Abspaltung")]
+    record = continuity(from_issuer_id="p", from_cik="111", to_issuer_id="s", to_cik="222")
+    segments = history_segments("s", [parent, child], links, [record])
+    assert segments == (
+        HistorySegment(0, "p", "0000000111", date(2000, 1, 1), None, "start", None, 0),
+        HistorySegment(
+            1,
+            "s",
+            "0000000222",
+            MERGER_DAY,
+            None,
+            "spin_off",
+            "Abspaltung: Vorgänger besteht fort, nicht vergleichbar",
+            0,
+        ),
+    )
+    assert history_segments("p", [parent, child], links, [record]) == (
+        HistorySegment(0, "p", "0000000111", date(2000, 1, 1), None, "start", None, 0),
+    )
+
+
+def test_single_ended_predecessor_with_comparable_still_one_series_with_gap():
+    pred = cik_link(issuer_id="pred", cik="111", valid_to=date(2010, 1, 1))
+    succ = cik_link(issuer_id="succ", cik="222", valid_from=date(2010, 1, 31), valid_to=None)
+    record = continuity(from_issuer_id="pred", from_cik="111", to_issuer_id="succ", to_cik="222")
+    segments = history_segments("succ", [succ, pred], [company_link("pred", "succ")], [record])
+    assert [(s.series, s.issuer_id, s.boundary, s.gap_days) for s in segments] == [
+        (0, "pred", "start", 0),
+        (0, "succ", "continued", 30),
+    ]
+
+
+def test_company_link_cycle_terminates():
+    first = cik_link(issuer_id="x", cik="111", valid_to=date(2010, 1, 1))
+    second = cik_link(issuer_id="y", cik="222", valid_from=date(2010, 1, 1), valid_to=None)
+    links = [company_link("x", "y"), company_link("y", "x")]
+    segments = history_segments("y", [first, second], links, [])
+    assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
+        (0, "x", "start"),
+        (1, "y", "no_continuity"),
+    ]
+
+
+def test_same_issuer_overlap_still_rejected_with_company_links():
+    overlapping = cik_link(cik="999", valid_from=date(2010, 1, 1), valid_to=None)
     with pytest.raises(ValueError, match="Überlapp"):
-        history_segments("succ", [pred, succ], [link], [])
+        history_segments("issuer-1", [OLD, overlapping], [company_link("p", "issuer-1")], [])
 
 
 def test_cross_issuer_continuity_needs_direct_company_link():

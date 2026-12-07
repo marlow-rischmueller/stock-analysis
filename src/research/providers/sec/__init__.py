@@ -1,4 +1,4 @@
-"""Offline-testable SEC EDGAR adapter (domain contracts 1.0.0)."""
+"""Offline-testable SEC EDGAR adapter (domain contracts: ``research.domain.CONTRACT_VERSION``)."""
 
 from research.config import SecAccessBlocked
 
