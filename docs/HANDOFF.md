@@ -3,6 +3,12 @@
 Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERSCHRIEBEN, nicht ergänzt (≤ 40 Zeilen).
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
+## ABBRUCH 07.12.2026 23:0x (Nutzungslimit erreicht, Fenster E68/E77)
+- Entwicklung pausiert (E65). Kein Subagent aktiv (Review 2 M2.18a2 abgebrochen, ohne Ergebnis).
+- `feature/M2.18a-url-secrets` (Worktree `.local/worktrees/M2.18a`, sauber) = M2.18a (2 Reviews ohne Freigabe) + M2.18a2 (Review 1 ohne Freigabe, fix-1 a8fcd7a ungeprüft); Tags `sicherung/M2.18a-nach-review-2`, `sicherung/M2.18a2-vor-review-2`. NICHT gemergt.
+- Offen: Review 2 M2.18a2 (Auftrag `.local/prompts/M2.18a2-review-2.md`), volle Suite auf develop, Abschlussdoku (STATUS/CHANGELOG/README), Push (einmalige Freigabe E77 nicht ausgeübt – Voraussetzungen volle Suite/Leak-Scan nicht abgeschlossen), Zwischenbericht 06.
+- develop 4586236 + dieser Commit enthält nur Doku seit 5f81494 (Suite dort 749 grün).
+
 ## Aktueller Stand (2026-12-07, PAUSE nach Ausnahmefenster E68)
 - **PAUSE (E65 gilt wieder):** Ausnahmefenster E68 (07.12.2026 ab 20:25, längstens 23:00) beendet. Keine Codex-Sessions, Subagenten, Implementierungen oder produktiven Änderungen; auch nach Codex-Limit-Reset (10.12.2026 12:43) nur nach erneuter ausdrücklicher Startfreigabe. Danach wieder Codex als Implementierer/Reviewer (E19).
 - **Kennzeichnung E68:** Durch **Claude-Subagenten statt Codex** implementiert und/oder geprüft: M2.7 (nur Review; Impl. Codex 01a24922), M2.13, M2.16, M2.17, M2.14a, M2.9, M2.14b1 (Impl. + Review), M2.18 (Impl. + 2 Reviews, nicht freigegeben). Belege: `.local/prompts/<ID>-*.md`, `.local/reviews/<ID>-*.out` (je Datei Kopfzeile „Claude-Subagent statt Codex, E68“), Commit-/Merge-Nachrichten.
