@@ -1,16 +1,18 @@
 """Versioned, frozen IR registry contracts; no network access anywhere."""
 
 import re
+import unicodedata
 from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal, Self
-from urllib.parse import parse_qsl, urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, model_validator
 
 from research.domain.models import Text, UtcTimestamp
 
-IR_REGISTRY_VERSION: Literal["1.0"] = "1.0"
+# 1.1 (M2.18a): stricter URL validation; no productive data in 1.0 so far.
+IR_REGISTRY_VERSION: Literal["1.1"] = "1.1"
 
 IrSourceKind = Literal["ir_home", "rss", "sitemap", "report_index", "api"]
 IrSourceStatus = Literal["unverified", "verified", "broken", "retired"]
@@ -19,17 +21,154 @@ IrOrigin = Literal["sec_filing", "manual"]
 # Preferred structured sources first (docs/03 IR-Adapter); ir_home is the fallback.
 KIND_PRIORITY: dict[str, int] = {"rss": 0, "sitemap": 1, "report_index": 2, "api": 3, "ir_home": 4}
 
-# Query parameter names that typically carry credentials or signed tokens.
-_SECRET_PARAM = re.compile(
-    r"(token|secret|passw|pwd|api[_-]?key|apikey|^key$|signature|^sig$|auth|session|"
-    r"credential|x-amz-)",
-    re.IGNORECASE,
-)
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
+# --- Confidential URL parts (M2.18a; rules and sources in README.md) -------------------
+# Names are compared after normalisation: percent-decoding ("+" as space), NFKC,
+# tokenisation (non-alphanumerics, camelCase/acronyms, letter/digit), casefold.
+# Names that are still non-ASCII after NFKC are rejected (homoglyphs).
+# Only parameter NAMES are inspected, never values; error messages stay generic.
+
+# Percent-decoding rounds; a name still changing after this many rounds is rejected.
+MAX_DECODE_ROUNDS = 3
+
+# A token equal to one of these marks the name as confidential.
+SECRET_TOKENS: frozenset[str] = frozenset(
+    {
+        "token", "tokens", "secret", "secrets", "password", "passwords", "passwd", "pwd",
+        "passw", "pass", "passphrase", "kennwort", "credential", "credentials", "cred",
+        "creds", "auth", "authn", "authz", "authorization", "oauth", "apikey", "key", "keys",
+        "sig", "sigs", "signature", "signatures", "session", "sessions", "sessionid", "sid",
+        "jsessionid", "phpsessid", "aspsessionid", "cfid", "cftoken", "otp", "totp", "mfa",
+        "bearer", "jwt", "private", "cookie", "cookies", "nonce", "hmac", "csrf", "xsrf",
+        "saml", "ticket", "pin",
+    }
+)  # fmt: skip
+# Substrings that are unambiguous inside a single token ("accesstoken", "clientsecret").
+SECRET_SUBSTRINGS: tuple[str, ...] = (
+    "token", "secret", "passw", "credential", "signature", "session", "sessid",
+    "apikey", "appkey", "authkey", "accesskey", "privatekey", "signingkey", "masterkey",
+    "clientkey", "subscriptionkey", "encryptionkey", "authcode", "accesscode", "passcode",
+    "oauth", "bearer", "cookie",
+)  # fmt: skip
+# Whole normalised names (tokens joined) that are confidential (S3/GCS V2 signed URLs).
+SECRET_COMPACT_NAMES: frozenset[str] = frozenset({"googleaccessid", "awsaccesskeyid"})
+# Signed-URL prefixes of AWS SigV4 (X-Amz-*) and Google Cloud Storage V4 (X-Goog-*).
+SIGNED_URL_PREFIXES: tuple[str, ...] = ("xamz", "xgoog")
+# "code" is confidential only as the whole name (OAuth) or next to one of these tokens,
+# so that country_code, currency_code or lang_code stay valid.
+CODE_QUALIFIERS: frozenset[str] = frozenset(
+    {
+        "auth", "authorization", "oauth", "access", "verification", "verify", "activation",
+        "reset", "confirm", "confirmation", "login", "security", "otp", "mfa", "pass",
+    }
+)  # fmt: skip
+# Azure SAS: "sv" (signed version) together with one of these marks a signed URL.
+AZURE_SAS_COMPANIONS: frozenset[str] = frozenset({"se", "sp", "sr", "st", "srt", "ss", "spr"})
+
+_SECRET_PART_MESSAGE = (
+    "IR-URL enthält einen vertraulich wirkenden Parameter (Query, Matrix oder Fragment)"
+)
+
+
+def _decode_name(raw: str) -> str:
+    """Percent-decode up to MAX_DECODE_ROUNDS times ("+" counts as space)."""
+    current = raw
+    for _ in range(MAX_DECODE_ROUNDS):
+        decoded = unquote(current.replace("+", " "))
+        if decoded == current:
+            return current
+        current = decoded
+    if unquote(current.replace("+", " ")) != current:
+        raise ValueError(_SECRET_PART_MESSAGE)  # encoded deeper than the limit
+    return current
+
+
+def _split_tokens(text: str) -> list[str]:
+    """Split at non-alphanumerics, camelCase/acronym and letter/digit boundaries.
+
+    Character-based on purpose: no regex replacement strings (M2.18 review-2).
+    """
+    tokens: list[str] = []
+    current: list[str] = []
+    for index, char in enumerate(text):
+        if not char.isalnum():
+            if current:
+                tokens.append("".join(current))
+                current = []
+            continue
+        if current:
+            prev = current[-1]
+            nxt = text[index + 1] if index + 1 < len(text) else ""
+            boundary = (
+                prev.isalpha() != char.isalpha()
+                or (prev.islower() and char.isupper())
+                or (prev.isupper() and char.isupper() and nxt.islower())
+            )
+            if boundary:
+                tokens.append("".join(current))
+                current = []
+        current.append(char)
+    if current:
+        tokens.append("".join(current))
+    return [token.casefold() for token in tokens]
+
+
+def _normalized_name(raw_name: str) -> str:
+    return unicodedata.normalize("NFKC", _decode_name(raw_name))
+
+
+def _name_tokens(raw_name: str) -> list[str]:
+    return _split_tokens(_normalized_name(raw_name))
+
+
+def _is_secret_name(raw_name: str) -> bool:
+    # Homoglyphs NFKC does not fold (Cyrillic "о", "İ") cannot be compared reliably.
+    if not _normalized_name(raw_name).isascii():
+        return True
+    tokens = _name_tokens(raw_name)
+    if not tokens:
+        return False
+    compact = "".join(tokens)
+    if compact in SECRET_COMPACT_NAMES or compact.startswith(SIGNED_URL_PREFIXES):
+        return True
+    for token in tokens:
+        if token in SECRET_TOKENS:
+            return True
+        if any(part in token for part in SECRET_SUBSTRINGS):
+            return True
+    return "code" in tokens and (len(tokens) == 1 or bool(CODE_QUALIFIERS.intersection(tokens)))
+
+
+def _pair_names(text: str, separators: str, *, require_equals: bool) -> list[str]:
+    pieces = [text]
+    for separator in separators:
+        pieces = [part for piece in pieces for part in piece.split(separator)]
+    return [
+        piece.partition("=")[0]
+        for piece in pieces
+        if piece and (not require_equals or "=" in piece)
+    ]
+
+
+def _check_url_parts(path: str, query: str, fragment: str) -> None:
+    """Reject confidential-looking query, matrix (RFC 3986 ';') or fragment parameter names."""
+    query_names = _pair_names(query, "&;", require_equals=False)
+    matrix_names: list[str] = []
+    for segment in path.split("/"):
+        params = _decode_name(segment).split(";")[1:]
+        matrix_names.extend(param.partition("=")[0] for param in params if param)
+    fragment_names = _pair_names(fragment, "&;?", require_equals=True)
+    for name in (*query_names, *matrix_names, *fragment_names):
+        if _is_secret_name(name):
+            raise ValueError(_SECRET_PART_MESSAGE)
+    compact_query = {"".join(_name_tokens(name)) for name in query_names}
+    if "sv" in compact_query and AZURE_SAS_COMPANIONS.intersection(compact_query):
+        raise ValueError(_SECRET_PART_MESSAGE)
 
 
 def normalize_ir_url(value: str) -> str:
-    """https only, no credentials/secret query parameters; canonical form."""
+    """https only, no credentials or confidential URL parts; canonical form."""
     raw = value.strip()
     if not raw or any(ch.isspace() for ch in raw):
         raise ValueError("IR-URL ist leer oder enthält Leerzeichen")
@@ -43,9 +182,7 @@ def normalize_ir_url(value: str) -> str:
         raise ValueError("IR-URL benötigt einen gültigen Host")
     port = parts.port
     netloc = host if port in (None, 443) else f"{host}:{port}"
-    for name, _ in parse_qsl(parts.query, keep_blank_values=True):
-        if _SECRET_PARAM.search(name):
-            raise ValueError("IR-URL darf keine geheimen Query-Parameter enthalten")
+    _check_url_parts(parts.path, parts.query, parts.fragment)
     return urlunsplit(("https", netloc, parts.path or "/", parts.query, ""))
 
 
@@ -57,6 +194,7 @@ class IrModel(BaseModel):
         frozen=True,
         extra="forbid",
         validate_default=True,
+        hide_input_in_errors=True,
         json_schema_extra={"x-ir-registry-version": IR_REGISTRY_VERSION},
     )
 
@@ -68,7 +206,7 @@ class IrSource(IrModel):
     manually confirmed by a person (time and note mandatory), never fetched.
     """
 
-    version: Literal["1.0"] = IR_REGISTRY_VERSION
+    version: Literal["1.1"] = IR_REGISTRY_VERSION
     company_id: Text
     url: IrUrl
     kind: IrSourceKind
@@ -109,7 +247,7 @@ class IrCoverageStatus(StrEnum):
 class IrCoverage(IrModel):
     """Per-company overview for the later API (M2.8); missing sources stay visible."""
 
-    version: Literal["1.0"] = IR_REGISTRY_VERSION
+    version: Literal["1.1"] = IR_REGISTRY_VERSION
     company_id: Text
     day: date
     status: IrCoverageStatus
