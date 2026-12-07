@@ -1,13 +1,20 @@
-# M2.7 – Jobs und Freigaben (JOBS_VERSION 1.0)
+# M2.7/M2.16 – Jobs und Freigaben (JOBS_VERSION 1.0)
 
 Der Backend-Prozess besitzt genau einen `WriterService` und einen `Scheduler`.
 `JobStore(writer)` verwendet ausschließlich dessen serialisierte Transaktionen.
 Migration `0003_jobs.sql` ergänzt operative Tabellen; 0001/0002 bleiben unverändert.
+Migration `0004_job_columns.sql` (M2.16, additiv) spiegelt `kind`, `job_key` und
+`status` aus dem JSON in Spalten (Backfill vorhandener Zeilen, Index auf
+`(kind, job_key)`) und ergänzt `job_control.changed_at`. Weil DuckDB frisch
+aktualisierte Zeilen nicht in derselben Transaktion indexieren kann, baut 0004
+`job_record` einmalig in Einfügereihenfolge (rowid) neu auf; die Historie bleibt
+vollständig erhalten (E61). `status` bleibt unindiziert, damit Updates in place
+erfolgen und die rowid-Reihenfolge (FIFO, Historie je Schlüssel) stabil bleibt.
 Die vorhandene Migrationserkennung prüft LF-kanonisierte SHA-256-Prüfsummen.
-Versionierte, eingefrorene Pydantic-Verträge liegen als JSON in DuckDB;
-Queue-Entscheidungen lesen die kleine lokale Warteschlange innerhalb derselben
-Writer-Transaktion. Das ist bewusst für das kontrollierte MVP-Universum ausgelegt,
-keine Skalierungszusage für 500 Firmen.
+Versionierte, eingefrorene Pydantic-Verträge liegen als JSON in DuckDB und bleiben
+der Vertrag; Abfragen offener Jobs, Claim, Wiederherstellung und `status(kind, key)`
+filtern in SQL statt die gesamte Historie zu parsen. Ausgelegt für das kontrollierte
+MVP-Universum, keine Skalierungszusage für 500 Firmen.
 
 ## Verwendung und Lebenszyklus
 
@@ -16,8 +23,20 @@ keine Skalierungszusage für 500 Firmen.
 2. `enqueue([JobRequest(...)], config=...)` reiht atomar ein.
    Identität: `(kind, key)`, Firma und Provider müssen dabei übereinstimmen.
    Höhere numerische Priorität gewinnt, der früheste Termin bleibt erhalten;
-   `data_change` bleibt beim Zusammenführen erhalten. Auch `blocked` und `running`
-   gelten als offen. Eine abgeschlossene Arbeit kann erneut eingereiht werden.
+   `data_change` bleibt beim Zusammenführen erhalten. Eine abgeschlossene Arbeit
+   kann erneut eingereiht werden.
+   **Folgeauftrag (M2.16, E11):** Läuft der Schlüssel gerade (`running`), bleibt der
+   laufende Job unverändert und es wird genau ein wartender Folgejob (`queued` bzw.
+   `blocked`) angelegt; weitere Einreihungen während des Laufs werden in diesen
+   Folgejob zusammengeführt. Je Schlüssel gibt es höchstens einen laufenden und
+   einen wartenden Job. Der Folgejob wird erst nach Abschluss des laufenden Jobs
+   beansprucht und unterliegt Freigaben, Massenaufnahme-Sperre, Provider-Circuit und
+   der E11-Tagesgrenze wie jeder Job. Endet der laufende Job mit einem Fehler, der
+   sonst wiederholt würde, übernimmt der Folgejob die Wiederholung (ein offener Job,
+   Termin frühestens nach dem Backoff, höhere Priorität und `data_change` bleiben).
+   Findet die Wiederherstellung nach Neustart einen `running`-Job mit Folgejob, endet
+   der unterbrochene Lauf `failed/interrupted` und der Folgejob übernimmt ihn
+   (Termin spätestens jetzt, höhere Priorität, `data_change` bleibt).
 3. Optional `schedule(request, interval=..., config=...)` registriert einen
    persistenten Termin. Ohne Intervall gelten nur die unten genannten Standards.
 4. `Scheduler(store, handlers, clock=..., config=...).start()` stellt unterbrochene
@@ -45,6 +64,7 @@ Keine zweite Scheduler-Instanz für denselben App-Writer betreiben.
 `jobs()` zeigt die Historie; `status(kind, key)` liefert letzten Versuch/Erfolg,
 offenen Status, Fehlerklasse und frühesten offenen/registrierten Termin für M2.8.
 `approvals(company_id, config=...)` zeigt Testlistenstatus und effektive Freigaben.
+`mass_intake()` zeigt die globale Massenaufnahme-Freigabe mit Änderungszeitpunkt.
 `cancel(id)` beendet wartende/gesperrte Jobs; laufende Handler werden nicht
 gewaltsam unterbrochen. `reset_circuit(provider)` ist eine bewusste Backend-Aktion.
 
@@ -90,9 +110,14 @@ und Kurse sind regulär erlaubt.
 Die globale Massenaufnahme zählt verschiedene bislang eingereihte oder terminierte
 Firmen ohne Testlistenstatus und ohne manuelle Aktionsfreigabe, auch über getrennte
 Batches und Neustarts. Überschreitung lehnt den gesamten Auftrag mit
-`MassIntakeError` ab. `mass_approved=True` bei `enqueue`/`schedule` dokumentiert und
-persistiert eine ausdrücklich eingeholte globale Nutzerfreigabe; diese hebt keine
-Dokument-/KI-Freigabe auf. Diese Parameter dürfen später nur über vertrauenswürdige
+`MassIntakeError` ab. Die globale Nutzerfreigabe ist eine eigene, widerrufbare
+Backend-Aktion: `approve_mass_intake(now)` / `revoke_mass_intake(now)` (zeitzonen-
+behafteter Zeitpunkt, persistiert in `job_control`, sichtbar über `mass_intake()`).
+Der frühere Nebeneffekt `mass_approved=True` in `enqueue`/`schedule` entfällt (M2.16),
+damit Einreihen nie stillschweigend eine dauerhafte Freigabe erteilt. Nach Widerruf
+werden neue Aufträge über der Grenze wieder abgelehnt; bereits eingereihte Jobs und
+Termine bleiben bestehen. Vor 0004 erteilte Freigaben bleiben wirksam (Zeitpunkt
+unbekannt). Die Freigabe hebt keine Dokument-/KI-Freigabe auf. Diese Parameter dürfen später nur über vertrauenswürdige
 Backend-Aktionen nach Nutzerfreigabe gesetzt werden, ebenso die Firmenfreigaben.
 
 `forbidden` (einschließlich HTTP 403) beendet den Job sofort und öffnet einen
