@@ -26,6 +26,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 20:2x drei parallele Subagenten (E97, disjunkte Worktrees): M2.15a Impl. (Opus), M2.14b2e Review 1 (paket-reviewer, Opus; Impl. d7d84b9, Worktree-Suite 1617 grün), M2.8 Impl. (paket-implementierer, Sonnet).
 - ca. 20:4x M2.15a Impl. fertig (040dfb1), M2.8 Impl. Sonnet fertig (9a58d6b; 93 Tsd. Token/5 min vs. Opus-Impl. 108–229 Tsd.); Reviews M2.14b2e, M2.8, M2.15a laufen parallel (paket-reviewer, Opus). F19.
 - ca. 21:0x Review 1 M2.15a KEINE FREIGABE (B1 hoch Teilsumme bei übersprungenem Klassenfakt; B2/B3 niedrig), Review 1 M2.14b2e KEINE FREIGABE (HOCH: Selektor-Escapes, implizite body/tbody, popover/Shadow DOM, noscript, CSS-Nesting/color-scheme, Geometrie; MSFT −5 % Hängeeinzug). fix-1 beide per Resume (Opus) laufen; M2.8 Review 1 läuft. Suite M2.15a-Worktree 1496 grün.
+- M2.8 Review 1 KEINE FREIGABE (B1 mittel /facts ohne as_of = ganze Historie; B2 schwache Fixtures, 15/28 Mutationen überleben; B3 UTC-Tag). fix-1 (Sonnet, Resume) läuft. Drei fix-1 parallel.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
