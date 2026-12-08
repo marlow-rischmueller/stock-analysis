@@ -13,6 +13,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - M2.14b2d: Review 1 KEINE (B1/B2 aus Auftragstext → E85), fix-1, Review 2 FREIGABE → Merge 375f119 (E87), Suite 1187 grün. Nächstes: M2.14b2a2.
 - M2.14b2a2 Review 1 FREIGABE → Merge fcb3e25 (E89), Suite 1264 grün. M2.18b gestartet.
 - 14:4x Nutzer E90: Installation freigegeben → fastapi/uvicorn/httpx installiert, gepinnt (pyproject, tools/requirements-lock.txt); M2.8 entblockt. F16 Pflicht vor Automatisierung (M2.14b2e).
+- M2.18b: Impl. + Nachtrag (Version 1.2, retire ab valid_to) committet b1d2586, E91; Review 1 ca. 15:xx gestartet, durch Nutzungslimit bis 17:10 unterbrochen, 17:11 fortgesetzt (Worktree sauber).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
