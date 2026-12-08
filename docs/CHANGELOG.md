@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 0.8.0 – 2026-12-08
+- **Befristete Ausnahmen E79 (08.12. 12:19–ca. 18:50, Wochenlimit) und E97 (bis 10.12.2026 07:00):** Implementierung und Reviews durch **Claude-Subagenten statt Codex** (alle bisher Opus 5.5); E97 erlaubt bis drei parallele Subagenten und Modellwahl (E98).
+- Software (develop): M2.18a/a2 Erkennung vertraulicher URL-Parameter; M2.14b2d Strukturereignisse am CompanyLink (Vertrag 1.2.0, Migration 0007) und Positivregel für Historienreihen; M2.14b2a2 SEC-Nachfolge belegt ableiten/bestätigen (XOM-Echtdaten); M2.18b IR-Stichtagsabfragen as_known_at/as_valid_on; M2.18c IR-URL-Härtung (Pfad, Host, Port, IDN, Steuerzeichen, Sonderhosts). 1435 Tests, Coverage 94 %.
+- Abhängigkeiten fastapi/uvicorn (Laufzeit) und httpx (dev) gepinnt, `tools/requirements-lock.txt` (E90). Doku: Sichtbarkeit/Prompt Injection (04), Invariantenprüfung (07). Entscheidungen E79–E98.
+
 ## 0.7.0 – 2026-12-07
 - **Befristete Ausnahme E68 (07.12.2026, bis 23:00):** Implementierung und Reviews durch **Claude-Subagenten statt Codex** (Codex-Limit). Betroffen: M2.7 (nur Review; Implementierung Codex), M2.13, M2.16, M2.17, M2.14a, M2.9, M2.14b1 (Implementierung und Review), M2.18 (Implementierung, zwei Reviews ohne Freigabe – geparkt, nicht gemergt). Kennzeichnung in PLAN, 08 (E68–E76), Commit-/Merge-Nachrichten, HANDOFF und Zwischenbericht 5.
 - Software (develop): Jobs und Freigaben (M2.7) mit Folgejob, indizierter Historie und widerrufbarer Massenaufnahme-Freigabe (M2.16, Migrationen 0003/0004); Einreichungsplan bei 52/53-Wochen- und Nicht-Monatsend-Kalendern (M2.13/M2.17, QUALITY_VERSION 1.3.1); Identitätsmodell Teil 1 (M2.14a, Vertragsversion 1.1.0, Migration 0005) und getrennte Reihen bei Fusion/Abspaltung (M2.14b1); IR-Registry (M2.9, Migration 0006); Nachträge M2.18 nur als Sicherungsbranch.
