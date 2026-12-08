@@ -1,6 +1,7 @@
 """Versioned, frozen IR registry contracts; no network access anywhere."""
 
 import re
+import string
 import unicodedata
 from collections.abc import Mapping
 from datetime import date
@@ -15,7 +16,9 @@ from research.domain.models import Text, UtcTimestamp
 # 1.1 (M2.18a): stricter URL validation; no productive data in 1.0 so far.
 # 1.2 (M2.18b): point-in-time queries from the event history (default as_known_at),
 # verified_at <= recorded_at; payloads 1.1 are no longer readable (no productive data).
-IR_REGISTRY_VERSION: Literal["1.2"] = "1.2"
+# 1.3 (M2.18c): canonical path (RFC 3986), IP/numeric/non-ASCII hosts and port 0 rejected;
+# stored URL identity changes, payloads 1.2 are no longer readable (no productive data).
+IR_REGISTRY_VERSION: Literal["1.3"] = "1.3"
 
 IrSourceKind = Literal["ir_home", "rss", "sitemap", "report_index", "api"]
 IrSourceStatus = Literal["unverified", "verified", "broken", "retired"]
@@ -25,6 +28,13 @@ IrOrigin = Literal["sec_filing", "manual"]
 KIND_PRIORITY: dict[str, int] = {"rss": 0, "sitemap": 1, "report_index": 2, "api": 3, "ir_home": 4}
 
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+# Raw authority of "scheme://authority..." (checked before urlsplit lower-cases the host).
+_AUTHORITY = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)")
+# RFC 1035 2.3.4 / RFC 1123 2.1: label <= 63 octets, name <= 253 characters without root dot.
+MAX_LABEL_LENGTH = 63
+MAX_HOST_LENGTH = 253
+# RFC 3986 2.3: unreserved characters (decoded during path normalisation).
+_UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
 
 # --- Confidential URL parts (M2.18a; rules and sources in README.md) -------------------
 # Names are compared after normalisation: percent-decoding ("+" as space), NFKC,
@@ -234,11 +244,133 @@ def _split_url(raw: str) -> tuple[SplitResult, str | None, int | None] | None:
         return None
 
 
+def _normalize_percent(path: str) -> str:
+    """RFC 3986 6.2.2.1/6.2.2.2: decode unreserved octets, upper-case all other hex digits."""
+    out: list[str] = []
+    index = 0
+    while index < len(path):
+        char = path[index]
+        if char != "%":
+            out.append(char)
+            index += 1
+            continue
+        digits = path[index + 1 : index + 3]
+        if len(digits) != 2 or any(d not in string.hexdigits for d in digits):
+            raise ValueError("IR-URL enthält eine ungültige Prozentkodierung")
+        decoded = chr(int(digits, 16))
+        out.append(decoded if decoded in _UNRESERVED else "%" + digits.upper())
+        index += 3
+    return "".join(out)
+
+
+def _remove_dot_segments(path: str) -> str:
+    """RFC 3986 5.2.4 for an absolute path (input starts with "/")."""
+    output: list[str] = []
+    buffer = path
+    while buffer:
+        if buffer.startswith("../"):
+            buffer = buffer[3:]
+        elif buffer.startswith("./"):
+            buffer = buffer[2:]
+        elif buffer.startswith("/./"):
+            buffer = buffer[2:]
+        elif buffer == "/.":
+            buffer = "/"
+        elif buffer.startswith("/../"):
+            buffer = buffer[3:]
+            if output:
+                output.pop()
+        elif buffer == "/..":
+            buffer = "/"
+            if output:
+                output.pop()
+        elif buffer in (".", ".."):
+            buffer = ""
+        else:
+            end = buffer.find("/", 1)
+            end = len(buffer) if end == -1 else end
+            output.append(buffer[:end])
+            buffer = buffer[end:]
+    return "".join(output)
+
+
+def normalize_ir_path(path: str) -> str:
+    """Canonical path: percent normalisation first (so %2e is a dot), then dot segments."""
+    if "\\" in path:  # WHATWG treats "\" as "/" for https: ambiguous, so never stored
+        raise ValueError("IR-URL enthält einen umgekehrten Schrägstrich")
+    if not path:
+        return "/"
+    return _remove_dot_segments(_normalize_percent(path)) or "/"
+
+
+def _ipv4_number(part: str) -> int | None:
+    """WHATWG URL "IPv4 number parser": decimal, 0x hex (may be empty), leading-0 octal."""
+    radix = 10
+    if part[:2] in ("0x", "0X"):
+        part, radix = part[2:], 16
+    elif len(part) > 1 and part[0] == "0":
+        part, radix = part[1:], 8
+    if not part:
+        return 0
+    allowed = {10: string.digits, 16: string.hexdigits, 8: string.octdigits}[radix]
+    if any(char not in allowed for char in part):
+        return None
+    return int(part, radix)
+
+
+def is_ipv4_literal(host: str) -> bool:
+    """True if a WHATWG URL parser reads host as an IPv4 address (all spellings)."""
+    labels = host.split(".")
+    if len(labels) > 1 and labels[-1] == "":
+        labels.pop()  # one trailing dot
+    if not labels or len(labels) > 4 or any(label == "" for label in labels):
+        return False
+    numbers = [_ipv4_number(label) for label in labels]
+    if any(number is None for number in numbers):
+        return False
+    values = [number for number in numbers if number is not None]
+    if any(value > 255 for value in values[:-1]):
+        return False
+    return values[-1] < 1 << (8 * (5 - len(values)))
+
+
+def _ends_in_number(host: str) -> bool:
+    """WHATWG "ends in a number": last label all digits or a 0x hex number."""
+    last = host.split(".")[-1].lower()
+    return last.isdigit() or (
+        last.startswith("0x") and all(c in string.hexdigits for c in last[2:])
+    )
+
+
+def _check_host(netloc: str, hostname: str | None) -> str:
+    """Reject IP literals, numeric last labels, non-ASCII and over-long names; return host."""
+    if "[" in netloc or "]" in netloc:
+        raise ValueError("IR-URL darf kein IP-Literal als Host verwenden")
+    if not hostname:
+        raise ValueError("IR-URL benötigt einen gültigen Host")
+    host = hostname[:-1] if hostname.endswith(".") else hostname  # only one root dot
+    if is_ipv4_literal(host):
+        raise ValueError("IR-URL darf kein IP-Literal als Host verwenden")
+    if not _HOST.match(host):
+        raise ValueError("IR-URL benötigt einen gültigen Host")
+    if len(host) > MAX_HOST_LENGTH or any(
+        len(label) > MAX_LABEL_LENGTH for label in host.split(".")
+    ):
+        raise ValueError("IR-URL-Host überschreitet die zulässige Länge")
+    if _ends_in_number(host):
+        raise ValueError("IR-URL-Host: letztes Label darf nicht numerisch sein")
+    return host
+
+
 def normalize_ir_url(value: str) -> str:
     """https only, no credentials or confidential URL parts; canonical form."""
     raw = value.strip()
     if not raw or any(ch.isspace() for ch in raw):
         raise ValueError("IR-URL ist leer oder enthält Leerzeichen")
+    authority = _AUTHORITY.match(raw)
+    if authority is not None and not authority.group(1).isascii():
+        # Checked on the raw text: str.lower() folds e.g. the Kelvin sign to ASCII "k".
+        raise ValueError("IR-URL-Host muss ASCII sein (IDN als Punycode xn--)")
     parsed = _split_url(raw)
     if parsed is None:  # raised outside the except block: no cause/context with the input
         raise ValueError("IR-URL ist syntaktisch ungültig (Host oder Port)")
@@ -247,12 +379,12 @@ def normalize_ir_url(value: str) -> str:
         raise ValueError("IR-URL muss https verwenden")
     if "@" in parts.netloc:
         raise ValueError("IR-URL darf keine Zugangsdaten enthalten")
-    host = (hostname or "").rstrip(".")
-    if not host or not _HOST.match(host):
-        raise ValueError("IR-URL benötigt einen gültigen Host")
+    host = _check_host(parts.netloc, hostname)
+    if port == 0:
+        raise ValueError("IR-URL: Port 0 ist ungültig")
     netloc = host if port in (None, 443) else f"{host}:{port}"
     _check_url_parts(parts.path, parts.query, parts.fragment)
-    return urlunsplit(("https", netloc, parts.path or "/", parts.query, ""))
+    return urlunsplit(("https", netloc, normalize_ir_path(parts.path), parts.query, ""))
 
 
 IrUrl = Annotated[str, AfterValidator(normalize_ir_url)]
@@ -302,7 +434,7 @@ class IrSource(IrModel):
     manually confirmed by a person (time and note mandatory), never fetched.
     """
 
-    version: Literal["1.2"] = IR_REGISTRY_VERSION
+    version: Literal["1.3"] = IR_REGISTRY_VERSION
     company_id: Text
     url: IrUrl
     kind: IrSourceKind
@@ -365,10 +497,12 @@ class IrCoverageStatus(StrEnum):
 class IrCoverage(IrModel):
     """Per-company overview for the later API (M2.8); missing sources stay visible."""
 
-    version: Literal["1.2"] = IR_REGISTRY_VERSION
+    version: Literal["1.3"] = IR_REGISTRY_VERSION
     company_id: Text
     day: date
     status: IrCoverageStatus
     source_count: int
     mode: IrQueryMode = IrQueryMode.AS_KNOWN_AT
     retroactive_count: int = 0
+    # F17: sources as_known_at would deliver but as_valid_on drops (later knowledge only).
+    retroactively_removed_count: int = 0

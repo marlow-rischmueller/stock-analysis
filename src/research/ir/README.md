@@ -1,4 +1,4 @@
-# M2.9 – IR-Registry (IR_REGISTRY_VERSION 1.2)
+# M2.9 – IR-Registry (IR_REGISTRY_VERSION 1.3)
 
 Manuell gepflegte Registry offizieller IR-Quellen je Firma (`company_id` = `Company.id`).
 **Kein Abruf, keine URL-Prüfung per Netz**: Die Registry liefert nur Daten; der Abrufer für
@@ -13,8 +13,35 @@ bei `sec_filing` Pflicht-`origin_reference`, z. B. Accession), `valid_from`/`val
 Verifikationsangaben. Seit M2.18b gilt `verified_at <= recorded_at` (E76).
 
 URL-Regeln (`normalize_ir_url`): nur `https`, Host Pflicht, keine Zugangsdaten (`user@`),
-keine vertraulich wirkenden Parameternamen (siehe unten). Normalisierung: Schema/Host klein, abschließender
-Host-Punkt und Port 443 entfernt, Fragment entfernt, leerer Pfad → `/`; Pfad und Query bleiben unverändert.
+keine vertraulich wirkenden Parameternamen (siehe unten). Normalisierung: Schema/Host klein, **ein** abschließender
+Host-Punkt und Port 443 entfernt, Fragment entfernt, Pfad kanonisch (siehe unten); die Query bleibt unverändert.
+
+### Pfad und Host (M2.18c, Version 1.3)
+Pfad (RFC 3986): zuerst Prozentkodierung normalisieren – Oktette nicht reservierter Zeichen (`A–Z a–z 0–9 - . _ ~`,
+§2.3) dekodieren (§6.2.2.2, z. B. `%7e` → `~`, `%2e` → `.`), alle übrigen Tripel mit großen Hex-Ziffern (§6.2.2.1,
+`%2f` → `%2F`); ungültige Tripel (`%zz`, `%2`) werden abgelehnt. Begründung: beide Schritte sind laut §6.2.2 für jede
+URI bedeutungsgleich, ändern also nie das Ziel, und vermeiden Duplikate je Schreibweise. Danach Punktsegmente nach
+§5.2.4 auflösen (`/a/b/../c` → `/a/c`, `/a/%2E%2E/b` → `/b`); doppelt kodiert (`%252e`) ist kein Punktsegment.
+Leerer Pfad → `/`; ein abschließender Slash bleibt signifikant (§6.2.3: `/a/` ≠ `/a`); leere Segmente (`//`) bleiben.
+Ein `\` im Pfad wird abgelehnt (WHATWG wertet ihn bei `https` als `/` – mehrdeutig). Die Prüfung vertraulicher
+Namen läuft unverändert auf dem Originalpfad.
+
+Host: abgelehnt werden
+- IP-Literale: IPv6 (`[...]`) und IPv4 in allen Schreibweisen des WHATWG-URL-Standards (IPv4-Parser): dezimal,
+  oktal (`0177.0.0.1`), hex (`0x7f000001`, `0x`), verkürzt (`127.1`), Ganzzahl (`2130706433`), mit Punkt am Ende;
+- ein numerisches letztes Label (WHATWG „ends in a number“: nur Ziffern oder `0x`-Hex, z. B. `example.123`,
+  `256.256.256.256`, `example.0x1`) – Browser würden solche Hosts als IPv4 deuten oder verwerfen;
+- Nicht-ASCII-Hosts (IDN): Entscheidung **ablehnen statt umwandeln**; internationalisierte Namen als Punycode (`xn--…`)
+  eintragen. Begründung: Pythons eingebauter `idna`-Codec setzt IDNA 2003 um, Browser UTS #46/IDNA 2008 (z. B. `ß`
+  verschieden); eine eigene Umwandlung wäre mehrdeutig, eine Bibliothek wäre eine neue Abhängigkeit; Homoglyphen
+  (kyrillisches `а`) und Faltungen (Kelvin-Zeichen → `k`, Vollbreite Ziffern → `127.0.0.1`) würden sonst verdeckt.
+  Geprüft wird der Rohtext der Autorität vor dem Kleinschreiben;
+- Labels über 63 und Hosts über 253 Zeichen (ohne Punkt am Ende; RFC 1035 §2.3.4, RFC 1123 §2.1),
+  leere Labels (`example.com..`).
+Port: `0` und ungültige Ports (nicht numerisch, Vorzeichen, über 65535) werden abgelehnt; `443` entfällt.
+Abgesichert durch Tabellentests und eine kombinatorische Prüfung mit festem Seed (`test_ir_url_host_path.py`):
+Normalisierung idempotent, angenommene URLs ohne IP-Host, mit gültigem Port und ohne Punktsegmente, alle
+generierten IP-Schreibweisen abgelehnt.
 
 ### Vertrauliche URL-Bestandteile (M2.18a, Version 1.1)
 Geprüft werden nur **Namen**, nie Werte: Query-Parameter (getrennt an `&` und `;`), Matrix-Parameter je
@@ -107,7 +134,8 @@ bei Verstoß `IrRegistryError`, nichts wird geschrieben.
 
 ## Funktionen (`IrRegistry(writer)`)
 - `add(source)` – Start mit `unverified` oder `verified`; nach `retire` beginnt ein neuer Zeitraum,
-  `recorded_at` nicht vor dem letzten Ereignis derselben Quelle.
+  `recorded_at` nicht vor dem letzten Ereignis derselben Quelle. Seit 1.3 muss `company_id` in der Tabelle
+  `company` existieren, sonst `IrRegistryError` ohne Schreiben.
 - `update_status(company_id, url, status, at=, note=, valid_to=, verified_at=None)` – kein Wechsel aus
   `retired`, kein unveränderter Status, `at` (= `recorded_at`) nicht vor dem letzten Eintrag;
   `verified_at` nur bei `verified`, Standard `at`, muss `<= at` sein.
@@ -118,8 +146,8 @@ bei Verstoß `IrRegistryError`, nichts wird geschrieben.
   standardmäßig nur `verified`. Reihenfolge (03 IR-Adapter):
   rss, sitemap, report_index, api, ir_home; danach URL.
 - `coverage(company_id, day, mode=as_known_at)` → `IrCoverage` mit `none | unverified_only | verified | broken`
-  (Vorrang verified > unverified > broken), Anzahl gültiger Quellen, `mode` und `retroactive_count`;
-  eine Firma ohne Eintrag liefert sichtbar `none`.
+  (Vorrang verified > unverified > broken), Anzahl gültiger Quellen, `mode`, `retroactive_count` und
+  `retroactively_removed_count`; eine Firma ohne Eintrag liefert sichtbar `none`.
 
 ## Stichtagsabfragen (M2.18b, E76)
 Stichtagsabfragen werten die append-only Ereignishistorie aus, nie den aktuellen Stand (`current`).
@@ -142,9 +170,12 @@ wenn `recorded_at` davor liegt.
   Für nachträglich gepflegte historische Quellen; Ergebnis muss die Kennzeichnung sichtbar weitergeben.
 - **Kennzeichen `retroactive` (E92):** Ein `as_valid_on`-Ergebnis ohne Kennzeichen ist identisch mit dem
   `as_known_at`-Ergebnis derselben URL am selben Stichtag (alle Felder außer `mode`/`retroactive`).
-  Weicht es ab (Vorhandensein, Zeitraum, Status, `valid_from`/`valid_to`, `verified_at`) oder beruht es
-  auf einem nach Stichtagsende erfassten Ereignis, gilt `retroactive=True` („nachträglich erfasst“);
-  `coverage.retroactive_count` zählt diese Ergebnisse. Beispiel: retire mit `valid_to` 09-01, erfasst 09-02 –
+  Weicht ein **geliefertes** Ergebnis ab (Zeitraum, Status, `valid_from`/`valid_to`, `verified_at`, oder es fehlt
+  in `as_known_at`) oder beruht es auf einem nach Stichtagsende erfassten Ereignis, gilt `retroactive=True`
+  („nachträglich erfasst“); `coverage.retroactive_count` zählt diese Ergebnisse. Eine Quelle, die `as_known_at`
+  liefert, `as_valid_on` aber **nicht** (nur durch später erfasstes Wissen entfallen, z. B. später erfasstes
+  `retire` mit früherem `valid_to`), kann kein Kennzeichen tragen; sie zählt
+  `coverage.retroactively_removed_count` (F17, nur in `as_valid_on`, sonst 0). Beispiel: retire mit `valid_to` 09-01, erfasst 09-02 –
   am 06-01 liefert `as_valid_on` die Quelle mit `valid_to` 09-01 gekennzeichnet, `as_known_at` ohne Ende.
   Abgesichert durch eine Invariantenprüfung über Zufallshistorien (`test_ir_asof_invariants.py`).
 - **Überlappende Zeiträume** derselben URL (erneutes `add` mit `valid_from` vor dem Ende eines früheren
@@ -158,6 +189,12 @@ wenn `recorded_at` davor liegt.
   Liegt `valid_to` vor der Erfassung, ist die Quelle ab `valid_to` inaktiv (in `as_known_at` erst ab Erfassung bekannt).
 - `retire` ohne `valid_to` wirkt ab seiner Erfassung. Ein früheres `valid_to` wird nur übernommen, wenn es
   nicht nach dem Erfassungstag liegt (sonst wäre die Stilllegung bis dahin aufgeschoben).
+
+### Versionsänderung 1.2 → 1.3
+1.3 ändert die gespeicherte URL-Identität (kanonischer Pfad, ein Host-Punkt) und lehnt zusätzlich IP-/numerische/
+Nicht-ASCII-Hosts, überlange Namen, Port 0, ungültige Prozentkodierung und `\` ab; `add` prüft die Firma;
+`IrCoverage` erhält `retroactively_removed_count`. Gespeicherte 1.2-Payloads sind nicht mehr lesbar
+(`IrRegistryError`); bisher gibt es keine Produktivdaten, eine Migration entfällt.
 
 ### Versionsänderung 1.1 → 1.2
 1.2 ändert die Abfragesemantik: `active_sources`/`coverage` lesen den Zustand am Stichtag aus der
