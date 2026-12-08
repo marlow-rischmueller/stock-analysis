@@ -1,0 +1,545 @@
+"""M2.14b2b: Normalisierung und Qualität je Historienreihe (synthetische Handfälle).
+
+XOM-Muster (E80): Redomiciliation 1:1, alter CIK 0000034088 bis 2026-07-01, neue
+Holding 0002115436 ab 2026-07-01. Erwartungen sind von Hand gerechnet:
+Q4/2025 = FY2025 400 - 9M/2025 300 = 100; TTM Q3/2026 = 100 + 105 + 110 + 115 = 430.
+"""
+
+import random
+import socket
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+import pytest
+
+from research.domain import (
+    CompanyLink,
+    FinancialFact,
+    HistoryContinuity,
+    IssuerCikLink,
+    Provenance,
+)
+from research.domain.queries import NO_CONTINUITY_REASON
+from research.history import build_series
+from research.normalization import normalize
+from research.quality import evaluate
+
+OLD = "0000034088"
+NEW = "0002115436"
+CHANGE = date(2026, 7, 1)
+AFTER_Q3 = date(2026, 11, 30)
+BEFORE_Q3 = date(2026, 10, 15)
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("History series must stay offline")
+
+    monkeypatch.setattr(socket, "socket", forbidden)
+
+
+def stamp(day):
+    return datetime(day.year, day.month, day.day, 21, tzinfo=UTC)
+
+
+def fact(cik, start, end, value, *, filed, seq, fp, form="10-Q", company_id=None):
+    accession = f"{cik}-{filed.year % 100:02d}-{seq:06d}"
+    return FinancialFact(
+        company_id=company_id or f"sec:{cik}",
+        taxonomy="us-gaap",
+        concept="Revenues",
+        value=Decimal(value),
+        unit="USD",
+        currency="USD",
+        period_start=start,
+        period_end=end,
+        fiscal_year=end.year,
+        fiscal_period=fp,
+        form=form,
+        accession=accession,
+        filed_at=stamp(filed),
+        provenance=Provenance(
+            snapshot_id=f"snapshot-{cik}",
+            provider="sec",
+            original_field="us-gaap:Revenues/USD",
+            retrieved_at=stamp(filed),
+            accession=accession,
+            filed_at=stamp(filed),
+        ),
+    )
+
+
+D = date
+
+
+def old_facts(company_id=None):
+    kw = {"company_id": company_id}
+    return (
+        # 10-Q Q3/2025
+        fact(OLD, D(2025, 7, 1), D(2025, 9, 30), 100, filed=D(2025, 10, 31), seq=1, fp="Q3", **kw),
+        fact(OLD, D(2025, 1, 1), D(2025, 9, 30), 300, filed=D(2025, 10, 31), seq=1, fp="Q3", **kw),
+        # 10-K FY2025
+        fact(
+            OLD,
+            D(2025, 1, 1),
+            D(2025, 12, 31),
+            400,
+            filed=D(2026, 2, 20),
+            seq=2,
+            fp="FY",
+            form="10-K",
+            **kw,
+        ),
+        # 10-Q Q1/2026 mit Vergleichszahl Q1/2025
+        fact(OLD, D(2026, 1, 1), D(2026, 3, 31), 105, filed=D(2026, 5, 1), seq=3, fp="Q1", **kw),
+        fact(OLD, D(2025, 1, 1), D(2025, 3, 31), 95, filed=D(2026, 5, 1), seq=3, fp="Q1", **kw),
+    )
+
+
+def new_facts(q3_2025_comparative=100, company_id=None):
+    kw = {"company_id": company_id}
+    return (
+        # 10-Q Q2/2026 der neuen Holding mit Vergleichszahlen
+        fact(NEW, D(2026, 4, 1), D(2026, 6, 30), 110, filed=D(2026, 8, 4), seq=1, fp="Q2", **kw),
+        fact(NEW, D(2026, 1, 1), D(2026, 6, 30), 215, filed=D(2026, 8, 4), seq=1, fp="Q2", **kw),
+        fact(NEW, D(2025, 4, 1), D(2025, 6, 30), 105, filed=D(2026, 8, 4), seq=1, fp="Q2", **kw),
+        fact(NEW, D(2025, 1, 1), D(2025, 6, 30), 200, filed=D(2026, 8, 4), seq=1, fp="Q2", **kw),
+        # 10-Q Q3/2026 mit Vergleichszahlen Q3/2025 und 9M/2025
+        fact(NEW, D(2026, 7, 1), D(2026, 9, 30), 115, filed=D(2026, 11, 3), seq=2, fp="Q3", **kw),
+        fact(NEW, D(2026, 1, 1), D(2026, 9, 30), 330, filed=D(2026, 11, 3), seq=2, fp="Q3", **kw),
+        fact(
+            NEW,
+            D(2025, 7, 1),
+            D(2025, 9, 30),
+            q3_2025_comparative,
+            filed=D(2026, 11, 3),
+            seq=2,
+            fp="Q3",
+            **kw,
+        ),
+        fact(NEW, D(2025, 1, 1), D(2025, 9, 30), 300, filed=D(2026, 11, 3), seq=2, fp="Q3", **kw),
+    )
+
+
+def section(issuer, cik, start, end=None):
+    return IssuerCikLink(
+        issuer_id=issuer,
+        cik=cik,
+        valid_from=start,
+        valid_to=end,
+        origin="official_filing",
+        evidence=f"Beleg {issuer}/{cik}",
+    )
+
+
+XOM_SECTIONS = (section("xom", OLD, D(1990, 1, 1), CHANGE), section("xom", NEW, CHANGE))
+
+
+def comparable(x, y, value=True):
+    return HistoryContinuity(
+        from_issuer_id=x.issuer_id,
+        from_cik=x.cik,
+        to_issuer_id=y.issuer_id,
+        to_cik=y.cik,
+        comparable=value,
+        same_reporting_entity=value,
+        no_structural_break=value,
+        reason="Redomiciliation 1:1" if value else "nicht vergleichbar",
+        evidence="10-Q Q3/2026 Note 1, Rule 12g-3(a)",
+    )
+
+
+XOM_CONTINUITY = (comparable(*XOM_SECTIONS),)
+
+
+def link(p, s, kind, on):
+    return CompanyLink(
+        predecessor_id=p,
+        successor_id=s,
+        reason="Strukturereignis",
+        origin="official_filing",
+        kind=kind,
+        effective_on=on,
+    )
+
+
+def revenue(result):
+    return next(m for m in result.metrics if m.metric == "revenue")
+
+
+def value_at(metric, start, end):
+    return next(v for v in metric.values if v.period.start == start and v.period.end == end)
+
+
+def origin_ciks(series, facts):
+    return {origin.cik for f in facts for origin in series.origin_of(f)}
+
+
+def xom(as_of, continuity=XOM_CONTINUITY, new=None, **kwargs):
+    return build_series(
+        "xom",
+        XOM_SECTIONS,
+        (),
+        continuity,
+        {OLD: old_facts(), NEW: new if new is not None else new_facts()},
+        as_of,
+        **kwargs,
+    )
+
+
+# (a) XOM-Fall ----------------------------------------------------------------
+
+
+def test_comparable_redomiciliation_is_one_series_with_both_ciks():
+    result = xom(AFTER_Q3)
+    assert len(result.series) == 1
+    series = result.current
+    assert series is result.series[0]
+    assert series.ciks == (OLD, NEW)
+    assert [s.boundary for s in series.segments] == ["start", "continued"]
+    assert series.boundary == "start"
+    assert series.series_id == "series:xom:0"
+    assert len(series.facts) == len(old_facts()) + len(new_facts())
+    assert {f.company_id for f in series.facts} == {"series:xom:0"}
+    assert result.unassigned == ()
+
+
+def test_comparable_redomiciliation_builds_q3_ttm_from_old_quarters():
+    series = xom(AFTER_Q3).current
+    normalized = normalize(series.facts, AFTER_Q3)
+    assert normalized.company_id == "series:xom:0"
+    ttm = revenue(normalized).ttm
+    assert ttm.value == Decimal(430)
+    assert (ttm.period.start, ttm.period.end) == (D(2025, 10, 1), D(2026, 9, 30))
+    assert origin_ciks(series, ttm.inputs) == {OLD, NEW}
+    # Q4/2025 = FY2025 (alter CIK) - 9M/2025 (jüngste Revision: Vergleichszahl neuer CIK)
+    q4 = value_at(revenue(normalized), D(2025, 10, 1), D(2025, 12, 31))
+    assert q4.value == Decimal(100)
+    q1 = value_at(revenue(normalized), D(2026, 1, 1), D(2026, 3, 31))
+    assert origin_ciks(series, q1.inputs) == {OLD}
+
+
+def test_original_company_id_cik_and_accession_remain_traceable():
+    series = xom(AFTER_Q3).current
+    normalized = normalize(series.facts, AFTER_Q3)
+    q1 = value_at(revenue(normalized), D(2026, 1, 1), D(2026, 3, 31))
+    (origin,) = series.origin_of(q1.inputs[0])
+    assert origin.cik == OLD
+    assert origin.fact.company_id == f"sec:{OLD}"
+    assert origin.fact.accession == f"{OLD}-26-000003"
+    assert origin.fact == old_facts()[3]
+    assert q1.inputs[0].accession == f"{OLD}-26-000003"
+    assert q1.inputs[0].provenance == old_facts()[3].provenance
+
+
+def test_without_comparability_two_series_break_visible_and_no_ttm():
+    result = xom(AFTER_Q3, continuity=())
+    assert [s.ciks for s in result.series] == [(OLD,), (NEW,)]
+    current = result.current
+    assert current.ciks == (NEW,)
+    assert current.boundary == "no_continuity"
+    assert current.reason == NO_CONTINUITY_REASON
+    assert current.series_id == f"sec:{NEW}"
+    assert {f.company_id for f in current.facts} == {f"sec:{NEW}"}
+    normalized = normalize(current.facts, AFTER_Q3)
+    assert revenue(normalized).ttm.value is None
+    used = [f for m in normalized.metrics for v in (*m.values, m.ttm) for f in v.inputs]
+    assert used
+    assert origin_ciks(current, used) == {NEW}
+    quality = evaluate(normalized, history=current.segments)
+    breaks = [f for f in quality.findings if f.rule_id == "history_break"]
+    assert len(breaks) == 1
+    measured = dict(breaks[0].measured)
+    assert measured["boundary"] == "no_continuity"
+    assert measured["reason"] == NO_CONTINUITY_REASON
+    assert measured["cik"] == NEW
+    assert breaks[0].period.end == CHANGE
+
+
+def test_not_comparable_record_breaks_with_record_reason():
+    result = xom(AFTER_Q3, continuity=(comparable(*XOM_SECTIONS, value=False),))
+    assert len(result.series) == 2
+    assert result.current.boundary == "not_comparable"
+    assert result.current.reason == "nicht vergleichbar"
+
+
+def test_comparable_series_has_no_break_finding():
+    series = xom(AFTER_Q3).current
+    quality = evaluate(normalize(series.facts, AFTER_Q3), history=series.segments)
+    assert not [f for f in quality.findings if f.rule_id.startswith("history_")]
+
+
+# (b) Fusion und Abspaltung --------------------------------------------------
+
+
+def test_merger_breaks_even_with_comparability_record():
+    a = section("a", "101", D(2020, 1, 1), CHANGE)
+    b = section("b", "201", D(2020, 1, 1), CHANGE)
+    c = section("c", "301", CHANGE)
+    facts = {
+        "101": old_facts(company_id="a"),
+        "201": old_facts(company_id="b"),
+        "301": new_facts(company_id="c"),
+    }
+    result = build_series(
+        "c",
+        (a, b, c),
+        (link("a", "c", "merger", CHANGE), link("b", "c", "merger", CHANGE)),
+        (comparable(a, c),),
+        facts,
+        AFTER_Q3,
+    )
+    assert len(result.series) == 3
+    current = result.current
+    assert current.ciks == ("0000000301",)
+    assert current.boundary == "merger"
+    assert {f.company_id for f in current.facts} == {"c"}
+    assert revenue(normalize(current.facts, AFTER_Q3)).ttm.value is None
+
+
+def test_spin_off_breaks_and_parent_facts_stay_out():
+    parent = section("p", "101", D(2020, 1, 1))
+    child = section("s", "201", CHANGE)
+    result = build_series(
+        "s",
+        (parent, child),
+        (link("p", "s", "spin_off", CHANGE),),
+        (comparable(parent, child),),
+        {"101": old_facts(company_id="p"), "201": new_facts(company_id="s")},
+        AFTER_Q3,
+    )
+    current = result.current
+    assert current.ciks == ("0000000201",)
+    assert current.boundary == "spin_off"
+    assert all(origin.cik == "0000000201" for origin in current.origins)
+    assert len(current.facts) == len(new_facts())
+
+
+# (c) Doppelte Vergleichszahl -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "comparative,as_of,expected,cik",
+    [
+        (100, AFTER_Q3, 100, NEW),
+        (100, BEFORE_Q3, 100, OLD),
+        (101, AFTER_Q3, 101, NEW),
+        (101, BEFORE_Q3, 100, OLD),
+    ],
+)
+def test_duplicate_comparative_is_a_revision_later_filing_wins(comparative, as_of, expected, cik):
+    series = xom(as_of, new=new_facts(q3_2025_comparative=comparative)).current
+    q3 = value_at(revenue(normalize(series.facts, as_of)), D(2025, 7, 1), D(2025, 9, 30))
+    assert q3.value == Decimal(expected)
+    assert len(q3.inputs) == 1
+    assert origin_ciks(series, q3.inputs) == {cik}
+
+
+# (d) Stichtag ----------------------------------------------------------------
+
+
+def test_as_of_before_change_knows_only_the_old_cik():
+    as_of = D(2026, 6, 15)
+    result = xom(as_of)
+    assert [s.ciks for s in result.series] == [(OLD,)]
+    current = result.current
+    assert current.series_id == f"sec:{OLD}"
+    assert current.segments[0].valid_to is None
+    assert {cik for cik, _ in result.unassigned} == {NEW}
+    assert len(result.unassigned) == len(new_facts())
+
+
+def test_change_day_makes_new_cik_visible():
+    assert xom(CHANGE).current.ciks == (OLD, NEW)
+
+
+def test_merger_link_after_as_of_is_not_known():
+    a = section("a", "101", D(2020, 1, 1), CHANGE)
+    c = section("c", "301", CHANGE)
+    result = build_series(
+        "c",
+        (a, c),
+        (link("a", "c", "merger", CHANGE),),
+        (),
+        {"101": old_facts(company_id="a"), "301": new_facts(company_id="c")},
+        D(2026, 6, 30),
+    )
+    assert result.series == ()
+    assert result.current is None
+
+
+def test_recorded_comparability_counts_only_from_recording_time():
+    recorded = {
+        XOM_SECTIONS[0]: stamp(D(1990, 1, 1)),
+        XOM_SECTIONS[1]: stamp(D(2026, 7, 1)),
+        XOM_CONTINUITY[0]: stamp(D(2026, 11, 20)),
+    }
+    before = xom(D(2026, 11, 10), recorded_at=recorded)
+    assert [s.ciks for s in before.series] == [(OLD,), (NEW,)]
+    assert before.current.boundary == "no_continuity"
+    after = xom(D(2026, 11, 25), recorded_at=recorded)
+    assert after.current.ciks == (OLD, NEW)
+
+
+def test_unrecorded_confirmation_is_conservatively_unknown():
+    recorded = {XOM_SECTIONS[0]: stamp(D(1990, 1, 1)), XOM_SECTIONS[1]: stamp(CHANGE)}
+    result = xom(AFTER_Q3, recorded_at=recorded)
+    assert len(result.series) == 2
+    assert result.current.boundary == "no_continuity"
+
+
+def test_recorded_section_after_as_of_is_unknown():
+    recorded = {
+        XOM_SECTIONS[0]: stamp(D(1990, 1, 1)),
+        XOM_SECTIONS[1]: stamp(D(2026, 12, 1)),
+        XOM_CONTINUITY[0]: stamp(D(2026, 12, 1)),
+    }
+    result = xom(AFTER_Q3, recorded_at=recorded)
+    assert [s.ciks for s in result.series] == [(OLD,)]
+
+
+# (e) Regression: Emittent ohne Wechsel --------------------------------------
+
+
+@pytest.mark.parametrize("company_id", [None, "xom-intern"])
+def test_issuer_without_change_is_identical_to_direct_call(company_id):
+    facts = old_facts(company_id=company_id)
+    result = build_series(
+        "xom", (section("xom", OLD, D(1990, 1, 1)),), (), (), {OLD: facts}, D(2026, 6, 15)
+    )
+    (series,) = result.series
+    assert series.facts == facts
+    assert series.series_id == (company_id or f"sec:{OLD}")
+    direct = normalize(facts, D(2026, 6, 15))
+    via_series = normalize(series.facts, D(2026, 6, 15))
+    assert via_series == direct
+    assert evaluate(via_series, history=series.segments) == evaluate(direct)
+
+
+def test_cik_keys_accept_integers_and_short_strings():
+    result = build_series(
+        "xom", (section("xom", OLD, D(1990, 1, 1)),), (), (), {34088: old_facts()}, AFTER_Q3
+    )
+    assert result.current.ciks == (OLD,)
+
+
+def test_one_cik_with_several_company_ids_is_rejected():
+    mixed = (*old_facts(), *old_facts(company_id="other"))
+    with pytest.raises(ValueError):
+        build_series("xom", XOM_SECTIONS, (), (), {OLD: mixed}, AFTER_Q3)
+
+
+# (f) Eigenschaft: keine Fakten aus fremden CIKs ------------------------------
+
+
+def random_universe(rng):
+    issuers = ["a", "b"]
+    ciks = {"a": ["0000000101", "0000000102"], "b": ["0000000201", "0000000202"]}
+    sections = []
+    for issuer in issuers:
+        count = rng.choice([1, 2])
+        if count == 1:
+            # Nachfolger b kann erst mit dem Wechsel entstehen (Fortsetzung über Emittenten).
+            start = rng.choice([D(2024, 1, 1), CHANGE]) if issuer == "b" else D(2024, 1, 1)
+            end = rng.choice([None, CHANGE]) if issuer == "a" else None
+            sections.append(section(issuer, ciks[issuer][0], start, end))
+        else:
+            sections.append(section(issuer, ciks[issuer][0], D(2024, 1, 1), CHANGE))
+            sections.append(section(issuer, ciks[issuer][1], CHANGE))
+    links = []
+    if rng.random() < 0.6:
+        kind = rng.choice([None, "merger", "spin_off", "reorganization", "other"])
+        on = rng.choice([None, CHANGE])
+        links.append(link("a", "b", kind, on))
+    pairs = [(x, y) for x in sections for y in sections if x != y]
+    continuity = []
+    # Natürliche Übergänge (eigener CIK-Wechsel, a → b) bevorzugt belegen.
+    natural = [(x, y) for x, y in zip(sections, sections[1:], strict=False)]
+    for x, y in natural:
+        if rng.random() < 0.6:
+            continuity.append(comparable(x, y))
+    pairs = [pair for pair in pairs if pair not in natural]
+    for x, y in rng.sample(pairs, k=min(len(pairs), rng.randint(0, 3))):
+        continuity.append(comparable(x, y, value=rng.random() < 0.8))
+    facts = {}
+    for index, cik in enumerate(c for issuer in issuers for c in ciks[issuer]):
+        rows = []
+        for year in (2025, 2026):
+            for q, (start, end) in enumerate(
+                [((1, 1), (3, 31)), ((4, 1), (6, 30)), ((7, 1), (9, 30))], start=1
+            ):
+                if rng.random() < 0.7:
+                    rows.append(
+                        fact(
+                            cik,
+                            D(year, *start),
+                            D(year, *end),
+                            rng.randint(1, 500),
+                            filed=D(year, end[0] + 1, 10 + index),
+                            seq=year * 10 + q,
+                            fp=f"Q{q}",
+                        )
+                    )
+            if rng.random() < 0.7 and year == 2025:
+                rows.append(
+                    fact(
+                        cik,
+                        D(year, 1, 1),
+                        D(year, 12, 31),
+                        rng.randint(500, 2000),
+                        filed=D(year + 1, 2, 10 + index),
+                        seq=year * 10 + 9,
+                        fp="FY",
+                        form="10-K",
+                    )
+                )
+        facts[cik] = tuple(rows)
+    return sections, links, continuity, facts
+
+
+def test_property_no_normalized_value_comes_from_a_cik_outside_its_series():
+    rng = random.Random(20261208)
+    checked = 0
+    merged = 0
+    across = 0
+    for _ in range(400):
+        sections, links, continuity, facts = random_universe(rng)
+        for issuer in ("a", "b"):
+            try:
+                result = build_series(issuer, sections, links, continuity, facts, AFTER_Q3)
+            except ValueError:
+                continue
+            for series in result.series:
+                allowed = set(series.ciks)
+                merged += len(allowed) > 1
+                across += len({s.issuer_id for s in series.segments}) > 1
+                assert {o.cik for o in series.origins} <= allowed
+                assert len(series.origins) == len(series.facts)
+                normalized = normalize(series.facts, AFTER_Q3)
+                for metric in normalized.metrics:
+                    for value in (*metric.values, metric.ttm):
+                        for used in value.inputs:
+                            origins = series.origin_of(used)
+                            assert origins
+                            assert {o.cik for o in origins} <= allowed
+                            checked += 1
+    assert checked > 500
+    assert merged > 30
+    assert across >= 3  # Abdeckungsuntergrenze des Generators, keine Fachaussage
+
+
+def test_undated_link_to_successor_without_known_section_is_not_known():
+    # Nachfolger s entsteht erst 2027; zum Stichtag ist der undatierte Link unbekannt und
+    # macht den belegten eigenen CIK-Wechsel von xom nicht mehrdeutig.
+    later = section("s", "0000000901", D(2027, 1, 1))
+    result = build_series(
+        "xom",
+        (*XOM_SECTIONS, later),
+        (link("xom", "s", None, None),),
+        XOM_CONTINUITY,
+        {OLD: old_facts(), NEW: new_facts()},
+        AFTER_Q3,
+    )
+    assert [s.ciks for s in result.series] == [(OLD, NEW)]
+    assert result.current.segments[1].boundary == "continued"
