@@ -168,15 +168,20 @@ def build_series(
             else:
                 assigned[target].append((cik, fact))
 
+    series_of_cik: dict[str, set[int]] = {}
+    for s in segments:
+        series_of_cik.setdefault(s.cik, set()).add(s.series)
+    shared = {s.series for s in segments if len(series_of_cik[s.cik]) > 1}
     result = []
     for number, members in assigned.items():
         ids = {fact.company_id for _, fact in members}
-        if len(ids) == 1:
+        if len(ids) == 1 and number not in shared:
             series_id = next(iter(ids))
             pairs = [(cik, fact, fact) for cik, fact in members]
         else:
-            # Several company_ids: one series identity so revisions collapse; origins keep
-            # the original company_id, CIK and accession of every value.
+            # Several company_ids: one series identity so revisions collapse. A CIK shared
+            # with another series: distinct identities keep the results distinguishable.
+            # Origins keep the original company_id, CIK and accession of every value.
             series_id = f"series:{issuer_id}:{number}"
             pairs = [
                 (

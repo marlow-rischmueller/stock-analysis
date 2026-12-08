@@ -621,8 +621,9 @@ def _history(segments: tuple[HistorySegment, ...]) -> list[Finding]:
                 "history_break" if broken else "history_gap",
                 (),
                 (
-                    f"Historienbruch ({s.boundary}): Vorgängerdaten nicht in dieser Reihe; "
-                    "keine Vergleichs-, TTM- oder Wachstumswerte über die Grenze."
+                    f"Historienbruch ({s.boundary}): Werte des Vorgängers werden nicht "
+                    "übernommen; TTM, Wachstum und Vergleiche nur aus Werten dieser Reihe. "
+                    "Eigene Vergleichszahlen des Nachfolgers bleiben in seiner Reihe (E102)."
                     if broken
                     else "Lücke innerhalb einer belegt vergleichbaren Reihe."
                 ),

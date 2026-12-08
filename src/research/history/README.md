@@ -36,10 +36,12 @@ quality = evaluate(normalized, history=current.segments)
   `NormalizedValue.inputs`) den unveränderten Originalfakt mit `company_id` und die CIK.
 - **Unverändert (Regression):** Haben alle Fakten einer Reihe dieselbe `company_id`
   (insbesondere Emittent ohne Wechsel), bleiben sie unverändert und in Eingabereihenfolge;
-  das Ergebnis ist identisch zum direkten Aufruf.
+  das Ergebnis ist identisch zum direkten Aufruf. Ausnahme: Kommt eine CIK in mehreren
+  Reihen vor, erhält jede betroffene Reihe ihre Reihen-ID, damit die Ergebnisse
+  unterscheidbar bleiben.
 - **Reihengrenze:** Fakten anderer Reihen gelangen nie in die Reihe; Wachstum, TTM und
   Vergleiche entstehen daher nur innerhalb der Reihe. Vergleichszahlen, die der neue CIK
-  selbst einreicht, bleiben Teil seiner Reihe (eigene Angaben des Nachfolgers).
+  selbst einreicht, bleiben Teil seiner Reihe (eigene Angaben des Nachfolgers, E102).
   `evaluate(..., history=segments)` meldet den Übergang in die Reihe als `history_break`
   (warning, `not_comparable`, Messwerte `boundary`, `reason`, `issuer_id`, `cik`, `series`,
   `gap_days`; Periode = Beginn des Abschnitts) und Lücken innerhalb einer belegt
@@ -63,6 +65,8 @@ Die Identitätstabellen (Migration 0005/0007) speichern keinen Erfassungszeitpun
 `recorded_at` dient daher die fachliche Gültigkeit als Näherung (Belege wie 8-K12B entstehen
 am Wirkungstag). Mit `recorded_at` (Abbildung Eintrag → Erfassungszeitpunkt) zählt jeder
 Eintrag zusätzlich erst ab Erfassung; Einträge **ohne** Zeitpunkt gelten als unbekannt
-(konservativ: getrennte Reihe, sichtbarer Bruch). Restrisiko ohne `recorded_at`: eine erst
-später erfasste Vergleichbarkeitsbestätigung wirkt bei Wiederholung historischer Läufe ab
-dem Wechseltag.
+(konservativ: getrennte Reihe, sichtbarer Bruch). **Abweichung vom Auftrag „sonst
+konservativ (Bruch)“, Restrisiko bis F21:** ohne `recorded_at` wirkt eine erst später
+erfasste Vergleichbarkeitsbestätigung bei Wiederholung historischer Läufe bereits ab dem
+Wechseltag (Rückschau; XOM: Beleg 10-Q vom 2026-11-03 wirkt ab 2026-07-01). Behebung mit
+Erfassungszeitpunkt der Identitätseinträge (F21, vor M2.10).
