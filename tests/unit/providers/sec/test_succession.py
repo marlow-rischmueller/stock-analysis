@@ -1,0 +1,582 @@
+"""M2.14b2a: SEC-Nachfolge belegt ableiten und nur auf Bestätigung verknüpfen.
+
+Handgeschriebene, gekürzte Fixtures nach dem Muster einer Holding-Umstrukturierung
+(8-K12B, Rule 12g-3(a)); Erwartungswerte sind von Hand festgelegt.
+"""
+
+import json
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pytest
+
+from research.domain import CompanyLink, IssuerCikLink, cik_at, history_segments
+from research.providers.sec.succession import (
+    ContinuityCriteria,
+    DocumentEvidence,
+    FormerName,
+    confirm_succession,
+    derive_succession_candidates,
+    parse_succession_submissions,
+)
+from research.storage import DuckDBRepository, WriterService
+
+FIXTURES = Path(__file__).parents[3] / "fixtures" / "sec" / "succession"
+SUCC = "0002115436"
+PRED = "0000034088"
+OTHER = "0000099999"
+AGENT_PREFIX = "0001193125"
+EVENT = date(2026, 7, 1)
+EXCERPT = "became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)"
+
+
+def load(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def parsed(data, cik):
+    return parse_succession_submissions(json.dumps(data).encode("utf-8"), cik)
+
+
+def successor(data=None):
+    return parsed(data or load("successor_submissions.json"), SUCC)
+
+
+def predecessor():
+    main = parsed(load("predecessor_submissions.json"), PRED)
+    shard = parsed(load("predecessor_shard.json"), PRED)
+    return [main, shard]
+
+
+def add_row(data, accession, form, filing_date, report_date=""):
+    recent = data["filings"]["recent"]
+    recent["accessionNumber"].append(accession)
+    recent["form"].append(form)
+    recent["filingDate"].append(filing_date)
+    recent["reportDate"].append(report_date)
+    recent["acceptanceDateTime"].append("")
+    recent["primaryDocument"].append("doc.htm")
+    return data
+
+
+def remove_form(data, form):
+    recent = data["filings"]["recent"]
+    keep = [i for i, value in enumerate(recent["form"]) if value != form]
+    for key, values in recent.items():
+        recent[key] = [values[i] for i in keep]
+    return data
+
+
+def document(**changes):
+    values = dict(
+        accession="0002115436-26-000020",
+        excerpt=EXCERPT,
+        document_text=(FIXTURES / "successor_10q_note1.htm").read_text(encoding="utf-8"),
+    )
+    return DocumentEvidence(**(values | changes))
+
+
+@pytest.fixture
+def repository(tmp_path):
+    with WriterService(tmp_path / "research.duckdb") as writer:
+        yield DuckDBRepository(writer)
+
+
+# --- Ableitung ---------------------------------------------------------------
+
+
+def test_xom_like_fixture_yields_exactly_one_candidate_with_both_signals():
+    result = derive_succession_candidates(
+        [successor()], known_ciks=[PRED, "320193", SUCC], predecessors=predecessor()
+    )
+    assert len(result.candidates) == 1
+    candidate = result.candidates[0]
+    assert candidate.successor_cik == SUCC
+    assert candidate.form == "8-K12B"
+    assert candidate.accession == "0001193125-26-291990"
+    assert candidate.filing_date == EVENT
+    assert candidate.filed_at == datetime(2026, 7, 1, 16, 36, 49, tzinfo=UTC)
+    assert candidate.status == "proposed"
+    assert candidate.predecessor_cik == PRED
+    assert candidate.predecessor_options == (PRED,)
+    assert {(s.kind, s.predecessor_cik) for s in candidate.signals} == {
+        ("accession_prefix", PRED),
+        ("periodic_reports_ended", PRED),
+    }
+    prefix = next(s for s in candidate.signals if s.kind == "accession_prefix")
+    assert any("0000034088-26-000093" in item for item in prefix.evidence)
+    ended = next(s for s in candidate.signals if s.kind == "periodic_reports_ended")
+    assert any("0000034088-26-000093" in item for item in ended.evidence)
+    # Filing-Agent (unbekannte CIK) erscheint nirgends als Vorgänger.
+    assert AGENT_PREFIX not in candidate.predecessor_options
+    assert all(s.predecessor_cik != AGENT_PREFIX for s in candidate.signals)
+    assert result.name_history == ()
+
+
+def test_signal_a_alone_from_known_cik_prefix():
+    result = derive_succession_candidates([successor()], known_ciks=[PRED])
+    (candidate,) = result.candidates
+    assert candidate.predecessor_cik == PRED
+    assert [s.kind for s in candidate.signals] == ["accession_prefix"]
+
+
+def test_signal_b_alone_from_predecessor_submissions():
+    result = derive_succession_candidates([successor()], predecessors=predecessor())
+    (candidate,) = result.candidates
+    assert candidate.predecessor_cik == PRED
+    assert [s.kind for s in candidate.signals] == ["periodic_reports_ended"]
+
+
+def test_agent_prefix_never_predecessor_even_if_unknown_ciks_dominate():
+    result = derive_succession_candidates([successor()], known_ciks=["320193"])
+    (candidate,) = result.candidates
+    assert candidate.predecessor_cik is None
+    assert candidate.predecessor_options == ()
+    assert candidate.signals == ()
+
+
+def test_without_known_cik_candidate_without_predecessor():
+    (candidate,) = derive_succession_candidates([successor()]).candidates
+    assert candidate.status == "proposed"
+    assert candidate.predecessor_cik is None
+    assert candidate.predecessor_options == ()
+    assert candidate.signals == ()
+
+
+def test_two_possible_predecessors_ambiguous_never_guess():
+    data = add_row(
+        load("successor_submissions.json"),
+        "0000099999-26-000001",
+        "8-K",
+        "2026-07-02",
+        "2026-07-02",
+    )
+    result = derive_succession_candidates([successor(data)], known_ciks=[PRED, OTHER])
+    (candidate,) = result.candidates
+    assert candidate.status == "ambiguous"
+    assert candidate.predecessor_cik is None
+    assert candidate.predecessor_options == (PRED, OTHER)
+
+
+def test_known_prefix_before_event_is_no_signal():
+    data = remove_form(load("successor_submissions.json"), "10-Q")
+    data = add_row(data, "0000034088-26-000040", "10-Q", "2026-05-01", "2026-03-31")
+    (candidate,) = derive_succession_candidates([successor(data)], known_ciks=[PRED]).candidates
+    assert candidate.predecessor_cik is None
+
+
+def test_no_8k12b_no_candidates():
+    data = remove_form(load("successor_submissions.json"), "8-K12B")
+    result = derive_succession_candidates(
+        [successor(data)], known_ciks=[PRED], predecessors=predecessor()
+    )
+    assert result.candidates == ()
+
+
+def test_8k12g3_recognized_and_amendment_attached_to_event():
+    data = remove_form(load("successor_submissions.json"), "8-K12B")
+    data = add_row(data, "0001193125-26-200001", "8-K12G3", "2026-07-01", "2026-07-01")
+    data = add_row(data, "0001193125-26-200002", "8-K12G3/A", "2026-07-03", "2026-07-01")
+    (candidate,) = derive_succession_candidates([successor(data)], known_ciks=[PRED]).candidates
+    assert (candidate.form, candidate.accession) == ("8-K12G3", "0001193125-26-200001")
+    assert candidate.amendments == ("0001193125-26-200002",)
+    assert candidate.predecessor_cik == PRED
+
+
+def test_former_names_are_name_history_only_never_link():
+    data = remove_form(load("successor_submissions.json"), "8-K12B")
+    data["formerNames"] = [
+        {
+            "name": "OLD NAME INC",
+            "from": "2000-01-01T00:00:00.000Z",
+            "to": "2020-05-01T00:00:00.000Z",
+        }
+    ]
+    result = derive_succession_candidates([successor(data)], known_ciks=[PRED])
+    assert result.candidates == ()
+    assert result.name_history == (FormerName("OLD NAME INC", date(2000, 1, 1), date(2020, 5, 1)),)
+
+
+def test_predecessor_with_report_period_after_event_has_no_signal_b():
+    pred = load("predecessor_submissions.json")
+    add_row(pred, "0000034088-26-000120", "10-Q", "2026-11-01", "2026-09-30")
+    result = derive_succession_candidates([successor()], predecessors=[parsed(pred, PRED)])
+    assert result.candidates[0].predecessor_cik is None
+
+
+def test_period_tolerance_covers_52_53_week_period_end():
+    pred = load("predecessor_submissions.json")
+    add_row(pred, "0000034088-26-000100", "10-Q", "2026-08-10", "2026-07-05")
+    within = derive_succession_candidates([successor()], predecessors=[parsed(pred, PRED)])
+    assert within.candidates[0].predecessor_cik == PRED
+    strict = derive_succession_candidates(
+        [successor()], predecessors=[parsed(pred, PRED)], period_tolerance_days=0
+    )
+    assert strict.candidates[0].predecessor_cik is None
+
+
+def test_two_ended_predecessors_via_signal_b_ambiguous():
+    other = load("predecessor_submissions.json")
+    other["cik"] = OTHER
+    for key in ("accessionNumber",):
+        other["filings"]["recent"][key] = [
+            value.replace("0000034088", OTHER) for value in other["filings"]["recent"][key]
+        ]
+    other["filings"]["files"] = []
+    result = derive_succession_candidates(
+        [successor()], predecessors=[*predecessor(), parsed(other, OTHER)]
+    )
+    (candidate,) = result.candidates
+    assert candidate.status == "ambiguous"
+    assert candidate.predecessor_options == (PRED, OTHER)
+
+
+# --- Bestätigung -------------------------------------------------------------
+
+
+def candidate(**kwargs):
+    return derive_succession_candidates(
+        [successor()], known_ciks=[PRED], predecessors=predecessor(), **kwargs
+    ).candidates[0]
+
+
+def confirm(repository, **changes):
+    values = dict(
+        kind="cik_change",
+        issuer_id="xom",
+        successor=[successor()],
+        predecessors=predecessor(),
+        document=document(),
+    )
+    return confirm_succession(candidate(), repository, **(values | changes))
+
+
+def test_confirm_cik_change_with_valid_excerpt_is_official_filing(repository):
+    confirm(repository)
+    links = repository.issuer_cik_links("xom")
+    assert [(link.cik, link.valid_from, link.valid_to, link.origin) for link in links] == [
+        (PRED, date(2001, 3, 1), EVENT, "official_filing"),
+        (SUCC, EVENT, None, "official_filing"),
+    ]
+    old, new = links
+    assert "0001193125-26-291990" in new.evidence
+    assert "0002115436-26-000020" in new.evidence
+    assert "12g-3(a)" in new.evidence
+    assert "2001-03-01" in old.evidence and "Untergrenze" in old.evidence
+    assert cik_at(links, "xom", date(2026, 6, 30)) == PRED
+    assert cik_at(links, "xom", EVENT) == SUCC
+    assert cik_at(links, "xom", date(2001, 2, 28)) is None
+    assert repository.history_continuity("xom") == ()
+    assert repository.company_links("xom") == ()
+    segments = history_segments("xom", links, [], repository.history_continuity("xom"))
+    assert [(s.series, s.cik, s.boundary) for s in segments] == [
+        (0, PRED, "start"),
+        (1, SUCC, "no_continuity"),
+    ]
+
+
+def test_confirm_with_continuity_criteria_one_series(repository):
+    criteria = ContinuityCriteria(
+        same_reporting_entity=True,
+        no_structural_break=True,
+        reason="Redomizilierung 1:1, gleicher Konzern",
+        evidence="10-Q Q3/2026 Note 1",
+    )
+    confirm(repository, continuity=criteria)
+    (record,) = repository.history_continuity("xom")
+    assert (record.from_cik, record.to_cik, record.comparable) == (PRED, SUCC, True)
+    assert record.evidence == "10-Q Q3/2026 Note 1"
+    segments = history_segments(
+        "xom", repository.issuer_cik_links("xom"), [], repository.history_continuity("xom")
+    )
+    assert [(s.series, s.boundary) for s in segments] == [(0, "start"), (0, "continued")]
+
+
+def test_excerpt_not_in_document_is_error_and_writes_nothing(repository):
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(
+            repository, document=document(excerpt="became the successor registrant of Acme Corp")
+        )
+    assert repository.issuer_cik_links("xom") == ()
+
+
+def test_excerpt_wording_must_match_exactly_apart_from_whitespace(repository):
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(repository, document=document(excerpt=EXCERPT.replace("registrant", "regis trant")))
+
+
+def test_foreign_accession_is_error(repository):
+    with pytest.raises(ValueError, match="Accession"):
+        confirm(repository, document=document(accession="0000034088-26-000050"))
+    assert repository.issuer_cik_links("xom") == ()
+
+
+def test_too_short_excerpt_is_error(repository):
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(repository, document=document(excerpt="Rule 12g-3(a)"))
+
+
+def test_manual_confirmation_requires_note(repository):
+    with pytest.raises(ValueError, match="Notiz"):
+        confirm(repository, document=None)
+    assert repository.issuer_cik_links("xom") == ()
+    confirm(repository, document=None, note="Nutzer prüfte 10-Q Note 1 manuell")
+    links = repository.issuer_cik_links("xom")
+    assert {link.origin for link in links} == {"manual_confirmed"}
+    assert all("Nutzer prüfte 10-Q Note 1 manuell" in link.evidence for link in links)
+
+
+def test_overlap_with_existing_link_is_error_without_writing(repository):
+    foreign = IssuerCikLink(
+        issuer_id="other",
+        cik=SUCC,
+        valid_from=date(2026, 1, 1),
+        origin="manual_confirmed",
+        evidence="Bestand",
+    )
+    repository.put(foreign)
+    with pytest.raises(ValueError, match="Überlapp|mehreren Emittenten"):
+        confirm(repository)
+    assert repository.issuer_cik_links("xom") == ()
+
+
+def test_existing_open_predecessor_link_cannot_be_ended_append_only(repository):
+    existing = IssuerCikLink(
+        issuer_id="xom",
+        cik=PRED,
+        valid_from=date(1990, 1, 1),
+        origin="manual_confirmed",
+        evidence="Bestand",
+    )
+    repository.put(existing)
+    with pytest.raises(ValueError):
+        confirm(repository)
+    assert repository.issuer_cik_links("xom") == (existing,)
+
+
+def test_existing_ended_predecessor_link_is_reused(repository):
+    existing = IssuerCikLink(
+        issuer_id="xom",
+        cik=PRED,
+        valid_from=date(1990, 1, 1),
+        valid_to=EVENT,
+        origin="manual_confirmed",
+        evidence="Bestand",
+    )
+    repository.put(existing)
+    confirm(repository)
+    links = repository.issuer_cik_links("xom")
+    assert links[0] == existing
+    assert [(link.cik, link.valid_from) for link in links] == [
+        (PRED, date(1990, 1, 1)),
+        (SUCC, EVENT),
+    ]
+
+
+def test_repeat_is_idempotent(repository):
+    first = confirm(repository)
+    second = confirm(repository)
+    assert first == second
+    assert len(repository.issuer_cik_links("xom")) == 2
+
+
+def test_repeat_with_conflicting_content_is_error_without_partial_write(repository):
+    confirm(repository)
+    before = repository.issuer_cik_links("xom")
+    with pytest.raises(ValueError):
+        confirm(repository, document=None, note="andere Notiz")
+    assert repository.issuer_cik_links("xom") == before
+
+
+def test_effective_date_override_requires_reason(repository):
+    with pytest.raises(ValueError, match="Begründung"):
+        confirm(repository, effective_date=date(2026, 7, 2))
+    confirm(
+        repository,
+        effective_date=date(2026, 7, 2),
+        effective_date_reason="Wirksamkeit laut Note 1 am Folgetag",
+    )
+    links = repository.issuer_cik_links("xom")
+    assert [(link.valid_from, link.valid_to) for link in links] == [
+        (date(2001, 3, 1), date(2026, 7, 2)),
+        (date(2026, 7, 2), None),
+    ]
+    assert "Wirksamkeit laut Note 1 am Folgetag" in links[1].evidence
+
+
+def test_without_predecessor_submissions_and_existing_link_no_invented_start(repository):
+    with pytest.raises(ValueError, match="Vorgänger"):
+        confirm(repository, predecessors=[])
+    assert repository.issuer_cik_links("xom") == ()
+
+
+def test_confirm_successor_company_creates_company_link(repository):
+    confirm(repository, kind="successor_company", issuer_id="holdings", predecessor_issuer_id="emc")
+    assert repository.company_links("holdings") == (
+        CompanyLink(
+            predecessor_id="emc",
+            successor_id="holdings",
+            reason=repository.company_links("holdings")[0].reason,
+            origin="official_filing",
+        ),
+    )
+    assert "0001193125-26-291990" in repository.company_links("holdings")[0].reason
+    assert [
+        (link.cik, link.valid_from, link.valid_to) for link in repository.issuer_cik_links("emc")
+    ] == [(PRED, date(2001, 3, 1), EVENT)]
+    assert [
+        (link.cik, link.valid_from, link.valid_to)
+        for link in repository.issuer_cik_links("holdings")
+    ] == [(SUCC, EVENT, None)]
+    links = repository.issuer_cik_links("emc") + repository.issuer_cik_links("holdings")
+    segments = history_segments("holdings", links, repository.company_links("holdings"), [])
+    assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
+        (0, "emc", "start"),
+        (1, "holdings", "no_continuity"),
+    ]
+
+
+def test_successor_company_requires_distinct_predecessor_issuer(repository):
+    with pytest.raises(ValueError):
+        confirm(repository, kind="successor_company", issuer_id="holdings")
+    with pytest.raises(ValueError):
+        confirm(repository, kind="successor_company", issuer_id="x", predecessor_issuer_id="x")
+
+
+def test_ambiguous_candidate_needs_explicit_choice_from_options(repository):
+    data = add_row(
+        load("successor_submissions.json"),
+        "0000099999-26-000001",
+        "8-K",
+        "2026-07-02",
+        "2026-07-02",
+    )
+    ambiguous = derive_succession_candidates(
+        [successor(data)], known_ciks=[PRED, OTHER]
+    ).candidates[0]
+    common = dict(
+        kind="cik_change",
+        issuer_id="xom",
+        successor=[successor(data)],
+        predecessors=predecessor(),
+        document=document(),
+    )
+    with pytest.raises(ValueError, match="Vorgänger"):
+        confirm_succession(ambiguous, repository, **common)
+    with pytest.raises(ValueError, match="Vorgänger"):
+        confirm_succession(ambiguous, repository, predecessor_cik="320193", **common)
+    assert repository.issuer_cik_links("xom") == ()
+    confirm_succession(ambiguous, repository, predecessor_cik=PRED, **common)
+    assert [link.cik for link in repository.issuer_cik_links("xom")] == [PRED, SUCC]
+
+
+def test_candidate_without_predecessor_needs_explicit_cik(repository):
+    bare = derive_succession_candidates([successor()]).candidates[0]
+    common = dict(
+        kind="cik_change",
+        issuer_id="xom",
+        successor=[successor()],
+        predecessors=predecessor(),
+        document=document(),
+    )
+    with pytest.raises(ValueError, match="Vorgänger"):
+        confirm_succession(bare, repository, **common)
+    confirm_succession(bare, repository, predecessor_cik=PRED, **common)
+    assert [link.cik for link in repository.issuer_cik_links("xom")] == [PRED, SUCC]
+
+
+def test_parse_keeps_filing_date_and_acceptance_convention():
+    records = {r.accession: r for r in predecessor()[1].records}
+    assert records["0000034088-01-000002"].filing_date == date(2001, 3, 1)
+    assert records["0000034088-01-000002"].filed_at == datetime(2001, 3, 1, tzinfo=UTC)
+    assert records["0000034088-01-000005"].filed_at == datetime(2001, 3, 28, 12, tzinfo=UTC)
+    assert predecessor()[0].former_names == (
+        FormerName("EXXON CORP", date(1994, 1, 1), date(1999, 11, 30)),
+    )
+
+
+def test_parse_rejects_mismatching_cik():
+    with pytest.raises(ValueError):
+        parsed(load("successor_submissions.json"), PRED)
+
+
+# --- fix-1 (Review 1, B2–B5) -------------------------------------------------
+
+
+def test_period_tolerance_boundary_event_plus_seven_days():
+    on_limit = load("predecessor_submissions.json")
+    add_row(on_limit, "0000034088-26-000101", "10-Q", "2026-08-10", "2026-07-08")
+    result = derive_succession_candidates([successor()], predecessors=[parsed(on_limit, PRED)])
+    assert result.candidates[0].predecessor_cik == PRED
+    beyond = load("predecessor_submissions.json")
+    add_row(beyond, "0000034088-26-000102", "10-Q", "2026-08-10", "2026-07-09")
+    result = derive_succession_candidates([successor()], predecessors=[parsed(beyond, PRED)])
+    assert result.candidates[0].predecessor_cik is None
+
+
+def test_long_ended_predecessor_gives_no_signal_b():
+    shard_only = parsed(load("predecessor_shard.json"), PRED)
+    result = derive_succession_candidates([successor()], predecessors=[shard_only])
+    assert result.candidates[0].predecessor_cik is None
+    assert result.candidates[0].signals == ()
+
+
+def test_max_predecessor_gap_days_is_configurable():
+    # Letztes Periodenende 2026-06-30, Ereignis 2026-07-01: 1 Tag Abstand.
+    strict = derive_succession_candidates(
+        [successor()], predecessors=predecessor(), max_predecessor_gap_days=0
+    )
+    assert strict.candidates[0].predecessor_cik is None
+    loose = derive_succession_candidates(
+        [successor()], predecessors=predecessor(), max_predecessor_gap_days=1
+    )
+    assert loose.candidates[0].predecessor_cik == PRED
+
+
+def test_second_succession_event_does_not_repropose_already_ended_predecessor():
+    data = add_row(
+        load("successor_submissions.json"),
+        "0001193125-26-500001",
+        "8-K12B",
+        "2026-10-01",
+        "2026-10-01",
+    )
+    result = derive_succession_candidates([successor(data)], predecessors=predecessor())
+    first, second = result.candidates
+    assert (first.filing_date, first.predecessor_cik) == (EVENT, PRED)
+    assert (second.filing_date, second.predecessor_cik) == (date(2026, 10, 1), None)
+    assert second.signals == ()
+
+
+def test_markup_excerpt_is_no_evidence(repository):
+    markup = '<span style="font-weight:bold">1. Basis of Financial Statement'
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(repository, document=document(excerpt=markup))
+    assert repository.issuer_cik_links("xom") == ()
+
+
+def test_min_excerpt_length_counts_visible_text_only(repository):
+    with pytest.raises(ValueError, match="zu kurz"):
+        confirm(repository, document=document(excerpt="Rule&#160;12g-3(a)&#160;under"))
+
+
+def test_existing_ended_predecessor_link_with_other_end_is_error(repository):
+    existing = IssuerCikLink(
+        issuer_id="xom",
+        cik=PRED,
+        valid_from=date(1990, 1, 1),
+        valid_to=date(2026, 6, 1),
+        origin="manual_confirmed",
+        evidence="Bestand",
+    )
+    repository.put(existing)
+    with pytest.raises(ValueError, match="Stichtag"):
+        confirm(repository)
+    assert repository.issuer_cik_links("xom") == (existing,)
+
+
+def test_attribute_fragment_only_in_raw_html_is_no_evidence(repository):
+    fragment = 'div><span style="font-weight:bold"'
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(repository, document=document(excerpt=fragment))
+    assert repository.issuer_cik_links("xom") == ()

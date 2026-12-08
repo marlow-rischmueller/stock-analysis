@@ -65,8 +65,10 @@ Mapping/Submissions belegen diese Angaben nicht vollständig. Der Service meldet
 `gaps`, lässt unvollständige Entitäten aus und akzeptiert ausdrücklich belegte
 Vertragsobjekte über `company`, `securities`, `assignments`. Company-ID standardmäßig
 `sec:<zehnstellige CIK>`. Keine erfundenen USD-, Aktienklassen- oder Datumswerte.
-Keine Vorgängerverknüpfungen aus Tickerähnlichkeit oder formerNames ableiten;
-E44 verlangt offizielle Belege oder manuelle Bestätigung. HTTP ohne neue Abhängigkeit (E49).
+Keine Vorgängerverknüpfungen aus Tickerähnlichkeit oder formerNames ableiten:
+`formerNames` belegt nur eine Namensänderung derselben CIK, keine Nachfolge, und wird
+höchstens als Namenshistorie ausgewiesen. E44 verlangt offizielle Belege oder manuelle
+Bestätigung (siehe Nachfolge unten). HTTP ohne neue Abhängigkeit (E49).
 
 `download_document(filing, ticker=..., test_list=...)` prüft Mitgliedschaft,
 Ticker/CIK-Zuordnung und kanonische Filing-URL vor dem Download. Kein Parsing und
@@ -76,3 +78,40 @@ Parameterquellen: M2.3-Auftrag, docs/03_Datenquellen.md,
 docs/13_Betrieb_Automatisierung.md, spikes/sec/README.md (nur Referenz, kein Import).
 Keine externen Quellen im Offline-Auftrag abgerufen. Für M2.4 offen: Tag-/Periodenwahl,
 YTD/diskrete Quartale und As-of-Revisionsregeln; Originalwerte und Statistik erhalten.
+
+## Nachfolge (M2.14b2a, E44/E63/E80)
+
+`succession.py` ist rein bis auf `confirm_succession`, das ausschließlich über die
+Repository-Schnittstelle in einem Batch schreibt. `parse_succession_submissions`
+liest Hauptdatei oder Shard (alle Formulare, `filingDate`, `reportDate`, `formerNames`;
+Zeitstempel wie oben). `derive_succession_candidates` erzeugt je 8-K12B/8-K12G3 einen
+Vorschlag (`proposed`); spätere `/A` werden dem vorherigen Ereignis als Amendment
+zugeordnet. Vorgänger-CIK nur aus benannten Signalen: (a) `accession_prefix`:
+Accession-Präfix einer übergebenen bekannten Emittenten-CIK bei 10-K/10-Q/8-K (inkl. /A)
+des Nachfolgers vom Ereignistag bis vor das nächste Ereignis (unbekannte Präfixe, etwa
+Filing-Agenten, nie); (b) `periodic_reports_ended`: übergebene Vorgänger-submissions
+enthalten 10-K/10-Q vor dem Ereignis und keinen für eine Periode, die nach Ereignis +
+Toleranz endet. Toleranz Standard 7 Tage (`period_tolerance_days`): 52/53-Wochen-Perioden
+enden bis zu sechs Tage neben dem Kalenderstichtag (M2.13); ein nach dem Ereignis
+eingereichter Bericht für eine vorher abgeschlossene Periode beendet die Berichtsreihe
+nicht. Zusätzlich liegt das letzte Periodenende höchstens `max_predecessor_gap_days`
+(Standard 200: Berichte mindestens quartalsweise, über zwei Quartale Lücke = Berichtsende
+früher) vor dem Ereignis und nicht vor einem früheren Nachfolgeereignis desselben
+Nachfolgers (kein erneuter Vorschlag eines bereits beendeten Vorgängers). Mehrere mögliche Vorgänger → `ambiguous`, keine Auswahl; keine → Vorschlag ohne
+Vorgänger. `formerNames` nur als `name_history`.
+
+`confirm_succession` (ausdrücklicher Aufruf, Art `cik_change` oder `successor_company`)
+setzt den Stichtag auf den Filing-Tag des Ereignisses (überschreibbar nur mit Begründung).
+`official_filing` nur mit `DocumentEvidence`: Accession in den Nachfolger-submissions,
+wörtlicher Auszug ohne Markup kommt im sichtbaren Dokumenttext vor (Tags entfernt,
+Entitäten aufgelöst, Leerraum normalisiert; keine Suche im Roh-HTML), mindestens 20
+sichtbare Zeichen ohne Leerraum. Ungültiger Beleg ist ein Fehler, keine stille Herabstufung; ohne Beleg
+`manual_confirmed` mit Pflichtnotiz. Fehlt die alte `IssuerCikLink`, beginnt sie am
+frühesten Filing-Tag der übergebenen Vorgänger-submissions (belegte Untergrenze, kein
+erfundenes Datum); ohne solche submissions Fehler. Eine bestehende offene alte
+Verknüpfung kann im append-only Speicher nicht beendet werden (Fehler, offener Punkt);
+eine bestehende beendete mit anderem Ende als dem Stichtag ist ebenfalls ein Fehler
+(keine stille Lücke oder Überlappung).
+`HistoryContinuity` nur bei übergebenen Kriterien mit eigenem Beleg. Vor dem Schreiben
+Prüfung gegen bestehende Einträge (`validate_issuer_cik_links`, identische Einträge
+idempotent, gleicher Schlüssel mit anderem Inhalt Fehler) – kein Teilschreiben.
