@@ -3,6 +3,11 @@
 Nur der Manager ändert diese Datei. Abschnitt „Aktueller Stand“ wird ÜBERSCHRIEBEN, nicht ergänzt (≤ 40 Zeilen).
 Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis-<bis>.md`.
 
+## FENSTER E79 (08.12.2026 12:19 bis längstens 09.12.2026 00:00, Claude-Subagenten statt Codex)
+- 12:25 Start. Abgleich: develop 67e401d sauber; `feature/M2.18a-url-secrets` a8fcd7a ungemergt (M2.18a 2 Reviews ohne Freigabe; M2.18a2 Review 1 ohne Freigabe, fix-1 ungeprüft). Einmalige Push-Freigabe E77 verfallen (nicht genutzt).
+- Als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
+- Abschluss ab 23:30, Pause 00:00.
+
 ## ABBRUCH 07.12.2026 23:0x (Nutzungslimit erreicht, Fenster E68/E77)
 - Entwicklung pausiert (E65). Kein Subagent aktiv (Review 2 M2.18a2 abgebrochen, ohne Ergebnis).
 - `feature/M2.18a-url-secrets` (Worktree `.local/worktrees/M2.18a`, sauber) = M2.18a (2 Reviews ohne Freigabe) + M2.18a2 (Review 1 ohne Freigabe, fix-1 a8fcd7a ungeprüft); Tags `sicherung/M2.18a-nach-review-2`, `sicherung/M2.18a2-vor-review-2`. NICHT gemergt.
