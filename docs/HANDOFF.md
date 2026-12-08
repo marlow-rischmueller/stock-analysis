@@ -22,6 +22,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 
 ## FENSTER E97 (08.12.2026 ca. 19:50 bis 10.12.2026 07:00, Abschluss ab 06:00)
 - 19:55 Abgleich: develop ae1853e sauber, Suite 1435 grün (`.local/verify-ae1853e`), origin/develop f1a7374 (93 Commits zurück), main = origin/main 8c53a62 (v0.1). Freigabe E97, Nutzungsmaßnahmen E98. Zwischenbericht 06.
+- ca. 20:15 Zwischenbericht 06 (`.local/berichte/zwischenbericht-06.html`, Firefox): Push develop empfohlen (Nutzer), kein main-Merge. M2.14b2e fortgesetzt (Opus, nur gezielte Tests); M2.15a parallel gestartet (Opus, Worktree `.local/worktrees/M2.15a`, eigenes Modul `src/research/shares/`, disjunkt).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
