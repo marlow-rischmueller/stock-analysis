@@ -1,4 +1,4 @@
-# Datenverträge 1.1.0 (M2.1, Identität M2.14a)
+# Datenverträge 1.2.0 (M2.1, Identität M2.14a, Strukturereignisse M2.14b2d)
 
 Öffentliche Modelle und reine Abfragen werden aus `research.domain` importiert.
 `CONTRACT_VERSION` verwendet SemVer; jede inkompatible Änderung benötigt eine
@@ -66,44 +66,83 @@ Konstruktoren oder `model_validate`/`model_validate_json` einlesen.
   erkennen. Hashes werden nicht aus Dateien nachberechnet. yfinance-Snapshots
   belegen die archivierte Bibliotheksantwort, nicht originale HTTP-Bytes.
 
-## Identitätsmodell (M2.14a, E63)
+## Identitätsmodell (M2.14a, E63; Strukturereignisse M2.14b2d, E83/E84)
 
-Version 1.1.0 ist eine additive Minor-Erweiterung; alle 1.0.0-Verträge bleiben
-unverändert (`Company.cik` bleibt als Stammdatum erhalten).
+Version 1.1.0 war eine additive Minor-Erweiterung (`Company.cik` bleibt als Stammdatum
+erhalten); 1.2.0 ergänzt additiv `CompanyLink.kind` und `CompanyLink.effective_on`
+(Migration 0007, Altzeilen erhalten `NULL` = unbekannt). 1.1.0-JSON bleibt ladbar.
 
 - `IssuerCikLink`: CIK eines Emittenten (`issuer_id` = `Company.id`) im halboffenen
   Zeitraum `[valid_from, valid_to)`, Herkunft `official_filing` oder
   `manual_confirmed`, Beleg (`evidence`) immer Pflicht. `validate_issuer_cik_links`
   verbietet je Emittent überlappende Zeiträume (eine CIK zur Zeit) und dieselbe
   CIK gleichzeitig bei zwei Emittenten; eine Weitergabe nach Ablauf ist zulässig.
+- `CompanyLink`: belegter Übergang Vorgänger p → Nachfolger s. `kind` ∈ `merger`,
+  `spin_off`, `split_up`, `absorption`, `reorganization`, `other` oder `None`
+  (unbekannt); `effective_on` = Stichtag oder `None`. Art und Stichtag werden
+  ausdrücklich und belegt erfasst, nie aus Zeiträumen geraten (E83). Identische
+  Wiederholungen zählen einmal; abweichende Links für dasselbe Paar sind ein Fehler.
 - `HistoryContinuity`: Vergleichbarkeit zweier CIK-Abschnitte (gleicher Emittent oder
   Vorgänger/Nachfolger) mit `comparable`, den Kriterien `same_reporting_entity` und
   `no_structural_break` (keine Abspaltung/Fusion mit Bruch), Grund und Pflichtbeleg.
   `comparable=True` erfordert beide Kriterien. Ohne Eintrag gilt: nicht vergleichbar.
 - Reine Abfragen: `cik_at`, `issuer_for_cik`, `ticker_at` (alle am Tag gültigen
   Listings einer Security, sortiert nach Börse/Ticker), `security_for_ticker`
-  (Ticker-Wiederverwendung zeitlich getrennt) und `history_segments`. Letztere
-  liefert die CIK-Abschnitte des Emittenten und seiner Vorgänger (transitiv über
-  `CompanyLink`) chronologisch als `HistorySegment`; gleiche `series` = eine Reihe.
-  Paare entstehen nur entlang tatsächlicher Verknüpfungen: innerhalb eines Emittenten
-  der vorherige Abschnitt, für den ersten Abschnitt eines Nachfolgers der jeweils
-  letzte vorher beginnende Abschnitt jedes direkten `CompanyLink`-Vorgängers
-  (ersatzweise indirekter Vorgänger, dann nie verbunden). Verbunden wird nur bei
-  genau einem beendeten Vorgängerabschnitt und `comparable=True` für genau dieses
-  Paar, über Emittentengrenzen zusätzlich nur mit direktem `CompanyLink`. Mehrere
-  Vorgänger (`boundary` `merger`) oder ein am Übergang fortbestehender Vorgänger
-  (`spin_off`) ergeben stets getrennte Reihen mit Grund, auch bei
-  `comparable=True`-Eintrag; die Historie des Vorgängers selbst bleibt unverändert.
-  Sonst neue Reihe mit `no_continuity` bzw. `not_comparable` und Grund. Eine
-  Kalenderlücke trotz `comparable=True` bleibt eine Reihe; `gap_days` zeigt sie
-  (bei fortbestehendem Vorgänger 0). Überlappende CIKs desselben Emittenten und
-  mehrdeutige Einträge je Paar bleiben Fehler; Zyklen in `CompanyLink` terminieren.
-  Grenze: Ein Vorgänger, der in einen schon bestehenden Abschnitt des Nachfolgers
-  aufgeht (Aufnahme), erscheint als eigene Reihe ohne Bruchmarke am Nachfolger.
+  (Ticker-Wiederverwendung zeitlich getrennt) und `history_segments`.
+
+### `history_segments`: Positivregel (E84)
+
+Liefert die CIK-Abschnitte des Emittenten und seiner transitiven `CompanyLink`-Vorgänger
+chronologisch (Beginn, Emittent, CIK) als `HistorySegment`; gleiche `series` = eine
+Reihe. Die Regel ist positiv formuliert: verbunden wird nur, was alle Bedingungen
+erfüllt; alles andere beginnt eine neue Reihe (eine fehlende Verbindung ist sichtbar
+und korrigierbar, eine falsche verfälscht Reihen).
+
+1. **Strukturelle Kandidaten** (unabhängig von `comparable`): (A) aufeinanderfolgende
+   Abschnitte desselben Emittenten; (B) je `CompanyLink` p→s ein Übergang X→Y am
+   **Wirkort** Y.
+2. **Wirkort**: mit `effective_on` D der Abschnitt von s, der genau an D beginnt; ohne
+   D der erste Abschnitt von s. X = letzter Abschnitt von p, der vor Y.von (bzw. D)
+   beginnt.
+3. **Sperre**: Ist der Wirkort nicht eindeutig, wird kein Übergang in einen Abschnitt
+   von s verbunden (Grund `inconsistent_event`, auch am ersten Abschnitt von s). Nicht
+   eindeutig: D trifft keinen Abschnittsbeginn von s (Lücke, mitten im Abschnitt,
+   außerhalb); kein X (p ohne Abschnitte oder p beginnt erst ab Y.von, d. h. s bestand
+   schon vorher); ohne D endet p endlich nach Y.von, während s mehrere Abschnitte hat
+   (Aufnahme in einen bestehenden Nachfolger, Wirkort zwischen dessen Abschnitten
+   unbestimmbar). Hat s nur einen Abschnitt oder besteht p offen fort, ist Y eindeutig.
+4. **Ausgehende Kandidaten von X**: eigener nächster Abschnitt plus jeder Link mit
+   diesem X, auch ohne eindeutigen Wirkort – außer `kind=spin_off` (Vorgänger besteht
+   ausdrücklich fort; trennt nur den Nachfolger). Links ohne Art zählen immer
+   (Form-10-Vorlauf ist ohne Art nicht von Umstrukturierung unterscheidbar, E83).
+5. **Verbinden X→Y nur, wenn alle gelten**: Kandidat (A oder B); Y hat genau einen
+   eingehenden und X genau einen ausgehenden Kandidaten (keine Verzweigung); keine
+   Art `merger`/`spin_off`/`split_up`/`absorption`; bei (B) hat p keinen Abschnitt
+   aktiv am/nach Y.von (damit ist X beendet und X.bis ≤ Y.von); s nicht gesperrt;
+   `comparable=True` genau für (X, Y). Dann `continued`, `reason` = Beleg.
+6. **Gründe** (nachrangig, in dieser Reihenfolge): ausdrückliche trennende Art
+   (`boundary` = Art); mehrere Link-Vorgänger → `merger`; ein Vorgänger mit mehreren
+   ausgehenden Link-Kandidaten → `split_up`; Vorgänger besteht fort → `spin_off`;
+   mehrere Kandidaten sonst → `ambiguous_continuation`; gesperrt →
+   `inconsistent_event`; kein Eintrag → `no_continuity`; `comparable=False` →
+   `not_comparable` (Grund aus dem Eintrag). Ohne Kandidat: `start`.
+7. `gap_days` = Kalendertage zwischen dem spätesten Ende der Kandidaten-Vorgänger und
+   Y.von, wenn alle beendet sind, sonst 0. Eine Lücke trotz `comparable=True` bleibt
+   eine Reihe. Überlappende CIKs desselben Emittenten und mehrdeutige Einträge je Paar
+   bleiben Fehler; Zyklen terminieren (ein Zyklus sperrt mindestens einen Emittenten).
+
+Grenzen: Die Regel trennt konservativ; reale Fortsetzungen brauchen ggf. einen
+ergänzten Stichtag oder eine Art. Ein Link ohne Stichtag zu einem Nachfolger ohne
+Abschnitte ist keinem X zuordenbar und zählt nicht als ausgehender Kandidat. Ohne
+Stichtag wirkt ein Link bei offen fortbestehendem p immer am ersten Abschnitt von s.
+Ein Link zu einem Emittenten außerhalb der Vorgängerkette zählt nur über seine
+Wirkung auf X (Aufspaltung), dessen Abschnitte erscheinen nicht. Absicherung:
+erschöpfende Prüfung kleiner Universen und deterministische Stichprobe gegen ein
+unabhängig aus dem Regeltext geschriebenes Orakel (`tests/unit/domain/test_history_rule.py`).
+
 - Aktienklassen bleiben eigene Securities; hier wird nichts zusammengeführt.
 - Keine stille Rückfüllung: bestehende `Company`-Zeilen erhalten keine implizite
-  `IssuerCikLink`; ohne Verknüpfung liefert `cik_at` `None`. Die automatische
-  Ableitung aus SEC submissions/8-K folgt in M2.14b.
+  `IssuerCikLink`; ohne Verknüpfung liefert `cik_at` `None`.
 
 ## JSON-Schemas
 
