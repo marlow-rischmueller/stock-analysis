@@ -44,26 +44,39 @@ def economic_share_count(
 ) -> EconomicShareCount:
     """Σ count × ratio in base shares of ``base_security_id``.
 
+    ``ok`` only if the classes of the document at the instant equal exactly the classes of the
+    mappings valid for CIK, instant and ``day`` and each class has exactly one usable value.
     Mapping and ratio must each be valid on the count's instant and on ``day`` (one entry
-    covering both). Not assessable with reason: conflict, class of the document without a
-    usable count, mixed instants, instant after ``day``, unknown member, missing/expired or
-    ambiguous ratio. Single-class issuers (no member): value unchanged, ratio 1 implicit."""
+    covering both). Not assessable with reason otherwise (conflict, skipped class fact, class
+    without usable count, unmapped class, mapped class missing, mixed instants, instant after
+    ``day``, missing/expired or ambiguous ratio). Without class dimension only with exactly
+    one valid mapping; value unchanged with ratio 1 when that security is the base."""
     mapping_list = tuple(mappings)
     equivalence_list = tuple(equivalences)
     try:
         instant, selected, single = _select(counts, day)
+        valid = [
+            mapping
+            for mapping in mapping_list
+            if mapping.cik == counts.cik and mapping.covers(instant) and mapping.covers(day)
+        ]
+        if single and len(valid) != 1:
+            raise _NotAssessable(
+                "mapping_mismatch",
+                f"Ohne Klassen nur mit genau einer gültigen Zuordnung ({len(valid)} gültig)",
+            )
+        if len({(c.class_member_namespace, c.class_member) for c in selected}) != len(selected):
+            raise _NotAssessable("ambiguous", "Gleiches Member in verschiedenen Namensräumen")
         inputs: list[EconomicInput] = []
         evidence: list[str] = []
         for count in selected:
             if single:
-                security, ratio = base_security_id, Decimal(1)
-                evidence.append("Einklassiger Emittent: Verhältnis 1 implizit")
+                security = valid[0].security_id
+                mapping_note = f"Einklassig → {security}: {_describe(valid[0].evidence)}"
             else:
                 security, mapping_note = _security(counts, count, mapping_list, instant, day)
-                ratio, ratio_note = _ratio(
-                    security, base_security_id, equivalence_list, instant, day
-                )
-                evidence += [mapping_note, ratio_note]
+            ratio, ratio_note = _ratio(security, base_security_id, equivalence_list, instant, day)
+            evidence += [mapping_note, ratio_note]
             evidence.append(f"Zahl {count.fact_id} ({counts.accession}): {count.raw_text!r}")
             inputs.append(
                 EconomicInput(
@@ -75,6 +88,18 @@ def economic_share_count(
                     product=count.value * ratio,
                 )
             )
+        if not single:
+            present = {count.class_member for count in selected}
+            unmatched = sorted(
+                mapping.class_member or "(ohne Klasse)"
+                for mapping in valid
+                if mapping.class_member not in present
+            )
+            if unmatched:
+                raise _NotAssessable(
+                    "mapping_mismatch",
+                    "Gültig zugeordnete Klassen fehlen im Dokument: " + ", ".join(unmatched),
+                )
     except _NotAssessable as error:
         return EconomicShareCount(
             status="not_assessable",
@@ -91,7 +116,8 @@ def economic_share_count(
     total = sum((item.product for item in inputs), Decimal(0))
     terms = " + ".join(f"{item.count} × {item.ratio}" for item in inputs)
     if single:
-        formula = f"{terms} (einklassig, Verhältnis 1 implizit) = {total}"
+        implicit = ", Verhältnis 1 implizit" if inputs[0].security_id == base_security_id else ""
+        formula = f"{terms} (einklassig{implicit}) = {total}"
     else:
         formula = f"Σ Anzahl × Verhältnis = {terms} = {total}"
     return EconomicShareCount(
@@ -136,7 +162,7 @@ def _select(
     blocking = [
         skip.fact_id or "?"
         for skip in extraction.skipped
-        if skip.class_status in ("class", "unknown")
+        if skip.class_status in ("class", "class_like", "unknown")
         and (skip.instant is None or skip.instant == instant)
     ]
     if blocking:

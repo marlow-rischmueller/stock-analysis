@@ -28,8 +28,9 @@ SkipReason = Literal[
     "entity_mismatch",
     "nil",
     "negative_count",
+    "unresolved_prefix",
 ]
-ClassStatus = Literal["class", "no_class", "unknown", "other_entity"]
+ClassStatus = Literal["class", "class_like", "no_class", "unknown", "other_entity"]
 NotAssessableReason = Literal[
     "no_count",
     "conflict",
@@ -40,6 +41,7 @@ NotAssessableReason = Literal[
     "missing_ratio",
     "ambiguous",
     "skipped_class_fact",
+    "mapping_mismatch",
 ]
 
 
@@ -57,6 +59,7 @@ class ShareClassCount(SharesModel):
 
     concept: Text
     class_member: Text | None
+    class_member_namespace: str | None = None
     instant: date
     value: ExactDecimal
     unit: Literal["shares"] = "shares"
@@ -70,9 +73,10 @@ class ShareClassCount(SharesModel):
 
 
 class SkippedFact(SharesModel):
-    """Unused fact. ``class_status``: context carries the class axis (``class``), has no class
-    axis (``no_class``), is missing (``unknown``) or belongs to another entity
-    (``other_entity``); ``instant`` is None without an instant period."""
+    """Unused fact. ``class_status``: context carries the class axis (``class``), an axis with
+    the class axis' local name in another namespace (``class_like``), no class axis
+    (``no_class``), is missing or has an unbound prefix (``unknown``) or belongs to another
+    entity (``other_entity``); ``instant`` is None without an instant period."""
 
     fact_id: Text | None
     concept: Text
@@ -164,10 +168,12 @@ class _Interval(SharesModel):
 
 
 class ShareClassMapping(_Interval):
-    """Class member of an issuer (CIK) → security, half-open period, evidence."""
+    """Class member of an issuer (CIK) → security, half-open period, evidence.
+
+    ``class_member`` None: single-class issuer reporting without class dimension."""
 
     cik: Cik
-    class_member: Text
+    class_member: Text | None
     security_id: Text
     evidence: ShareEvidence
 

@@ -13,12 +13,18 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
 
 - Eingabe: Dokumenttext (`str`) oder UTF-8/ASCII-Bytes; gzip entpackt der Aufrufer.
   Nur Standardbibliothek (`html.parser`). Konzepte (Standard `DEFAULT_CONCEPTS`) und
-  Klassenachse (`CLASS_AXIS`) sind konfigurierbar. QNames von Konzept und Dimension werden
-  über die `xmlns:`-Deklarationen des Dokuments aufgelöst und als (Namensraum-URI, lokaler
-  Name) verglichen; das konfigurierte Präfix gilt mit der URI, die das Dokument ihm gibt.
-  Ein anderes Präfix derselben URI zählt also als dieselbe Achse; gleicher lokaler Name in
-  anderem Namensraum nicht. Erste Deklaration eines Präfixes gilt dokumentweit; nicht
-  deklarierte Präfixe werden wörtlich verglichen. Member bleiben wie geschrieben.
+  Klassenachse (`CLASS_AXIS`) sind konfigurierbar, ihr Präfix benennt ein URI-Muster in
+  `NAMESPACE_PATTERNS` (`dei`: `http://xbrl.sec.gov/dei/JJJJ`, `us-gaap`:
+  `http://fasb.org/us-gaap/JJJJ`, optional `-MM-TT`).
+- Namensräume (M2.15a2): `xmlns`-Deklarationen gelten mit Gültigkeitsbereich je Element wie
+  in XML Namespaces 1.0 (Stack, Kindbindung überdeckt, endet mit dem Element; `xmlns=""`
+  hebt den Standard-Namensraum auf). Elemente (`ix:header`, `ix:hidden`, `ix:exclude`,
+  `ix:nonFraction`, `xbrli:*`, `xbrldi:*`) sowie Konzept, Achse, Member, Einheit und Format
+  werden über Namensraum-URI + lokalen Namen erkannt, nie über das wörtliche Präfix; der
+  Standard-Namensraum gilt auch für QName-Werte. Ein ungebundenes Präfix (Element, Name,
+  Dimension, Member) → Fakt übersprungen `unresolved_prefix`, `class_status` `unknown`
+  (blockierend). Text in `ix:exclude` zählt nicht zum Faktwert. Member werden wie
+  geschrieben gespeichert, zusätzlich `class_member_namespace`.
 - Ausgewertet werden `ix:nonFraction`-Fakten im sichtbaren Text und in `ix:hidden`
   (`hidden=True`). Ergebnis je Fakt: Member (None ohne Dimension), Stichtag, Wert als
   `Decimal`, Einheit `shares`, Fakt-ID als Anker (fehlt `id`, Positionsanker `@n`),
@@ -26,11 +32,12 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
 - Wert = transformierter Text × 10^`scale`. `scale` muss eine ganze Zahl mit |scale| ≤ 12
   (`MAX_ABS_SCALE`) sein, nicht darstellbare Werte (Decimal-Fehler) → `invalid_scale`, nie
   Ausnahme. `sign="-"` → `negative_count` (eine Aktienzahl ist nie negativ). Formate (Inline XBRL
-  Transformation Registry 4, Teilmenge): ohne `format` nur `xs:decimal` ohne Gruppierung;
-  `ixt:num-dot-decimal` (Gruppen `,`/Leerzeichen/NBSP in Dreiergruppen, Dezimalpunkt);
+  Transformation Registry 4 und 5 – Namensräume `…/2020-02-12` und `…/2022-02-16`,
+  `IXT_NAMESPACES`; BRK 2026 verwendet TR5): ohne `format` nur `xs:decimal` ohne
+  Gruppierung; `ixt:num-dot-decimal` (Gruppen `,`/Leerzeichen/NBSP in Dreiergruppen, Dezimalpunkt);
   `ixt:num-comma-decimal` (Gruppen `.`/Leerzeichen/NBSP, Dezimalkomma); `ixt:fixed-zero`
   (0 unabhängig vom Text); `ixt:zerodash` (genau ein Strichzeichen → 0). Jedes andere Format
-  (auch ältere TR-Namen wie `ixt:numdotdecimal` oder `ixt-sec:*`) wird mit Grund
+  (auch ältere Registries oder `ixt-sec:*`) wird mit Grund
   `unknown_format` übersprungen – nie geraten. Unpassender Text → `invalid_value`.
 - Übersprungen mit Grundcode (`SkippedFact`): unbekannter Kontext/Einheit, andere CIK
   (Schema `http://www.sec.gov/CIK`), kein `instant`, Einheit nicht `shares`, `xsi:nil`,
@@ -42,8 +49,9 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
 - `class_members`: alle Klassen-Member der Klassenachse in Dokumentreihenfolge, erfasst
   **vor** jeder Verwendbarkeitsprüfung (auch bei Zusatzdimension, typedMember,
   Zeitraumkontext, ungültigem Wert oder Konflikt; nicht bei fremder CIK). Jeder
-  `SkippedFact` trägt `class_status` (`class`, `no_class`, `unknown` bei fehlendem Kontext,
-  `other_entity`), `class_member` und `instant` (None ohne Stichtag).
+  `SkippedFact` trägt `class_status` (`class`; `class_like` = Achse mit lokalem Namen
+  `StatementClassOfStockAxis` in anderem Namensraum; `no_class`; `unknown` bei fehlendem
+  Kontext oder ungebundenem Präfix; `other_entity`), `class_member` und `instant`.
 
 ## Verträge und Belegregel (E80)
 
@@ -55,8 +63,8 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
   SHA-256 des geprüften Dokuments. Sonst `ShareEvidence.manual(note)` →
   `manual_confirmed` mit Pflichtnotiz. Direkte Konstruktion prüft nur die Form und ist für das
   Wiedereinlesen bereits geprüfter Belege gedacht (Persistenz M2.15b).
-- `ShareClassMapping`: CIK + Klassen-Member → `security_id`, Zeitraum halboffen
-  `[valid_from, valid_to)`, Beleg.
+- `ShareClassMapping`: CIK + Klassen-Member (None = Angabe ohne Klassendimension) →
+  `security_id`, Zeitraum halboffen `[valid_from, valid_to)`, Beleg.
 - `ShareClassEquivalence`: `security_id` → `base_security_id`, `ratio` (endliches `Decimal`
   > 0, kein float/bool) = **wirtschaftliche Ansprüche je Aktie relativ zu einer Basisaktie**,
   Zeitraum halboffen, Beleg. Die Basis selbst hat implizit 1 (kein Eintrag mit sich selbst).
@@ -80,20 +88,28 @@ eine Aktie heute hat. Maßgeblich ist allein der belegte wirtschaftliche Anspruc
 ## `economic_share_count(counts, mappings, equivalences, *, day, base_security_id)`
 
 Wert = Σ Anzahl × Verhältnis in Basisaktien, mit Formel, Eingaben (Member, Security,
-Fakt-ID, Anzahl, Verhältnis, Produkt) und Belegtexten. Zuordnung und Verhältnis müssen je
-**ein** Eintrag sein, der den Stichtag der Zahl und `day` abdeckt (ändert sich das Verhältnis
-dazwischen → nicht bewertbar). `not_assessable` mit `reason_code` und Grund bei:
-`conflict`, `missing_class` (eine Klasse des Dokuments ohne verwendbare Zahl – keine
-Teilsummen), `skipped_class_fact` (übersprungener Fakt mit Klassenachse oder unbekanntem
-Kontext am selben oder unbekanntem Stichtag, auch wenn die Klasse sonst gezählt ist),
-`no_count`, `mixed_instants`, `instant_after_day`, `unknown_member`
-(keine gültige Zuordnung), `missing_ratio` (fehlend/abgelaufen/andere Basis), `ambiguous`
-(widersprüchliche Zuordnungen/Verhältnisse, mehrere Konzepte). Einklassige Emittenten (nur
-Fakt ohne Dimension): Wert unverändert, Verhältnis 1 implizit dokumentiert. Gibt es Klassen,
-wird ein zusätzlicher Fakt ohne Dimension als Gesamtangabe betrachtet und nicht addiert;
-weicht er am selben Stichtag von der Summe der Klassen-Stückzahlen (nicht Äquivalente) ab,
-enthält das Ergebnis die Warnung `total_mismatch` (kein Fehler).
-Ergebnis unabhängig von der Reihenfolge der Zuordnungen und Verhältnisse.
+Fakt-ID, Anzahl, Verhältnis, Produkt) und Belegtexten.
+
+**Grundregel (M2.15a2):** `ok` nur, wenn die Klassen des Dokuments am Stichtag **genau** den
+Klassen der für CIK, Stichtag und `day` gültigen Zuordnungen entsprechen und jede Klasse
+genau einen verwendbaren Wert hat. Zuordnung und Verhältnis müssen je **ein** Eintrag sein,
+der Stichtag und `day` abdeckt (ändert sich das Verhältnis dazwischen → nicht bewertbar).
+`not_assessable` mit `reason_code` und Grund bei: `conflict`; `missing_class` (Klasse des
+Dokuments ohne verwendbare Zahl); `skipped_class_fact` (übersprungener Fakt mit Status
+`class`, `class_like` oder `unknown` am selben oder unbekanntem Stichtag – konservativ
+auch bei beliebiger URI der Klassenachse); `no_count`; `mixed_instants`;
+`instant_after_day`; `unknown_member` (Klasse ohne gültige Zuordnung); `mapping_mismatch`
+(gültig zugeordnete Klasse fehlt im Dokument; ohne Klassendimension nicht genau eine
+gültige Zuordnung, z. B. nur Gesamtangabe bei A/B/C-Zuordnung); `missing_ratio`
+(fehlend/abgelaufen/andere Basis); `ambiguous` (widersprüchliche Zuordnungen/Verhältnisse,
+mehrere Konzepte, gleiches Member in verschiedenen Namensräumen).
+
+Ohne Klassendimension (einklassig): genau eine gültige Zuordnung; ist deren Security die
+Basis, bleibt der Wert unverändert (Verhältnis 1 implizit dokumentiert), sonst gilt das
+belegte Verhältnis. Gibt es Klassen, wird ein zusätzlicher Fakt ohne Dimension als
+Gesamtangabe betrachtet und nicht addiert; weicht er am selben Stichtag von der Summe der
+Klassen-Stückzahlen ab, enthält das Ergebnis die Warnung `total_mismatch`. Ergebnis
+unabhängig von der Reihenfolge der Zuordnungen und Verhältnisse.
 
 ## Prüfung an den echten Spike-Dateien (Manager-Hilfe, nur lesen)
 
@@ -109,7 +125,7 @@ print([(c.class_member, c.value) for c in result.counts])
 # erwartet: CommonClassAMember 480476, CommonClassBMember 1403805594
 ```
 
-Beobachtet (lauf-1, Q3/2026): GOOGL A/B/C mit `scale=6` (B ohne `format`), V fünf Member
+Beobachtet (lauf-1, Q2 und Q3/2026, 32 Dokumente ohne übersprungene Fakten): GOOGL A/B/C mit `scale=6` (B ohne `format`), V fünf Member
 (A, B-1, B-2, B-3, C), F `CommonStockMember` + `CommonClassBMember`; Einklassige liefern
 einen Fakt ohne Dimension. Die CIK ist die des Emittenten (nicht das Accession-Präfix eines
 Filing-Agenten).
