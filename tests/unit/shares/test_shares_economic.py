@@ -1,0 +1,289 @@
+"""M2.15a: economic share count in base shares (hand expectations, complete coverage only)."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from research.shares import (
+    SHARES_VERSION,
+    ShareClassEquivalence,
+    ShareClassMapping,
+    ShareCountExtraction,
+    ShareEvidence,
+    economic_share_count,
+    parse_share_class_counts,
+)
+
+from .helpers import ACCESSION, CIK, class_context, context, document, fact, fixture_text
+
+A = "us-gaap:CommonClassAMember"
+B = "us-gaap:CommonClassBMember"
+BRK_CIK = "0001067983"
+BRK_ACCESSION = "0001193125-26-452412"
+DAY = date(2026, 11, 10)
+ECONOMIC = (
+    "Each share of Class B common stock possesses economic rights equal to "
+    "one-fifteen-hundredth (1/1,500) of the economic rights of a share of Class A common stock."
+)
+
+
+def _manual(note: str = "Test") -> ShareEvidence:
+    return ShareEvidence.manual(note)
+
+
+def _mapping(
+    member: str, security: str, cik: str = BRK_CIK, **kw: date | None
+) -> ShareClassMapping:
+    return ShareClassMapping(
+        cik=cik,
+        class_member=member,
+        security_id=security,
+        valid_from=kw.get("valid_from") or date(2000, 1, 1),
+        valid_to=kw.get("valid_to"),
+        evidence=_manual(f"Mapping {member}"),
+    )
+
+
+def _eq(
+    security: str,
+    base: str,
+    ratio: str,
+    valid_from: date = date(2000, 1, 1),
+    valid_to: date | None = None,
+    evidence: ShareEvidence | None = None,
+) -> ShareClassEquivalence:
+    return ShareClassEquivalence(
+        security_id=security,
+        base_security_id=base,
+        ratio=Decimal(ratio),
+        valid_from=valid_from,
+        valid_to=valid_to,
+        evidence=evidence or _manual(f"Verhältnis {security}"),
+    )
+
+
+def _brk() -> ShareCountExtraction:
+    return parse_share_class_counts(
+        fixture_text("brk_class_ab.htm"), accession=BRK_ACCESSION, cik=BRK_CIK
+    )
+
+
+BRK_MAPPINGS = (_mapping(A, "brk-a"), _mapping(B, "brk-b"))
+
+
+def test_brk_in_b_equivalents() -> None:
+    evidence = ShareEvidence.from_filing(
+        fixture_text("brk_class_ab.htm"), accession=BRK_ACCESSION, excerpt=ECONOMIC
+    )
+    result = economic_share_count(
+        _brk(),
+        BRK_MAPPINGS,
+        (_eq("brk-a", "brk-b", "1500", evidence=evidence),),
+        day=DAY,
+        base_security_id="brk-b",
+    )
+    assert result.status == "ok"
+    assert result.reason_code is None and result.reason is None
+    assert result.value == Decimal("2124519594")
+    assert result.version == SHARES_VERSION
+    assert result.base_security_id == "brk-b"
+    assert result.day == DAY and result.instant == date(2026, 10, 28)
+    assert [
+        (i.class_member, i.security_id, i.count, i.ratio, i.product) for i in result.inputs
+    ] == [
+        (A, "brk-a", Decimal("480476"), Decimal("1500"), Decimal("720714000")),
+        (B, "brk-b", Decimal("1403805594"), Decimal("1"), Decimal("1403805594")),
+    ]
+    assert [i.fact_id for i in result.inputs] == ["F_A", "F_B"]
+    assert "480476 × 1500" in result.formula and "2124519594" in result.formula
+    assert any(ECONOMIC in text and BRK_ACCESSION in text for text in result.evidence)
+
+
+def test_googl_scale_six_all_classes_equal() -> None:
+    extraction = parse_share_class_counts(
+        fixture_text("googl_scale6.htm"), accession="0001652044-26-000084", cik="1652044"
+    )
+    c_member = "goog:CapitalClassCMember"
+    mappings = [
+        _mapping(A, "googl", cik="1652044"),
+        _mapping(B, "goog-b", cik="1652044"),
+        _mapping(c_member, "goog", cik="1652044"),
+    ]
+    equivalences = [_eq("googl", "goog", "1"), _eq("goog-b", "goog", "1")]
+    result = economic_share_count(
+        extraction, mappings, equivalences, day=DAY, base_security_id="goog"
+    )
+    assert result.status == "ok"
+    assert result.value == Decimal("12294000000")
+
+
+def test_missing_ratio_for_one_class_is_not_assessable() -> None:
+    result = economic_share_count(_brk(), BRK_MAPPINGS, (), day=DAY, base_security_id="brk-b")
+    assert result.status == "not_assessable"
+    assert result.value is None
+    assert result.reason_code == "missing_ratio"
+    assert result.reason and "brk-a" in result.reason
+
+
+@pytest.mark.parametrize(
+    "equivalence",
+    [
+        _eq("brk-a", "brk-b", "1500", valid_to=date(2026, 11, 10)),  # expired on day (half-open)
+        _eq("brk-a", "brk-b", "1500", valid_from=date(2026, 11, 1)),  # does not cover the instant
+        _eq("brk-a", "brk-x", "1500"),  # other base
+        _eq("brk-x", "brk-b", "1500"),  # other security
+    ],
+)
+def test_expired_or_unrelated_ratio_is_not_assessable(equivalence: ShareClassEquivalence) -> None:
+    result = economic_share_count(
+        _brk(), BRK_MAPPINGS, (equivalence,), day=DAY, base_security_id="brk-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "missing_ratio")
+
+
+def test_dated_ratio_change_uses_ratio_valid_for_instant_and_day() -> None:
+    doc = document(
+        [
+            class_context("ca", A, instant="2026-10-29"),
+            class_context("cb", B, instant="2026-10-29"),
+        ],
+        [fact("f1", "ca", "100"), fact("f2", "cb", "10")],
+    )
+    extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
+    mappings = [_mapping(A, "v-a", cik=CIK), _mapping(B, "v-b1", cik=CIK)]
+    equivalences = [
+        _eq("v-b1", "v-a", "1.6", valid_from=date(2024, 1, 1), valid_to=date(2026, 6, 1)),
+        _eq("v-b1", "v-a", "1.5", valid_from=date(2026, 6, 1)),
+    ]
+    result = economic_share_count(
+        extraction, mappings, equivalences, day=DAY, base_security_id="v-a"
+    )
+    assert result.status == "ok"
+    assert result.value == Decimal("115")
+    # ratio changing between instant and day: no single dated ratio covers both
+    changing = [
+        _eq("v-b1", "v-a", "1.6", valid_from=date(2024, 1, 1), valid_to=date(2026, 11, 1)),
+        _eq("v-b1", "v-a", "1.5", valid_from=date(2026, 11, 1)),
+    ]
+    result = economic_share_count(extraction, mappings, changing, day=DAY, base_security_id="v-a")
+    assert (result.status, result.reason_code) == ("not_assessable", "missing_ratio")
+
+
+def test_overlapping_different_ratios_are_ambiguous() -> None:
+    equivalences = (_eq("brk-a", "brk-b", "1500"), _eq("brk-a", "brk-b", "1501"))
+    result = economic_share_count(
+        _brk(), BRK_MAPPINGS, equivalences, day=DAY, base_security_id="brk-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "ambiguous")
+
+
+def test_unknown_member_is_not_assessable() -> None:
+    result = economic_share_count(
+        _brk(),
+        (_mapping(B, "brk-b"),),
+        (_eq("brk-a", "brk-b", "1500"),),
+        day=DAY,
+        base_security_id="brk-b",
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "unknown_member")
+    assert result.reason and A in result.reason
+
+
+def test_mapping_of_other_cik_or_expired_is_unknown_member() -> None:
+    for mappings in (
+        (_mapping(A, "brk-a", cik="1"), _mapping(B, "brk-b")),
+        (_mapping(A, "brk-a", valid_to=date(2026, 11, 1)), _mapping(B, "brk-b")),
+    ):
+        result = economic_share_count(
+            _brk(), mappings, (_eq("brk-a", "brk-b", "1500"),), day=DAY, base_security_id="brk-b"
+        )
+        assert (result.status, result.reason_code) == ("not_assessable", "unknown_member")
+
+
+def test_conflict_is_not_assessable() -> None:
+    doc = document(
+        [class_context("ca", A), class_context("cb", B)],
+        [fact("f1", "ca", "1"), fact("f2", "ca", "2"), fact("f3", "cb", "3")],
+    )
+    extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
+    mappings = [_mapping(A, "x-a", cik=CIK), _mapping(B, "x-b", cik=CIK)]
+    result = economic_share_count(
+        extraction, mappings, [_eq("x-a", "x-b", "2")], day=DAY, base_security_id="x-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "conflict")
+
+
+def test_classes_with_different_instants_are_not_assessable() -> None:
+    doc = document(
+        [
+            class_context("ca", A, instant="2026-10-28"),
+            class_context("cb", B, instant="2026-10-29"),
+        ],
+        [fact("f1", "ca", "1"), fact("f2", "cb", "3")],
+    )
+    extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
+    mappings = [_mapping(A, "x-a", cik=CIK), _mapping(B, "x-b", cik=CIK)]
+    result = economic_share_count(
+        extraction, mappings, [_eq("x-a", "x-b", "2")], day=DAY, base_security_id="x-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "mixed_instants")
+
+
+def test_class_in_document_without_valid_count_blocks_partial_sum() -> None:
+    doc = document(
+        [class_context("ca", A), class_context("cb", B)],
+        [fact("f1", "ca", "one", fmt="ixt-sec:numwordsen"), fact("f2", "cb", "3")],
+    )
+    extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
+    mappings = [_mapping(A, "x-a", cik=CIK), _mapping(B, "x-b", cik=CIK)]
+    result = economic_share_count(
+        extraction, mappings, [_eq("x-a", "x-b", "2")], day=DAY, base_security_id="x-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "missing_class")
+    assert result.reason and A in result.reason
+
+
+def test_single_class_issuer_keeps_value_with_implicit_ratio_one() -> None:
+    doc = document([context("c0")], [fact("f1", "c0", "3,916,743,591")])
+    extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
+    result = economic_share_count(extraction, (), (), day=DAY, base_security_id="f")
+    assert result.status == "ok"
+    assert result.value == Decimal("3916743591")
+    assert [(i.class_member, i.ratio, i.security_id) for i in result.inputs] == [
+        (None, Decimal("1"), "f")
+    ]
+    assert "implizit" in result.formula
+
+
+def test_no_count_and_count_after_day_are_not_assessable() -> None:
+    empty = parse_share_class_counts(document([], []), accession=ACCESSION, cik=CIK)
+    result = economic_share_count(empty, (), (), day=DAY, base_security_id="f")
+    assert (result.status, result.reason_code) == ("not_assessable", "no_count")
+    later = parse_share_class_counts(
+        document([context("c0", instant="2026-12-01")], [fact("f1", "c0", "5")]),
+        accession=ACCESSION,
+        cik=CIK,
+    )
+    result = economic_share_count(later, (), (), day=DAY, base_security_id="f")
+    assert (result.status, result.reason_code) == ("not_assessable", "instant_after_day")
+
+
+def test_deterministic_regardless_of_input_order() -> None:
+    equivalences = [
+        _eq("brk-a", "brk-b", "1500", valid_to=date(2020, 1, 1)),
+        _eq("brk-a", "brk-b", "1500", valid_from=date(2020, 1, 1)),
+    ]
+    first = economic_share_count(
+        _brk(), BRK_MAPPINGS, equivalences, day=DAY, base_security_id="brk-b"
+    )
+    second = economic_share_count(
+        _brk(),
+        tuple(reversed(BRK_MAPPINGS)),
+        list(reversed(equivalences)),
+        day=DAY,
+        base_security_id="brk-b",
+    )
+    assert first.status == "ok" and first.value == Decimal("2124519594")
+    assert first == second
+    assert first.model_dump_json() == second.model_dump_json()
