@@ -28,8 +28,17 @@ IrOrigin = Literal["sec_filing", "manual"]
 KIND_PRIORITY: dict[str, int] = {"rss": 0, "sitemap": 1, "report_index": 2, "api": 3, "ir_home": 4}
 
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
-# Raw authority of "scheme://authority..." (checked before urlsplit lower-cases the host).
-_AUTHORITY = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://([^/?#]*)")
+# Special-use / non-public names (E95), compared as whole name or label suffix:
+# localhost (RFC 6761 6.3), local (RFC 6762 mDNS), home.arpa (RFC 8375), internal
+# (ICANN board resolution 2024-07-29, private-use TLD), localdomain (common resolver default).
+# RFC 2606 example names stay allowed (test fixtures). Single-label hosts are rejected too.
+SPECIAL_USE_SUFFIXES: tuple[str, ...] = (
+    "localhost",
+    "local",
+    "home.arpa",
+    "internal",
+    "localdomain",
+)
 # RFC 1035 2.3.4 / RFC 1123 2.1: label <= 63 octets, name <= 253 characters without root dot.
 MAX_LABEL_LENGTH = 63
 MAX_HOST_LENGTH = 253
@@ -359,18 +368,22 @@ def _check_host(netloc: str, hostname: str | None) -> str:
         raise ValueError("IR-URL-Host überschreitet die zulässige Länge")
     if _ends_in_number(host):
         raise ValueError("IR-URL-Host: letztes Label darf nicht numerisch sein")
+    if any(host == name or host.endswith("." + name) for name in SPECIAL_USE_SUFFIXES):
+        raise ValueError("IR-URL-Host ist reserviert oder nicht öffentlich")
+    if "." not in host:
+        raise ValueError("IR-URL-Host braucht mindestens einen Punkt (kein einlabeliger Name)")
     return host
 
 
 def normalize_ir_url(value: str) -> str:
     """https only, no credentials or confidential URL parts; canonical form."""
-    raw = value.strip()
-    if not raw or any(ch.isspace() for ch in raw):
-        raise ValueError("IR-URL ist leer oder enthält Leerzeichen")
-    authority = _AUTHORITY.match(raw)
-    if authority is not None and not authority.group(1).isascii():
-        # Checked on the raw text: str.lower() folds e.g. the Kelvin sign to ASCII "k".
-        raise ValueError("IR-URL-Host muss ASCII sein (IDN als Punycode xn--)")
+    # E95: only outer U+0020 spaces are trimmed (documented, tested); everything else is
+    # checked on the raw text, before urlsplit drops C0 or str.lower() folds the Kelvin sign.
+    raw = value.strip(" ")
+    if not raw.isascii():
+        raise ValueError("IR-URL muss ASCII sein (prozentkodiert, IDN als Punycode xn--)")
+    if not raw or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError("IR-URL ist leer oder enthält Leer- oder Steuerzeichen")
     parsed = _split_url(raw)
     if parsed is None:  # raised outside the except block: no cause/context with the input
         raise ValueError("IR-URL ist syntaktisch ungültig (Host oder Port)")

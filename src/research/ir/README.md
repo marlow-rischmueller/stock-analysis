@@ -17,6 +17,11 @@ keine vertraulich wirkenden Parameternamen (siehe unten). Normalisierung: Schema
 Host-Punkt und Port 443 entfernt, Fragment entfernt, Pfad kanonisch (siehe unten); die Query bleibt unverändert.
 
 ### Pfad und Host (M2.18c, Version 1.3)
+Rohtext zuerst (E95): außen werden nur Leerzeichen U+0020 entfernt (bisher dokumentiert und getestet); danach führen
+jedes Nicht-ASCII-Zeichen (auch in Pfad, Query, Fragment) sowie Leerzeichen und Steuerzeichen (C0 0x00–0x1F, DEL,
+C1 – auch Tab/Zeilenumbruch außen) an beliebiger Stelle zur Ablehnung, nie zu stillem Entfernen. Grund: `urlsplit`
+verwirft führende C0-Zeichen und `str.lower()` faltet z. B. das Kelvin-Zeichen zu `k`, beides würde Prüfungen
+umgehen; außerdem gibt es so je Adresse nur eine Identität (`/%C3%A4`, nicht `/ä`).
 Pfad (RFC 3986): zuerst Prozentkodierung normalisieren – Oktette nicht reservierter Zeichen (`A–Z a–z 0–9 - . _ ~`,
 §2.3) dekodieren (§6.2.2.2, z. B. `%7e` → `~`, `%2e` → `.`), alle übrigen Tripel mit großen Hex-Ziffern (§6.2.2.1,
 `%2f` → `%2F`); ungültige Tripel (`%zz`, `%2`) werden abgelehnt. Begründung: beide Schritte sind laut §6.2.2 für jede
@@ -37,7 +42,18 @@ Host: abgelehnt werden
   (kyrillisches `а`) und Faltungen (Kelvin-Zeichen → `k`, Vollbreite Ziffern → `127.0.0.1`) würden sonst verdeckt.
   Geprüft wird der Rohtext der Autorität vor dem Kleinschreiben;
 - Labels über 63 und Hosts über 253 Zeichen (ohne Punkt am Ende; RFC 1035 §2.3.4, RFC 1123 §2.1),
-  leere Labels (`example.com..`).
+  leere Labels (`example.com..`);
+- reservierte bzw. nicht öffentliche Namen (E95, `SPECIAL_USE_SUFFIXES`, ganzer Name oder Label-Endung, Groß/Klein und
+  Punkt am Ende egal): `localhost`/`*.localhost` (RFC 6761 §6.3), `.local` (RFC 6762), `.home.arpa` (RFC 8375),
+  `.internal` (ICANN-Beschluss 2024, privater TLD), `.localdomain` (verbreiteter Resolver-Standard); zulässig bleiben
+  `example.*` (RFC 2606, Testfixtures) und Namen wie `localhost.example.com`;
+- einlabelige Hosts (`intranet`, kein Punkt nach Entfernen des einen Punkts am Ende) – Suchdomänen würden sie intern
+  auflösen.
+
+**Pflicht für den späteren Abrufer (M2.10/M2.11, E95):** Der Namensfilter ersetzt keine Prüfung beim Abruf. Ein
+öffentlicher Name kann auf interne Adressen zeigen (DNS-Rebinding, interne Auflösung, Weiterleitungen). Der Abrufer
+muss die **aufgelöste IP** jeder Verbindung (auch nach Redirects) prüfen und private, Loopback-, Link-Local-, ULA-,
+CGNAT- und Metadaten-Adressen (z. B. `169.254.169.254`) ablehnen.
 Port: `0` und ungültige Ports (nicht numerisch, Vorzeichen, über 65535) werden abgelehnt; `443` entfällt.
 Abgesichert durch Tabellentests und eine kombinatorische Prüfung mit festem Seed (`test_ir_url_host_path.py`):
 Normalisierung idempotent, angenommene URLs ohne IP-Host, mit gültigem Port und ohne Punktsegmente, alle
@@ -52,7 +68,8 @@ Normalisierung je Name: Prozent-Dekodierung (`+` als Leerzeichen, Formularkodier
 Runden; ist der Name danach noch weiter dekodierbar, wird abgelehnt. Dann Unicode-NFKC (Vollbreite `ｔｏｋｅｎ` → `token`),
 Namen mit Steuerzeichen (C0, DEL, C1) nach Dekodierung werden immer abgelehnt (`tok%00en`, `pa%00ge`). Namen, die
 nach NFKC noch Nicht-ASCII-Zeichen enthalten, werden immer abgelehnt (Homoglyphen, die NFKC nicht faltet, z. B.
-kyrillisches `о`, `İ`; Manager-Entscheidung, kein Restrisiko; Vollbreite `ｐａｇｅ` → `page` bleibt gültig). Dann
+kyrillisches `о`, `İ`; Manager-Entscheidung, kein Restrisiko; Vollbreite `ｐａｇｅ` → `page` bleibt prozentkodiert gültig; seit E95 sind
+Nicht-ASCII-Namen nur prozentkodiert möglich, roh lehnt bereits die Rohtextprüfung ab). Dann
 Zerlegung in Token zeichenweise (ohne Regex-Ersetzungen) an jedem nicht alphanumerischen Zeichen, an camelCase-
 und Akronymgrenzen (`AWSAccessKeyId` → aws, access, key, id; `XAmzSignature` → x, amz, signature) und an
 Buchstabe/Ziffer-Grenzen (`sigV4` → sig, v, 4), danach `casefold`. Der **zusammengefügte Name** ist die
@@ -192,7 +209,8 @@ wenn `recorded_at` davor liegt.
 
 ### Versionsänderung 1.2 → 1.3
 1.3 ändert die gespeicherte URL-Identität (kanonischer Pfad, ein Host-Punkt) und lehnt zusätzlich IP-/numerische/
-Nicht-ASCII-Hosts, überlange Namen, Port 0, ungültige Prozentkodierung und `\` ab; `add` prüft die Firma;
+Nicht-ASCII-Hosts, überlange Namen, Port 0, ungültige Prozentkodierung und `\` ab, außerdem (E95) Steuer-/Leerzeichen
+und rohes Nicht-ASCII an beliebiger Stelle, reservierte und einlabelige Hosts; `add` prüft die Firma;
 `IrCoverage` erhält `retroactively_removed_count`. Gespeicherte 1.2-Payloads sind nicht mehr lesbar
 (`IrRegistryError`); bisher gibt es keine Produktivdaten, eine Migration entfällt.
 
