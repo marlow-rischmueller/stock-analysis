@@ -411,13 +411,21 @@ def test_without_predecessor_submissions_and_existing_link_no_invented_start(rep
 
 
 def test_confirm_successor_company_creates_company_link(repository):
-    confirm(repository, kind="successor_company", issuer_id="holdings", predecessor_issuer_id="emc")
+    confirm(
+        repository,
+        kind="successor_company",
+        issuer_id="holdings",
+        predecessor_issuer_id="emc",
+        link_kind="reorganization",
+    )
     assert repository.company_links("holdings") == (
         CompanyLink(
             predecessor_id="emc",
             successor_id="holdings",
             reason=repository.company_links("holdings")[0].reason,
             origin="official_filing",
+            kind="reorganization",
+            effective_on=EVENT,
         ),
     )
     assert "0001193125-26-291990" in repository.company_links("holdings")[0].reason
@@ -437,10 +445,16 @@ def test_confirm_successor_company_creates_company_link(repository):
 
 
 def test_successor_company_requires_distinct_predecessor_issuer(repository):
-    with pytest.raises(ValueError):
-        confirm(repository, kind="successor_company", issuer_id="holdings")
-    with pytest.raises(ValueError):
-        confirm(repository, kind="successor_company", issuer_id="x", predecessor_issuer_id="x")
+    with pytest.raises(ValueError, match="Vorgänger-Emittent"):
+        confirm(repository, kind="successor_company", issuer_id="holdings", link_kind="merger")
+    with pytest.raises(ValueError, match="Vorgänger-Emittent"):
+        confirm(
+            repository,
+            kind="successor_company",
+            issuer_id="x",
+            predecessor_issuer_id="x",
+            link_kind="merger",
+        )
 
 
 def test_ambiguous_candidate_needs_explicit_choice_from_options(repository):
@@ -580,3 +594,282 @@ def test_attribute_fragment_only_in_raw_html_is_no_evidence(repository):
     with pytest.raises(ValueError, match="Auszug"):
         confirm(repository, document=document(excerpt=fragment))
     assert repository.issuer_cik_links("xom") == ()
+
+
+# --- M2.14b2a2: N3 sichtbarer Text, N4 periodische Formulare, CompanyLink-Art ---
+
+VISIBLE_NOTE = (
+    "<div>1. Basis of Financial Statement Preparation. The Corporation completed a "
+    "redomiciliation merger effective July 1, 2026.</div>"
+)
+
+
+def html_doc(body, head="<head><title>Holdings 10-Q</title></head>"):
+    return f"<html>{head}<body>{body}</body></html>"
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        f"<ix:header><ix:hidden><ix:nonNumeric name='x'>{EXCERPT}</ix:nonNumeric>"
+        "</ix:hidden></ix:header>",
+        f"<ix:hidden>{EXCERPT}</ix:hidden>",
+        f'<div style="display:none"><p>{EXCERPT}</p></div>',
+        f'<div style="color: red; DISPLAY : None ;"><span>{EXCERPT}</span></div>',
+        f'<div style="display:none"><div><br/>x</div><span>{EXCERPT}</span></div>',
+        f"<!-- draft: a > b; {EXCERPT} -->",
+        f"<!-- {EXCERPT} > -->",
+        f"<script>var s = '{EXCERPT}'; if (a > b) {{}}</script>",
+        f"<style>/* {EXCERPT} */ p > span {{}}</style>",
+    ],
+    ids=[
+        "ix_header_hidden",
+        "ix_hidden",
+        "display_none",
+        "display_none_spacing_case",
+        "display_none_nested",
+        "comment_with_gt",
+        "comment_gt_at_end",
+        "script",
+        "style",
+    ],
+)
+def test_excerpt_only_in_invisible_content_is_no_evidence(repository, hidden):
+    text = html_doc(VISIBLE_NOTE + hidden + "<div>Further notes follow.</div>")
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(repository, document=document(document_text=text))
+    assert repository.issuer_cik_links("xom") == ()
+
+
+@pytest.mark.parametrize(
+    "head",
+    [f"<head><title>{EXCERPT}</title></head>", f"<title>{EXCERPT}</title>"],
+    ids=["head_title", "title_without_head"],
+)
+def test_excerpt_only_in_head_title_is_no_evidence(repository, head):
+    text = html_doc(VISIBLE_NOTE, head=head)
+    with pytest.raises(ValueError, match="Auszug"):
+        confirm(repository, document=document(document_text=text))
+    assert repository.issuer_cik_links("xom") == ()
+
+
+def test_visible_excerpt_in_inline_xbrl_document_is_official_filing(repository):
+    text = html_doc(
+        '<div style="display:none"><ix:header><ix:hidden>secret</ix:hidden></ix:header></div>'
+        "<!-- a > b -->"
+        + VISIBLE_NOTE
+        + "<div><ix:nonNumeric name='us-gaap:Basis'>Holdings became the successor "
+        "registrant of EMC&#8217;s common stock\n pursuant to "
+        "<b>Rule</b>&#160;12g-3(a)</ix:nonNumeric> under the Exchange Act.</div>"
+    )
+    confirm(repository, document=document(document_text=text))
+    links = repository.issuer_cik_links("xom")
+    assert {link.origin for link in links} == {"official_filing"}
+    assert "12g-3(a)" in links[1].evidence
+
+
+def test_visible_text_after_closed_hidden_block_still_counts(repository):
+    text = html_doc(
+        '<div style="display:none"><div><p>hidden</p></div></div>'
+        f"<script>x = 1 > 0;</script><p>{EXCERPT}</p>"
+    )
+    confirm(repository, document=document(document_text=text))
+    assert {link.origin for link in repository.issuer_cik_links("xom")} == {"official_filing"}
+
+
+def pred_submissions(rows):
+    """Vorgänger-submissions aus (Accession, Form, Filing-Tag, Periodenende)."""
+    return parsed(
+        {
+            "cik": PRED,
+            "name": "Predecessor",
+            "filings": {
+                "recent": {
+                    "accessionNumber": [row[0] for row in rows],
+                    "form": [row[1] for row in rows],
+                    "filingDate": [row[2] for row in rows],
+                    "reportDate": [row[3] for row in rows],
+                    "acceptanceDateTime": ["" for _ in rows],
+                    "primaryDocument": ["doc.htm" for _ in rows],
+                },
+                "files": [],
+            },
+        },
+        PRED,
+    )
+
+
+@pytest.mark.parametrize(
+    ("form", "filed", "period"),
+    [
+        ("10-KT", "2026-09-15", "2026-08-31"),
+        ("10-QT", "2026-09-15", "2026-08-31"),
+        ("10-KT/A", "2026-10-15", "2026-08-31"),
+        ("10-QT/A", "2026-10-15", "2026-08-31"),
+        ("10-Q/A", "2026-11-20", "2026-09-30"),
+        ("10-K/A", "2027-03-20", "2026-12-31"),
+    ],
+)
+def test_transition_and_amended_report_after_event_prevents_signal_b(form, filed, period):
+    pred = add_row(
+        load("predecessor_submissions.json"), "0000034088-26-000150", form, filed, period
+    )
+    result = derive_succession_candidates([successor()], predecessors=[parsed(pred, PRED)])
+    assert result.candidates[0].predecessor_cik is None
+    assert result.candidates[0].signals == ()
+
+
+def test_amendment_after_event_for_earlier_period_keeps_signal_b():
+    pred = add_row(
+        load("predecessor_submissions.json"),
+        "0000034088-26-000151",
+        "10-K/A",
+        "2026-08-20",
+        "2025-12-31",
+    )
+    result = derive_succession_candidates([successor()], predecessors=[parsed(pred, PRED)])
+    assert result.candidates[0].predecessor_cik == PRED
+
+
+def test_transition_report_before_event_counts_as_periodic():
+    # Nur ein 10-KT (Umstellung des Geschäftsjahres) vor dem Ereignis: Signal (b).
+    pred = pred_submissions([("0000034088-26-000060", "10-KT", "2026-05-15", "2026-03-31")])
+    (candidate,) = derive_succession_candidates([successor()], predecessors=[pred]).candidates
+    assert candidate.predecessor_cik == PRED
+    assert [s.kind for s in candidate.signals] == ["periodic_reports_ended"]
+
+
+ANNUAL_ONLY = [
+    ("0000034088-24-000010", "10-K", "2024-11-20", "2024-09-04"),
+    # Geschäftsjahresende 2025-09-04 = 300 Tage vor dem Ereignis 2026-07-01.
+    ("0000034088-25-000010", "10-K", "2025-11-20", "2025-09-04"),
+]
+
+
+def test_annual_only_filer_with_fiscal_year_end_300_days_before_event_has_signal_b():
+    pred = pred_submissions(ANNUAL_ONLY)
+    (candidate,) = derive_succession_candidates([successor()], predecessors=[pred]).candidates
+    assert candidate.predecessor_cik == PRED
+    (signal,) = candidate.signals
+    assert signal.kind == "periodic_reports_ended"
+    assert any("0000034088-25-000010" in item for item in signal.evidence)
+
+
+def test_quarterly_filer_with_last_period_300_days_before_event_has_no_signal_b():
+    rows = [
+        ("0000034088-25-000005", "10-K", "2025-02-20", "2024-12-31"),
+        ("0000034088-25-000010", "10-Q", "2025-10-20", "2025-09-04"),
+    ]
+    result = derive_succession_candidates([successor()], predecessors=[pred_submissions(rows)])
+    assert result.candidates[0].predecessor_cik is None
+
+
+def test_annual_only_gap_boundary_465_days_and_configurable():
+    # 2025-03-23 liegt 465 Tage, 2025-03-22 466 Tage vor dem Ereignis 2026-07-01.
+    inside = pred_submissions([("0000034088-25-000001", "10-K", "2025-05-01", "2025-03-23")])
+    outside = pred_submissions([("0000034088-25-000001", "10-K", "2025-05-01", "2025-03-22")])
+    assert (
+        derive_succession_candidates([successor()], predecessors=[inside])
+        .candidates[0]
+        .predecessor_cik
+        == PRED
+    )
+    assert (
+        derive_succession_candidates([successor()], predecessors=[outside])
+        .candidates[0]
+        .predecessor_cik
+        is None
+    )
+    strict = derive_succession_candidates(
+        [successor()], predecessors=[pred_submissions(ANNUAL_ONLY)], max_annual_gap_days=299
+    )
+    assert strict.candidates[0].predecessor_cik is None
+    with pytest.raises(ValueError):
+        derive_succession_candidates([successor()], max_annual_gap_days=-1)
+
+
+def test_old_quarterly_report_outside_annual_window_does_not_make_series_quarterly():
+    rows = [("0000034088-23-000001", "10-Q", "2023-11-01", "2023-09-30"), *ANNUAL_ONLY]
+    result = derive_succession_candidates([successor()], predecessors=[pred_submissions(rows)])
+    assert result.candidates[0].predecessor_cik == PRED
+
+
+def confirm_company(repository, **changes):
+    values = dict(
+        kind="successor_company",
+        issuer_id="holdings",
+        predecessor_issuer_id="emc",
+        link_kind="reorganization",
+    )
+    return confirm(repository, **(values | changes))
+
+
+def test_successor_company_link_carries_kind_and_effective_on_roundtrip(repository):
+    models = confirm_company(repository)
+    (link,) = repository.company_links("holdings")
+    assert (link.predecessor_id, link.successor_id) == ("emc", "holdings")
+    assert (link.kind, link.effective_on, link.origin) == (
+        "reorganization",
+        EVENT,
+        "official_filing",
+    )
+    assert link in models
+    assert repository.company_links("emc") == (link,)
+
+
+def test_successor_company_effective_on_follows_overridden_cutover(repository):
+    confirm_company(
+        repository,
+        link_kind="merger",
+        effective_date=date(2026, 7, 2),
+        effective_date_reason="Wirksamkeit laut Note 1 am Folgetag",
+    )
+    (link,) = repository.company_links("holdings")
+    assert (link.kind, link.effective_on) == ("merger", date(2026, 7, 2))
+    links = repository.issuer_cik_links("emc") + repository.issuer_cik_links("holdings")
+    segments = history_segments("holdings", links, repository.company_links("holdings"), [])
+    assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
+        (0, "emc", "start"),
+        (1, "holdings", "merger"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind", ["merger", "spin_off", "split_up", "absorption", "reorganization", "other"]
+)
+def test_successor_company_accepts_each_structure_kind(repository, kind):
+    confirm_company(repository, link_kind=kind)
+    assert repository.company_links("holdings")[0].kind == kind
+
+
+def test_successor_company_requires_explicit_link_kind_without_default(repository):
+    with pytest.raises(ValueError, match="Art"):
+        confirm(
+            repository,
+            kind="successor_company",
+            issuer_id="holdings",
+            predecessor_issuer_id="emc",
+        )
+    with pytest.raises(ValueError, match="Art"):
+        confirm_company(repository, link_kind=None)
+    with pytest.raises(ValueError, match="Art"):
+        confirm_company(repository, link_kind="fusion")
+    assert repository.company_links("holdings") == ()
+    assert repository.issuer_cik_links("emc") == ()
+
+
+def test_cik_change_rejects_link_kind_and_writes_no_company_link(repository):
+    with pytest.raises(ValueError, match="Art"):
+        confirm(repository, link_kind="merger")
+    assert repository.issuer_cik_links("xom") == ()
+    confirm(repository)
+    assert repository.company_links("xom") == ()
+
+
+def test_successor_company_repeat_idempotent_other_kind_is_error(repository):
+    first = confirm_company(repository)
+    assert confirm_company(repository) == first
+    with pytest.raises(ValueError):
+        confirm_company(repository, link_kind="merger")
+    (link,) = repository.company_links("holdings")
+    assert link.kind == "reorganization"
