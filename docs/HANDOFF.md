@@ -8,6 +8,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 12:25 Review 2 M2.18a2 FREIGABE → Merge e648987 (E81); volle Suite develop 22b9d28: 1123 grün. ca. 12:28 M2.14b2a Implementierung gestartet (Subagent, Worktree `.local/worktrees/M2.14b2a`).
 - ca. 12:30 **Blocker M2.8:** Installation `fastapi==0.165.2 uvicorn==0.56.0 httpx==0.29.0` in `.venv` vom Berechtigungssystem abgelehnt → Nutzer muss installieren (`! .venv/Scripts/python.exe -m pip install "fastapi==0.165.2" "uvicorn==0.56.0" "httpx==0.29.0"`) oder Regel freigeben. M2.8 geparkt, Weiterarbeit M2.18b/c, M2.14b2b, M2.15.
 - 12:3x–13:0x M2.14b2a: Impl., Review 1 KEINE FREIGABE, fix-1, Review 2 KEINE FREIGABE → geparkt (Tag `sicherung/M2.14b2a-nach-review-2`), Grundsatz E83 (Art/Stichtag am CompanyLink), neu geschnitten. M2.14b2c Implementierung läuft (Worktree `.local/worktrees/M2.14b2c`); danach M2.14b2a2, M2.18b (Migration 0008), M2.18c, M2.15a.
+- M2.14b2c: Impl., Review 1 KEINE FREIGABE (B1 hoch: Fortbestand nur am Abschnitt geprüft), fix-1 (Tag `sicherung/M2.14b2c-vor-review-2`), Review 2 läuft.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
