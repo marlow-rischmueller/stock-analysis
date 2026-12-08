@@ -67,7 +67,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M2.14b2a | SEC-Nachfolge ableiten/bestätigen + Segmentregeln | (E80) | K | M2.14b1 | geparkt: 2 Reviews ohne Freigabe (E26, E83), Branch `feature/M2.14b2a-succession`, Tag `sicherung/M2.14b2a-nach-review-2` (**Impl. und Reviews Claude-Subagent statt Codex, E79**); neu geschnitten in M2.14b2a2/M2.14b2c |
 | M2.14b2a2 | SEC-Nachfolge (neu geschnitten) | Nur Ableitung/Bestätigung aus geparktem Branch + N3/N4 (E83), history_segments unverändert | K | M2.14b1 | offen |
 | M2.14b2c | Strukturereignisse am CompanyLink | (E83) | K | M2.14b1 | geparkt: 2 Reviews ohne Freigabe (E26, E84), Tag `sicherung/M2.14b2c-nach-review-2` (**Impl. und Reviews Claude-Subagent statt Codex, E79**) |
-| M2.14b2d | Strukturereignisse, Positivregel | Vertrag 1.2.0/Migration 0007 übernommen, `history_segments` nach Positivregel E84, erschöpfende Orakelprüfung | K | M2.14b1 | läuft (**Claude-Subagent statt Codex, E79**) |
+| M2.14b2d | Strukturereignisse, Positivregel | Vertrag 1.2.0/Migration 0007 übernommen, `history_segments` nach Positivregel E84, erschöpfende Orakelprüfung | K | M2.14b1 | FERTIG 375f119 (**Impl. und Reviews Claude-Subagent statt Codex, E79**; Review 1 KEINE, Review 2 FREIGABE; E84–E87) |
 | M2.14b2b | Identität in Faktenreihen | Normalisierung/Qualität je Historienreihe über CIK-Wechsel, sichtbare Lücke ohne Vergleichbarkeit, XOM-Fall (E80) | K | M2.14b2a | offen |
 | M2.15a | Aktienzahl je Klasse (Kern) | iXBRL-Parser dei-Aktienzahl je ClassOfStockAxis, Verträge Klassenzuordnung/belegte wirtschaftliche Gleichwertigkeit, reine Summenfunktion (E82) | K | M2.14a | offen |
 | M2.15b | Aktienzahl je Klasse (Integration) | Persistenz, Anwendung in Normalisierung/Qualität, Bewertungssperre aufheben nur mit Beleg (E82) | K | M2.15a, M2.14b2b | offen |
@@ -97,6 +97,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | F10 | Ollama-PC derzeit nicht erreichbar (E56) | KI-Läufe nicht möglich | Nutzer stellt bereit |
 | F13 | IR-URL: Ablaufregel nicht für Matrix-Parameter (`/x;h=abc;e=1`), Name `expiration` fehlt; Komposita mit Token `e` (z. B. `eDocs`) werden abgelehnt, README nennt das nicht ausdrücklich (M2.18a2-Review 2, gering) | Lücke nur in Namensliste, CDNs signieren über Query; Fehlablehnung für Registry-Arten vertretbar | Nachtrag mit nächster IR-Änderung (M2.18c-Folgepaket) |
 | F14 | Identität: offene `IssuerCikLink` lässt sich append-only nicht beenden (Bestätigung einer späteren Nachfolge scheitert mit Fehler); `absorption` nicht von „Abspaltung, später beendet“ unterscheidbar; Signal (b) ohne Höchstgrenze (M2.14b2a-Bericht) | sicherer Fehler, keine Falschverknüpfung | Korrekturverfahren mit M2.14b2b/M2.10 |
+| F15 | README Identitätsmodell: Zusatzregel „undatierter Link aus p“ verweist auf E85(3) statt E86 (M2.14b2d-Review 2, gering) | nur Doku | mit nächster Domänenänderung (M2.14b2a2/b2b) |
 | F11 | Restordner alter Worktrees (BEREINIGUNG) | nur Speicher | manuell nach Neustart |
 
 ## v0.3 – Fundamentalanalyse

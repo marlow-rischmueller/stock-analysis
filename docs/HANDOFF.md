@@ -10,6 +10,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 12:3x–13:0x M2.14b2a: Impl., Review 1 KEINE FREIGABE, fix-1, Review 2 KEINE FREIGABE → geparkt (Tag `sicherung/M2.14b2a-nach-review-2`), Grundsatz E83 (Art/Stichtag am CompanyLink), neu geschnitten. M2.14b2c Implementierung läuft (Worktree `.local/worktrees/M2.14b2c`); danach M2.14b2a2, M2.18b (Migration 0008), M2.18c, M2.15a.
 - M2.14b2c: Impl., Review 1 KEINE FREIGABE (B1 hoch: Fortbestand nur am Abschnitt geprüft), fix-1 (Tag `sicherung/M2.14b2c-vor-review-2`), Review 2 läuft.
 - M2.14b2c Review 2 KEINE FREIGABE (N1 hoch) → geparkt (Tag `sicherung/M2.14b2c-nach-review-2`), Positivregel E84; M2.14b2d Implementierung läuft (Worktree `.local/worktrees/M2.14b2d`).
+- M2.14b2d: Review 1 KEINE (B1/B2 aus Auftragstext → E85), fix-1, Review 2 FREIGABE → Merge 375f119 (E87), Suite 1187 grün. Nächstes: M2.14b2a2.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
