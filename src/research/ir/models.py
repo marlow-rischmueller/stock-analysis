@@ -325,10 +325,32 @@ class IrSource(IrModel):
                 raise ValueError("Verifikation benötigt Zeitpunkt, 'manual' und Notiz")
         elif self.verified_at is not None or self.verified_by is not None:
             raise ValueError("Verifikationsangaben nur bei Status verified")
+        if self.verified_at is not None and self.verified_at > self.recorded_at:
+            # E76: verified_at is the real check time; it cannot lie after recording.
+            raise ValueError("Prüfzeitpunkt liegt nach dem Erfassungszeitpunkt")
         return self
 
     def valid_on(self, day: date) -> bool:
         return self.valid_from <= day and (self.valid_to is None or day < self.valid_to)
+
+
+class IrQueryMode(StrEnum):
+    """Point-in-time query modes (M2.18b, E76); see README.
+
+    AS_KNOWN_AT: only events recorded up to the end of the day (UTC) - reproduces
+    earlier analyses; default for automatic runs. AS_VALID_ON: business validity from
+    the most recent knowledge; sources recorded later are flagged ``retroactive``.
+    """
+
+    AS_KNOWN_AT = "as_known_at"
+    AS_VALID_ON = "as_valid_on"
+
+
+class IrSourceOnDay(IrSource):
+    """Derived (never stored) view: the state of one source on a query day."""
+
+    mode: IrQueryMode
+    retroactive: bool = False
 
 
 class IrCoverageStatus(StrEnum):
@@ -346,3 +368,5 @@ class IrCoverage(IrModel):
     day: date
     status: IrCoverageStatus
     source_count: int
+    mode: IrQueryMode = IrQueryMode.AS_KNOWN_AT
+    retroactive_count: int = 0

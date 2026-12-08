@@ -6,8 +6,10 @@ from .models import (
     IrCoverage,
     IrCoverageStatus,
     IrInputError,
+    IrQueryMode,
     IrSource,
     IrSourceKind,
+    IrSourceOnDay,
     IrSourceStatus,
     normalize_ir_url,
 )
@@ -19,10 +21,12 @@ __all__ = [
     "IrCoverage",
     "IrCoverageStatus",
     "IrInputError",
+    "IrQueryMode",
     "IrRegistry",
     "IrRegistryError",
     "IrSource",
     "IrSourceKind",
+    "IrSourceOnDay",
     "IrSourceStatus",
     "normalize_ir_url",
 ]

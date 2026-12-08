@@ -1,7 +1,7 @@
 """IR registry on the owning WriterService; append-only history, no fetching."""
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TypeVar
 
 import duckdb
@@ -12,7 +12,9 @@ from .models import (
     KIND_PRIORITY,
     IrCoverage,
     IrCoverageStatus,
+    IrQueryMode,
     IrSource,
+    IrSourceOnDay,
     IrSourceStatus,
     normalize_ir_url,
 )
@@ -72,6 +74,40 @@ def _order(source: IrSource) -> tuple[int, str]:
     return KIND_PRIORITY[source.kind], source.url
 
 
+def _day_end(day: date) -> datetime:
+    """Exclusive end of the query day in UTC: events recorded before it are known."""
+    return datetime.combine(day + timedelta(days=1), time(0), tzinfo=UTC)
+
+
+def _periods(history: list[IrSource]) -> list[list[IrSource]]:
+    """Split one URL's history (sequence order) into periods: add ... retire."""
+    periods: list[list[IrSource]] = []
+    for item in history:
+        if not periods or periods[-1][-1].status == "retired":
+            periods.append([])
+        periods[-1].append(item)
+    return periods
+
+
+def _state_on(period: list[IrSource], day: date, mode: IrQueryMode) -> tuple[IrSource, bool] | None:
+    """State of one period on day, or None; the flag marks retroactive knowledge (E76)."""
+    end = _day_end(day)
+    known = [item for item in period if item.recorded_at < end]
+    if mode is IrQueryMode.AS_KNOWN_AT:
+        if not known or known[-1].status == "retired" or not known[-1].valid_on(day):
+            return None
+        return known[-1], False
+    if not period[-1].valid_on(day):  # business validity from the most recent knowledge
+        return None
+    if known:
+        state = known[-1]  # status as recorded up to the day
+        if state.status == "retired":
+            return None
+        return state, not state.valid_on(day)
+    usable = [item for item in period if item.status != "retired"]
+    return (usable[-1], True) if usable else None
+
+
 class IrRegistry:
     def __init__(self, writer: WriterService) -> None:
         self.writer = writer
@@ -114,8 +150,12 @@ class IrRegistry:
         at: datetime,
         note: str | None = None,
         valid_to: date | None = None,
+        verified_at: datetime | None = None,
     ) -> IrSource:
+        """Append a status event; ``at`` is the recording time (never backdated),
+        ``verified_at`` the real check time (default ``at``, only for verified, <= at)."""
         normalized = normalize_ir_url(url)
+        verified = status == "verified"
 
         def operation(db: duckdb.DuckDBPyConnection) -> IrSource:
             history = _rows(db, company_id, normalized)
@@ -126,7 +166,6 @@ class IrRegistry:
                 raise IrRegistryError("stillgelegte Quelle; neu anlegen statt ändern")
             if current.status == status:
                 raise IrRegistryError("Status unverändert")
-            verified = status == "verified"
             updated: IrSource | None = None
             try:
                 updated = IrSource.model_validate(
@@ -135,7 +174,7 @@ class IrRegistry:
                         "status": status,
                         "note": note,
                         "recorded_at": at,
-                        "verified_at": at if verified else None,
+                        "verified_at": (verified_at or at) if verified else verified_at,
                         "verified_by": "manual" if verified else None,
                         "valid_to": valid_to if valid_to is not None else current.valid_to,
                     }
@@ -165,18 +204,50 @@ class IrRegistry:
         """Latest state per URL, including retired ones, ordered by priority."""
         return tuple(sorted(_latest(list(self.history(company_id))).values(), key=_order))
 
-    def _live(self, company_id: str, day: date) -> list[IrSource]:
-        return [s for s in self.current(company_id) if s.status != "retired" and s.valid_on(day)]
+    def _live(self, company_id: str, day: date, mode: IrQueryMode) -> list[IrSourceOnDay]:
+        """State per URL on day from the event history (not the current state).
+
+        A URL may have several periods (re-add after retire); at most one result per
+        URL: a period known on the day wins over a retroactive one, then the later period.
+        """
+        mode = IrQueryMode(mode)
+        by_url: dict[str, list[IrSource]] = {}
+        for item in self.history(company_id):  # sequence order (deterministic)
+            by_url.setdefault(item.url, []).append(item)
+        result: list[IrSourceOnDay] = []
+        for history in by_url.values():
+            best: tuple[IrSource, bool] | None = None
+            for period in _periods(history):
+                state = _state_on(period, day, mode)
+                if state is not None and (best is None or best[1] or not state[1]):
+                    best = state
+            if best is not None:
+                result.append(
+                    IrSourceOnDay.model_validate(
+                        best[0].model_dump() | {"mode": mode, "retroactive": best[1]}
+                    )
+                )
+        return sorted(result, key=_order)
 
     def active_sources(
-        self, company_id: str, day: date, *, include_unverified: bool = False
-    ) -> tuple[IrSource, ...]:
-        """Usable sources on day: verified (optionally unverified), never broken/retired."""
-        allowed = {"verified", "unverified"} if include_unverified else {"verified"}
-        return tuple(s for s in self._live(company_id, day) if s.status in allowed)
+        self,
+        company_id: str,
+        day: date,
+        *,
+        include_unverified: bool = False,
+        mode: IrQueryMode = IrQueryMode.AS_KNOWN_AT,
+    ) -> tuple[IrSourceOnDay, ...]:
+        """Usable sources on day: verified (optionally unverified), never broken/retired.
 
-    def coverage(self, company_id: str, day: date) -> IrCoverage:
-        live = self._live(company_id, day)
+        Default ``as_known_at`` keeps automatic runs reproducible (E76).
+        """
+        allowed = {"verified", "unverified"} if include_unverified else {"verified"}
+        return tuple(s for s in self._live(company_id, day, mode) if s.status in allowed)
+
+    def coverage(
+        self, company_id: str, day: date, *, mode: IrQueryMode = IrQueryMode.AS_KNOWN_AT
+    ) -> IrCoverage:
+        live = self._live(company_id, day, mode)
         statuses = {s.status for s in live}
         if "verified" in statuses:
             status = IrCoverageStatus.VERIFIED
@@ -186,4 +257,11 @@ class IrRegistry:
             status = IrCoverageStatus.BROKEN
         else:
             status = IrCoverageStatus.NONE
-        return IrCoverage(company_id=company_id, day=day, status=status, source_count=len(live))
+        return IrCoverage(
+            company_id=company_id,
+            day=day,
+            status=status,
+            source_count=len(live),
+            mode=IrQueryMode(mode),
+            retroactive_count=sum(s.retroactive for s in live),
+        )

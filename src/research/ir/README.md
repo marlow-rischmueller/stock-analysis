@@ -10,7 +10,7 @@ IR-Dokumente folgt später und nur nach Freigabe (E09/E23).
 bei `sec_filing` Pflicht-`origin_reference`, z. B. Accession), `valid_from`/`valid_to`
 (halboffen `[von, bis)`), `verified_at`/`verified_by` (`manual`), `note`, `recorded_at` (UTC).
 `verified` verlangt Zeitpunkt, `manual` und nicht leere Notiz; andere Status tragen keine
-Verifikationsangaben.
+Verifikationsangaben. Seit M2.18b gilt `verified_at <= recorded_at` (E76).
 
 URL-Regeln (`normalize_ir_url`): nur `https`, Host Pflicht, keine Zugangsdaten (`user@`),
 keine vertraulich wirkenden Parameternamen (siehe unten). Normalisierung: Schema/Host klein, abschließender
@@ -106,14 +106,40 @@ URL neu angelegt werden. Regeln werden unter dem Batch-Lock des `WriterService` 
 bei Verstoß `IrRegistryError`, nichts wird geschrieben.
 
 ## Funktionen (`IrRegistry(writer)`)
-- `add(source)` – Start mit `unverified` oder `verified`.
-- `update_status(company_id, url, status, at=, note=, valid_to=)` – kein Wechsel aus `retired`,
-  kein unveränderter Status, Zeitpunkt nicht vor dem letzten Eintrag.
+- `add(source)` – Start mit `unverified` oder `verified`; nach `retire` beginnt ein neuer Zeitraum,
+  `recorded_at` nicht vor dem letzten Ereignis derselben Quelle.
+- `update_status(company_id, url, status, at=, note=, valid_to=, verified_at=None)` – kein Wechsel aus
+  `retired`, kein unveränderter Status, `at` (= `recorded_at`) nicht vor dem letzten Eintrag;
+  `verified_at` nur bei `verified`, Standard `at`, muss `<= at` sein.
 - `retire(company_id, url, at=, note=, valid_to=)`.
 - `history(company_id, url=None)`, `current(company_id)` (letzter Stand je URL).
-- `active_sources(company_id, day, include_unverified=False)` – am Stichtag gültige, nicht
-  `broken`/`retired` Quellen; standardmäßig nur `verified`. Reihenfolge (03 IR-Adapter):
+- `active_sources(company_id, day, include_unverified=False, mode=as_known_at)` – am Stichtag
+  gültige, nicht `broken`/`retired` Quellen (`IrSourceOnDay` = `IrSource` + `mode`, `retroactive`);
+  standardmäßig nur `verified`. Reihenfolge (03 IR-Adapter):
   rss, sitemap, report_index, api, ir_home; danach URL.
-- `coverage(company_id, day)` → `IrCoverage` mit `none | unverified_only | verified | broken`
-  (Vorrang verified > unverified > broken) und Anzahl gültiger Quellen; eine Firma ohne Eintrag
-  liefert sichtbar `none`.
+- `coverage(company_id, day, mode=as_known_at)` → `IrCoverage` mit `none | unverified_only | verified | broken`
+  (Vorrang verified > unverified > broken), Anzahl gültiger Quellen, `mode` und `retroactive_count`;
+  eine Firma ohne Eintrag liefert sichtbar `none`.
+
+## Stichtagsabfragen (M2.18b, E76)
+Stichtagsabfragen werten die append-only Ereignishistorie aus, nie den aktuellen Stand (`current`).
+Zeitpunkte: `recorded_at` = Erfassung (vom System bzw. aufrufenden Code gesetzt, nie zurückdatiert),
+`valid_from`/`valid_to` = fachliche Gültigkeit `[von, bis)` (darf in der Vergangenheit liegen),
+`verified_at` = echter Prüfzeitpunkt (`<= recorded_at`, darf vor `valid_from` liegen).
+Je URL bildet die Historie (Reihenfolge = Sequenz `seq`, auch bei gleichem Zeitpunkt) Zeiträume:
+ein Zeitraum beginnt mit `add` und endet mit `retire`; erneutes `add` legt einen neuen Zeitraum an.
+Stichtagsende = Beginn des Folgetags 00:00 UTC (exklusiv); ein Ereignis ist am Stichtag bekannt,
+wenn `recorded_at` davor liegt.
+
+- `as_known_at` (**Standard**): nur am Stichtag bekannte Ereignisse; Zustand und Gültigkeit aus dem
+  letzten bekannten Ereignis des Zeitraums; ein bekanntes `retire` schließt aus. Begründung: automatische
+  Läufe und frühere Analysen bleiben reproduzierbar – spätere Nachpflege verändert keine alten Ergebnisse.
+- `as_valid_on`: fachliche Gültigkeit aus dem **neuesten** Ereignis des Zeitraums (z. B. nachträglich
+  gesetztes `valid_to` einer Stilllegung). Status zum Stichtag aus dem bis dahin Erfassten (ein späteres
+  `broken` wirkt nicht rückwirkend; bekanntes `retire` schließt aus); für Tage vor der ersten Erfassung
+  gilt der neueste Status außer `retired`, Kennzeichen `retroactive=True` („nachträglich erfasst“).
+  `retroactive` ist auch gesetzt, wenn die Gültigkeit am Stichtag erst aus späterem Wissen folgt.
+  Für nachträglich gepflegte historische Quellen; Ergebnis muss die Kennzeichnung sichtbar weitergeben.
+- Höchstens ein Ergebnis je URL: ein am Stichtag bekannter Zeitraum hat Vorrang vor einem nachträglich
+  erfassten, sonst der spätere Zeitraum.
+- `retire` ohne `valid_to` wirkt ab seiner Erfassung (übernimmt sonst ein früheres `valid_to`).
