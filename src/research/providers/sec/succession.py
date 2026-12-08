@@ -13,7 +13,8 @@ import re
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from html.parser import HTMLParser
+from typing import Any, Literal, get_args
 
 from research.domain import (
     CompanyLink,
@@ -21,6 +22,7 @@ from research.domain import (
     IssuerCikLink,
     validate_issuer_cik_links,
 )
+from research.domain.models import StructureEventKind
 from research.storage.repository import Repository, StorageModel
 
 from .submissions import filed_timestamp
@@ -29,8 +31,13 @@ from .tickers import normalize_cik
 SUCCESSION_FORMS = frozenset({"8-K12B", "8-K12G3", "8-K12B/A", "8-K12G3/A"})
 # Signal (a): Berichte des Nachfolgers, deren Accession-Präfix eine bekannte CIK ist.
 PREFIX_SIGNAL_FORMS = frozenset({"10-K", "10-Q", "8-K", "10-K/A", "10-Q/A", "8-K/A"})
-# Signal (b): periodische Berichte des Vorgängers (ohne Amendments, die auch später folgen).
-PERIODIC_FORMS = frozenset({"10-K", "10-Q"})
+# Signal (b): periodische Berichte des Vorgängers einschließlich Übergangsberichten
+# (10-KT/10-QT bei Geschäftsjahreswechsel) und Amendments. Maßgeblich ist das
+# Periodenende (reportDate): ein späteres Amendment für eine frühere Periode beendet die
+# Reihe nicht, eines für eine spätere Periode zeigt, dass sie fortbesteht.
+ANNUAL_FORMS = frozenset({"10-K", "10-K/A", "10-KT", "10-KT/A"})
+QUARTERLY_FORMS = frozenset({"10-Q", "10-Q/A", "10-QT", "10-QT/A"})
+PERIODIC_FORMS = ANNUAL_FORMS | QUARTERLY_FORMS
 # 52/53-Wochen-Perioden enden bis zu sechs Tage neben dem Kalenderstichtag (vgl. M2.13);
 # eine solche Periode gilt noch als vor dem Ereignis abgeschlossen.
 DEFAULT_PERIOD_TOLERANCE_DAYS = 7
@@ -38,8 +45,15 @@ DEFAULT_PERIOD_TOLERANCE_DAYS = 7
 # mehr als zwei Quartale (~200 Tage) vor dem Ereignis, endete die Berichtsreihe früher
 # und belegt keine Nachfolge.
 DEFAULT_MAX_PREDECESSOR_GAP_DAYS = 200
+# Reine Jahresberichts-Reihe (kein Quartalsbericht mit Periodenende im Jahresfenster):
+# ein Geschäftsjahr (365) + längste reguläre 10-K-Frist (90 Tage, non-accelerated filer,
+# Form 10-K General Instruction A) + 52/53-Wochen-Toleranz (7) = 462, aufgerundet 465.
+# So fehlt ein Jahresberichts-Filer nicht systematisch, dessen Ereignis nach dem nächsten
+# Geschäftsjahresende, aber vor Einreichung des nächsten 10-K liegt.
+DEFAULT_MAX_ANNUAL_GAP_DAYS = 465
 # Mindestlänge des wörtlichen Auszugs (ohne Leerraum), damit Allerweltswörter nicht belegen.
 MIN_EXCERPT_CHARS = 20
+_STRUCTURE_KINDS = frozenset(get_args(StructureEventKind))
 
 
 @dataclass(frozen=True)
@@ -215,12 +229,14 @@ def _ended_signal(
     event: date,
     tolerance: int,
     max_gap: int,
+    max_annual_gap: int,
     earlier_event: date | None,
 ) -> SuccessionSignal | None:
     """Signal (b): periodische Berichte vor dem Ereignis, keiner für eine spätere Periode.
 
-    Das letzte Periodenende liegt höchstens ``max_gap`` Tage vor dem Ereignis und nicht
-    vor einem früheren Nachfolgeereignis desselben Nachfolgers.
+    Das letzte Periodenende liegt höchstens ``max_gap`` Tage (reine Jahresberichts-Reihe:
+    ``max_annual_gap``) vor dem Ereignis und nicht vor einem früheren Nachfolgeereignis
+    desselben Nachfolgers.
     """
     limit = event + timedelta(days=tolerance)
     periodic = [r for r in records if r.form in PERIODIC_FORMS]
@@ -236,7 +252,12 @@ def _ended_signal(
         return None
     last = periodic[-1]
     last_end = max(r.report_date or r.filing_date for r in periodic)
-    if (event - last_end).days > max_gap:
+    window_start = event - timedelta(days=max_annual_gap)
+    quarterly = any(
+        r.form in QUARTERLY_FORMS and (r.report_date or r.filing_date) >= window_start
+        for r in periodic
+    )
+    if (event - last_end).days > (max_gap if quarterly else max_annual_gap):
         return None
     if earlier_event is not None and last_end < earlier_event:
         return None
@@ -258,19 +279,21 @@ def derive_succession_candidates(
     predecessors: Iterable[ParsedSubmissions] = (),
     period_tolerance_days: int = DEFAULT_PERIOD_TOLERANCE_DAYS,
     max_predecessor_gap_days: int = DEFAULT_MAX_PREDECESSOR_GAP_DAYS,
+    max_annual_gap_days: int = DEFAULT_MAX_ANNUAL_GAP_DAYS,
 ) -> SuccessionResult:
     """Nachfolgeereignisse (8-K12B/8-K12G3) als Vorschläge, Vorgänger nur aus Signalen.
 
     (a) Accession-Präfix einer übergebenen bekannten Emittenten-CIK bei 10-K/10-Q/8-K
     (inkl. /A) des Nachfolgers ab dem Ereignistag bis vor das nächste Ereignis;
     unbekannte Präfixe (Filing-Agenten) werden nie Vorgänger. (b) übergebene
-    Vorgänger-submissions: 10-K/10-Q vor dem Ereignis, keiner für eine Periode nach
-    Ereignis + Toleranz, letztes Periodenende höchstens ``max_predecessor_gap_days`` vor
-    dem Ereignis und nicht vor einem früheren Ereignis. Mehrere Vorgänger → ``ambiguous``
-    ohne Auswahl.
+    Vorgänger-submissions: periodischer Bericht (10-K/10-Q/10-KT/10-QT inkl. /A) vor dem
+    Ereignis, keiner für eine Periode nach Ereignis + Toleranz, letztes Periodenende
+    höchstens ``max_predecessor_gap_days`` (reine Jahresberichts-Reihe:
+    ``max_annual_gap_days``) vor dem Ereignis und nicht vor einem früheren Ereignis.
+    Mehrere Vorgänger → ``ambiguous`` ohne Auswahl.
     ``formerNames`` erscheinen nur als ``name_history`` (Namensänderung derselben CIK).
     """
-    if period_tolerance_days < 0 or max_predecessor_gap_days < 0:
+    if min(period_tolerance_days, max_predecessor_gap_days, max_annual_gap_days) < 0:
         raise ValueError("Toleranzen dürfen nicht negativ sein")
     successor_cik, records, names = _successor_records(successor)
     known = {normalize_cik(str(cik)) for cik in known_ciks} - {successor_cik}
@@ -311,6 +334,7 @@ def derive_succession_candidates(
                 start,
                 period_tolerance_days,
                 max_predecessor_gap_days,
+                max_annual_gap_days,
                 events[index - 1][0].filing_date if index else None,
             )
             if signal is not None:
@@ -337,9 +361,76 @@ def _normalize(text: str) -> str:
     return " ".join(text.split())
 
 
+# Inhalte dieser Elemente werden nicht angezeigt (ix:header/ix:hidden laut Inline XBRL 1.1).
+_INVISIBLE_TAGS = frozenset(
+    {"head", "title", "script", "style", "template", "ix:header", "ix:hidden"}
+)
+_VOID_TAGS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+_DISPLAY_NONE = re.compile(r"(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)", re.I)
+
+
+class _VisibleText(HTMLParser):
+    """Sammelt nur angezeigten Text; Kommentare, Deklarationen und unsichtbare Teilbäume
+    (siehe ``_INVISIBLE_TAGS``, ``style="display:none"``, Attribut ``hidden``) entfallen."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.stack: list[tuple[str, bool]] = []
+
+    def _hidden(self) -> bool:
+        return any(hidden for _, hidden in self.stack)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.parts.append(" ")
+        if tag in _VOID_TAGS:
+            return
+        values = dict(attrs)
+        hidden = (
+            tag in _INVISIBLE_TAGS
+            or "hidden" in values
+            or bool(_DISPLAY_NONE.search(values.get("style") or ""))
+        )
+        self.stack.append((tag, hidden))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.parts.append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.parts.append(" ")
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                return
+
+    def handle_data(self, data: str) -> None:
+        if not self._hidden():
+            self.parts.append(data)
+
+
 def _visible(text: str) -> str:
-    """Sichtbarer Text: Tags entfernt, Entitäten aufgelöst, Leerraum normalisiert."""
-    return _normalize(html.unescape(re.sub(r"<[^>]*>", " ", text)))
+    """Sichtbarer Dokumenttext: Markup, Kommentare und nicht angezeigte Teile entfernt,
+    Entitäten aufgelöst, Leerraum normalisiert."""
+    parser = _VisibleText()
+    parser.feed(text)
+    parser.close()
+    return _normalize("".join(parser.parts))
 
 
 def _check_document(
@@ -349,7 +440,7 @@ def _check_document(
         raise ValueError("Accession gehört nicht zu den submissions des Nachfolgers")
     if re.search(r"<[^>]*>", document.excerpt):
         raise ValueError("Auszug enthält Markup; nur sichtbarer Text belegt")
-    needle = _visible(document.excerpt)
+    needle = _normalize(html.unescape(document.excerpt))
     if len(needle.replace(" ", "")) < MIN_EXCERPT_CHARS:
         raise ValueError(f"Auszug zu kurz (mindestens {MIN_EXCERPT_CHARS} sichtbare Zeichen)")
     if needle not in _visible(document.document_text):
@@ -388,6 +479,7 @@ def confirm_succession(
     *,
     kind: Literal["cik_change", "successor_company"],
     issuer_id: str,
+    link_kind: StructureEventKind | None = None,
     successor: Iterable[ParsedSubmissions],
     predecessors: Iterable[ParsedSubmissions] = (),
     predecessor_issuer_id: str | None = None,
@@ -402,7 +494,9 @@ def confirm_succession(
 
     ``cik_change``: gleicher Emittent ``issuer_id``, alte CIK endet am Stichtag, neue
     beginnt. ``successor_company``: Vorgänger ``predecessor_issuer_id`` endet, Nachfolger
-    ``issuer_id`` beginnt, dazu ``CompanyLink``. Stichtag = Filing-Tag des 8-K12B/G3,
+    ``issuer_id`` beginnt, dazu ``CompanyLink`` mit der vom Aufrufer ausdrücklich
+    angegebenen Art ``link_kind`` (Pflicht, kein Standard) und ``effective_on`` =
+    Stichtag; bei ``cik_change`` ist ``link_kind`` unzulässig. Stichtag = Filing-Tag des 8-K12B/G3,
     überschreibbar nur mit Begründung. ``official_filing`` nur mit gültigem
     Dokumentbeleg, sonst ``manual_confirmed`` mit Pflichtnotiz; ein ungültiger Beleg ist
     ein Fehler. Fehlt eine alte Verknüpfung, beginnt sie am frühesten belegten
@@ -413,8 +507,15 @@ def confirm_succession(
     if kind == "successor_company":
         if not predecessor_issuer_id or predecessor_issuer_id == issuer_id:
             raise ValueError("successor_company benötigt einen anderen Vorgänger-Emittenten")
+        if link_kind not in _STRUCTURE_KINDS:
+            raise ValueError(
+                "successor_company benötigt eine ausdrückliche Art (link_kind): "
+                + ", ".join(sorted(_STRUCTURE_KINDS))
+            )
         old_issuer = predecessor_issuer_id
     elif kind == "cik_change":
+        if link_kind is not None:
+            raise ValueError("cik_change erzeugt keinen CompanyLink; keine Art (link_kind) angeben")
         if predecessor_issuer_id not in (None, issuer_id):
             raise ValueError("cik_change betrifft genau einen Emittenten")
         old_issuer = issuer_id
@@ -494,7 +595,12 @@ def confirm_succession(
     )
     if kind == "successor_company":
         link = CompanyLink(
-            predecessor_id=old_issuer, successor_id=issuer_id, reason=evidence, origin=origin
+            predecessor_id=old_issuer,
+            successor_id=issuer_id,
+            reason=evidence,
+            origin=origin,
+            kind=link_kind,
+            effective_on=cutover,
         )
         _existing_conflict(
             link,
