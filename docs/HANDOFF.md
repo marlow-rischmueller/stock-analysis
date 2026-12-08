@@ -29,6 +29,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - M2.8 Review 1 KEINE FREIGABE (B1 mittel /facts ohne as_of = ganze Historie; B2 schwache Fixtures, 15/28 Mutationen überleben; B3 UTC-Tag). fix-1 (Sonnet, Resume) läuft. Drei fix-1 parallel.
 - ca. 20:30 M2.8 Review 2 FREIGABE → Merge 709c2c7 (E100), Suite 1503 grün; F20. M2.15a Review 2 KEINE FREIGABE → geparkt (Tag), Neuschnitt M2.15a2 (E101, Opus) läuft. M2.14b2e fix-1 läuft.
 - ca. 20:40 M2.14b2b Impl. gestartet (Opus, Worktree `.local/worktrees/M2.14b2b`); aktiv: M2.14b2e fix-1, M2.15a2, M2.14b2b (3).
+- ca. 20:5x M2.14b2e fix-1 committet (bda1268 Tests, 189ec9c Impl., Version 1.1.0; Abweichung: overflow-Box nur bei geschätzter Überschreitung, sonst Workiva-Seiten gelöscht); Review 2 (letztes, E26) läuft.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
