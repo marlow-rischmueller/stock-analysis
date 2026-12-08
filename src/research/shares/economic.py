@@ -7,6 +7,7 @@ from decimal import Decimal
 from .models import (
     EconomicInput,
     EconomicShareCount,
+    EconomicWarning,
     NotAssessableReason,
     ShareClassCount,
     ShareClassEquivalence,
@@ -102,6 +103,7 @@ def economic_share_count(
         formula=formula,
         inputs=tuple(inputs),
         evidence=tuple(dict.fromkeys(evidence)),
+        warnings=_total_warnings(counts, selected, instant),
     )
 
 
@@ -131,11 +133,43 @@ def _select(
             "Unterschiedliche Stichtage: " + ", ".join(sorted(d.isoformat() for d in instants)),
         )
     instant = instants.pop()
+    blocking = [
+        skip.fact_id or "?"
+        for skip in extraction.skipped
+        if skip.class_status in ("class", "unknown")
+        and (skip.instant is None or skip.instant == instant)
+    ]
+    if blocking:
+        raise _NotAssessable(
+            "skipped_class_fact",
+            "Übersprungene Klassenfakten (Stichtag gleich oder unbekannt), keine Teilsumme: "
+            + ", ".join(blocking),
+        )
     if instant > day:
         raise _NotAssessable(
             "instant_after_day", f"Stichtag {instant.isoformat()} liegt nach {day.isoformat()}"
         )
     return instant, selected, not classed
+
+
+def _total_warnings(
+    extraction: ShareCountExtraction, selected: list[ShareClassCount], instant: date
+) -> tuple[EconomicWarning, ...]:
+    """Reported total without dimension vs. sum of class counts (shares, not equivalents)."""
+    if all(count.class_member is None for count in selected):
+        return ()
+    class_sum = sum((count.value for count in selected), Decimal(0))
+    return tuple(
+        EconomicWarning(
+            code="total_mismatch",
+            message=(
+                f"Gesamtangabe {total.value} (Fakt {total.fact_id}) weicht von der Summe der "
+                f"Klassen {class_sum} (Stückzahl) ab; nicht addiert"
+            ),
+        )
+        for total in extraction.counts
+        if total.class_member is None and total.instant == instant and total.value != class_sum
+    )
 
 
 def _security(

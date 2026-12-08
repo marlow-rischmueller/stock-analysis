@@ -13,14 +13,19 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
 
 - Eingabe: Dokumenttext (`str`) oder UTF-8/ASCII-Bytes; gzip entpackt der Aufrufer.
   Nur Standardbibliothek (`html.parser`). Konzepte (Standard `DEFAULT_CONCEPTS`) und
-  Klassenachse (`CLASS_AXIS`) sind konfigurierbar; Vergleich über den QName wie im Dokument
-  geschrieben (Präfixe werden nicht über Namensräume aufgelöst; alle geprüften SEC-Filings
-  verwenden `dei:`/`us-gaap:`).
+  Klassenachse (`CLASS_AXIS`) sind konfigurierbar. QNames von Konzept und Dimension werden
+  über die `xmlns:`-Deklarationen des Dokuments aufgelöst und als (Namensraum-URI, lokaler
+  Name) verglichen; das konfigurierte Präfix gilt mit der URI, die das Dokument ihm gibt.
+  Ein anderes Präfix derselben URI zählt also als dieselbe Achse; gleicher lokaler Name in
+  anderem Namensraum nicht. Erste Deklaration eines Präfixes gilt dokumentweit; nicht
+  deklarierte Präfixe werden wörtlich verglichen. Member bleiben wie geschrieben.
 - Ausgewertet werden `ix:nonFraction`-Fakten im sichtbaren Text und in `ix:hidden`
   (`hidden=True`). Ergebnis je Fakt: Member (None ohne Dimension), Stichtag, Wert als
   `Decimal`, Einheit `shares`, Fakt-ID als Anker (fehlt `id`, Positionsanker `@n`),
   Kontext-ID, Rohtext, `format`, `scale`, `decimals`.
-- Wert = transformierter Text × 10^`scale`, `sign="-"` negiert. Formate (Inline XBRL
+- Wert = transformierter Text × 10^`scale`. `scale` muss eine ganze Zahl mit |scale| ≤ 12
+  (`MAX_ABS_SCALE`) sein, nicht darstellbare Werte (Decimal-Fehler) → `invalid_scale`, nie
+  Ausnahme. `sign="-"` → `negative_count` (eine Aktienzahl ist nie negativ). Formate (Inline XBRL
   Transformation Registry 4, Teilmenge): ohne `format` nur `xs:decimal` ohne Gruppierung;
   `ixt:num-dot-decimal` (Gruppen `,`/Leerzeichen/NBSP in Dreiergruppen, Dezimalpunkt);
   `ixt:num-comma-decimal` (Gruppen `.`/Leerzeichen/NBSP, Dezimalkomma); `ixt:fixed-zero`
@@ -34,8 +39,11 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
 - Duplikate: gleicher Konzept/Member/Stichtag (auch über verschiedene Kontext-IDs) mit
   gleichem Wert → erster Fakt bleibt; mit anderem Wert → `ShareCountConflict`, kein Wert
   gewählt (konservativ, ohne `decimals`-Rundungsvergleich).
-- `class_members`: alle Klassen mit verwendbarem Kontext in Dokumentreihenfolge, auch wenn
-  deren Wert übersprungen wurde oder im Konflikt steht (Grundlage der Vollständigkeitsprüfung).
+- `class_members`: alle Klassen-Member der Klassenachse in Dokumentreihenfolge, erfasst
+  **vor** jeder Verwendbarkeitsprüfung (auch bei Zusatzdimension, typedMember,
+  Zeitraumkontext, ungültigem Wert oder Konflikt; nicht bei fremder CIK). Jeder
+  `SkippedFact` trägt `class_status` (`class`, `no_class`, `unknown` bei fehlendem Kontext,
+  `other_entity`), `class_member` und `instant` (None ohne Stichtag).
 
 ## Verträge und Belegregel (E80)
 
@@ -76,11 +84,15 @@ Fakt-ID, Anzahl, Verhältnis, Produkt) und Belegtexten. Zuordnung und Verhältni
 **ein** Eintrag sein, der den Stichtag der Zahl und `day` abdeckt (ändert sich das Verhältnis
 dazwischen → nicht bewertbar). `not_assessable` mit `reason_code` und Grund bei:
 `conflict`, `missing_class` (eine Klasse des Dokuments ohne verwendbare Zahl – keine
-Teilsummen), `no_count`, `mixed_instants`, `instant_after_day`, `unknown_member`
+Teilsummen), `skipped_class_fact` (übersprungener Fakt mit Klassenachse oder unbekanntem
+Kontext am selben oder unbekanntem Stichtag, auch wenn die Klasse sonst gezählt ist),
+`no_count`, `mixed_instants`, `instant_after_day`, `unknown_member`
 (keine gültige Zuordnung), `missing_ratio` (fehlend/abgelaufen/andere Basis), `ambiguous`
 (widersprüchliche Zuordnungen/Verhältnisse, mehrere Konzepte). Einklassige Emittenten (nur
 Fakt ohne Dimension): Wert unverändert, Verhältnis 1 implizit dokumentiert. Gibt es Klassen,
-wird ein zusätzlicher Fakt ohne Dimension als Gesamtangabe betrachtet und nicht addiert.
+wird ein zusätzlicher Fakt ohne Dimension als Gesamtangabe betrachtet und nicht addiert;
+weicht er am selben Stichtag von der Summe der Klassen-Stückzahlen (nicht Äquivalente) ab,
+enthält das Ergebnis die Warnung `total_mismatch` (kein Fehler).
 Ergebnis unabhängig von der Reihenfolge der Zuordnungen und Verhältnisse.
 
 ## Prüfung an den echten Spike-Dateien (Manager-Hilfe, nur lesen)

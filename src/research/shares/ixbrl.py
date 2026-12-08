@@ -4,12 +4,13 @@ import re
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from html.parser import HTMLParser
 
 from .models import (
     CLASS_AXIS,
     DEFAULT_CONCEPTS,
+    ClassStatus,
     ShareClassCount,
     ShareCountConflict,
     ShareCountExtraction,
@@ -24,6 +25,9 @@ _COMMA_DECIMAL = re.compile(r"(?:[0-9]{1,3}(?:[.  ][0-9]{3})+|[0-9]+)(?:,[0-9]+
 _PLAIN_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]*)?|\.[0-9]+")
 _DASHES = frozenset("-‐‑‒–—―−﹘﹣－")
 _SCALE = re.compile(r"-?[0-9]{1,3}")
+# Plausible scale for share counts (units up to trillions, fractions down to 10^-12);
+# larger magnitudes are treated as invalid instead of risking Decimal overflow.
+MAX_ABS_SCALE = 12
 
 
 @dataclass
@@ -58,6 +62,7 @@ class _Collector(HTMLParser):
         self.contexts: dict[str, _Context] = {}
         self.units: dict[str, _Unit] = {}
         self.facts: list[_Fact] = []
+        self.namespaces: dict[str, str] = {}
         self._header = 0
         self._hidden = 0
         self._open: list[_Fact] = []
@@ -67,8 +72,23 @@ class _Collector(HTMLParser):
         self._dimension = ""
         self._buffer: list[str] = []
 
+    def _declare(self, values: dict[str, str]) -> None:
+        # Prefix → namespace URI; the first declaration of a prefix wins (document scope).
+        for key, value in values.items():
+            if key.startswith("xmlns:"):
+                self.namespaces.setdefault(key[len("xmlns:") :], value.strip())
+
+    def resolve(self, qname: str) -> tuple[str, str]:
+        """(namespace URI, local name); undeclared prefixes stay as literal ``?prefix``."""
+        prefix, _, local = qname.strip().rpartition(":")
+        if not prefix:
+            return "", local
+        uri = self.namespaces.get(prefix)
+        return (uri, local) if uri else (f"?{prefix}", local)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
+        self._declare(values)
         if tag == "ix:header":
             self._header += 1
         elif tag == "ix:hidden":
@@ -81,8 +101,10 @@ class _Collector(HTMLParser):
             self._xbrl_start(tag.rsplit(":", 1)[-1], values)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key: value or "" for key, value in attrs}
+        self._declare(values)
         if tag == "ix:nonfraction":
-            self.facts.append(_Fact({k: v or "" for k, v in attrs}, hidden=self._hidden > 0))
+            self.facts.append(_Fact(values, hidden=self._hidden > 0))
 
     def _xbrl_start(self, local: str, values: dict[str, str]) -> None:
         if local == "context":
@@ -178,10 +200,8 @@ def _number(text: str, fmt: str | None) -> Decimal:
     return Decimal(digits)
 
 
-def _scaled(value: Decimal, scale: int, negative: bool) -> Decimal:
+def _scaled(value: Decimal, scale: int) -> Decimal:
     result = value.scaleb(scale)
-    if negative:
-        result = -result
     if result == 0:
         return Decimal(0)
     if result == result.to_integral_value():
@@ -223,22 +243,28 @@ def parse_share_class_counts(
     collector.feed(decode_document(document))
     collector.close()
 
+    wanted = {collector.resolve(concept): concept for concept in concepts}
+    axis = collector.resolve(class_axis)
     counts: list[ShareClassCount] = []
     skipped: list[SkippedFact] = []
     members: list[str | None] = []
     position = 0
     for item in collector.facts:
-        concept = item.attrs.get("name", "")
-        if concept not in concepts:
+        concept = wanted.get(collector.resolve(item.attrs.get("name", "")))
+        if concept is None:
             continue
         position += 1
         fact_id = item.attrs.get("id") or f"@{position}"
         context_id = item.attrs.get("contextref") or None
+        info = _context_info(collector, context_id, probe.cik, axis)
+        # Classes are recorded before any usability check (no partial sums later).
+        if info.status == "class" and info.member not in members:
+            members.append(info.member)
         try:
-            member, instant = _check_context(collector, context_id, probe.cik, class_axis)
-            if member not in members:
-                members.append(member)
-            counts.append(_count(collector, item, concept, fact_id, member, instant))
+            instant = _check_context(collector, info, axis)
+            if info.member is None and None not in members:
+                members.append(None)
+            counts.append(_count(collector, item, concept, fact_id, info.member, instant))
         except _Skip as skip:
             skipped.append(
                 SkippedFact(
@@ -247,6 +273,9 @@ def parse_share_class_counts(
                     context_id=context_id,
                     reason_code=skip.code,
                     reason=skip.reason,
+                    class_status=info.status,
+                    class_member=info.member,
+                    instant=info.instant,
                 )
             )
     kept, conflicts = _resolve_duplicates(counts)
@@ -260,26 +289,45 @@ def parse_share_class_counts(
     )
 
 
-def _check_context(
-    collector: _Collector, context_id: str | None, cik: str, class_axis: str
-) -> tuple[str | None, date]:
+@dataclass(frozen=True)
+class _ContextInfo:
+    context: _Context | None
+    status: ClassStatus
+    member: str | None
+    instant: date | None
+
+
+def _context_info(
+    collector: _Collector, context_id: str | None, cik: str, axis: tuple[str, str]
+) -> _ContextInfo:
     context = collector.contexts.get(context_id or "")
     if context is None:
-        raise _Skip("unknown_context", f"Kontext {context_id!r} nicht gefunden")
+        return _ContextInfo(None, "unknown", None, None)
+    instant = None if context.start or context.end else _date(context.instant)
     if context.scheme != _CIK_SCHEME or context.identifier.zfill(10) != cik:
+        return _ContextInfo(context, "other_entity", None, instant)
+    on_axis = [member for dim, member in context.explicit if collector.resolve(dim) == axis]
+    if on_axis:
+        return _ContextInfo(context, "class", on_axis[0] or None, instant)
+    return _ContextInfo(context, "no_class", None, instant)
+
+
+def _check_context(collector: _Collector, info: _ContextInfo, axis: tuple[str, str]) -> date:
+    context = info.context
+    if context is None:
+        raise _Skip("unknown_context", "Kontext nicht gefunden")
+    if info.status == "other_entity":
         raise _Skip("entity_mismatch", "Kontext gehört nicht zur angegebenen CIK")
-    instant = _date(context.instant)
-    if instant is None or context.start or context.end:
+    if info.instant is None:
         raise _Skip("not_instant", "Kein Stichtag (instant) im Kontext")
-    others = [dim for dim, _ in context.explicit if dim != class_axis] + context.typed
-    if others or len(context.explicit) > 1:
+    others = [dim for dim, _ in context.explicit if collector.resolve(dim) != axis]
+    if others or context.typed or len(context.explicit) > 1:
         raise _Skip(
             "extra_dimension", "Weitere Dimensionen außer der Klassenachse: nicht verwendet"
         )
-    member = context.explicit[0][1] if context.explicit else None
-    if member == "":
+    if info.status == "class" and info.member is None:
         raise _Skip("extra_dimension", "Leeres Klassen-Member")
-    return member, instant
+    return info.instant
 
 
 def _count(
@@ -299,22 +347,25 @@ def _count(
     if item.attrs.get("xsi:nil", "").strip() == "true":
         raise _Skip("nil", "Fakt ist xsi:nil (kein Wert berichtet)")
     scale_text = item.attrs.get("scale", "0").strip()
-    if not _SCALE.fullmatch(scale_text):
+    if not _SCALE.fullmatch(scale_text) or abs(int(scale_text)) > MAX_ABS_SCALE:
         raise _Skip("invalid_scale", f"Ungültiges scale {scale_text!r}")
     sign = item.attrs.get("sign")
     if sign not in (None, "-"):
         raise _Skip("invalid_sign", f"Ungültiges sign {sign!r}")
+    if sign == "-":
+        raise _Skip("negative_count", 'Negative Aktienzahl (sign="-") nicht verwendet')
     fmt = item.attrs.get("format")
     raw = "".join(item.parts)
+    number = _number(raw, fmt)  # patterns admit only digits and separators
     try:
-        number = _number(raw, fmt)
-    except InvalidOperation as error:  # pragma: no cover - patterns admit only digits
-        raise _Skip("invalid_value", "Wert nicht als Dezimalzahl lesbar") from error
+        value = _scaled(number, int(scale_text))
+    except DecimalException as error:
+        raise _Skip("invalid_scale", f"scale {scale_text!r} nicht darstellbar") from error
     return ShareClassCount(
         concept=concept,
         class_member=member,
         instant=instant,
-        value=_scaled(number, int(scale_text), sign == "-"),
+        value=value,
         fact_id=fact_id,
         context_id=item.attrs["contextref"],
         hidden=item.hidden,

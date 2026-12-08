@@ -27,7 +27,9 @@ SkipReason = Literal[
     "unknown_context",
     "entity_mismatch",
     "nil",
+    "negative_count",
 ]
+ClassStatus = Literal["class", "no_class", "unknown", "other_entity"]
 NotAssessableReason = Literal[
     "no_count",
     "conflict",
@@ -37,6 +39,7 @@ NotAssessableReason = Literal[
     "unknown_member",
     "missing_ratio",
     "ambiguous",
+    "skipped_class_fact",
 ]
 
 
@@ -67,11 +70,18 @@ class ShareClassCount(SharesModel):
 
 
 class SkippedFact(SharesModel):
+    """Unused fact. ``class_status``: context carries the class axis (``class``), has no class
+    axis (``no_class``), is missing (``unknown``) or belongs to another entity
+    (``other_entity``); ``instant`` is None without an instant period."""
+
     fact_id: Text | None
     concept: Text
     context_id: Text | None
     reason_code: SkipReason
     reason: Text
+    class_status: ClassStatus
+    class_member: Text | None = None
+    instant: date | None = None
 
 
 class ShareCountConflict(SharesModel):
@@ -188,6 +198,13 @@ class EconomicInput(SharesModel):
     product: ExactDecimal
 
 
+class EconomicWarning(SharesModel):
+    """Notice that does not change the result (e.g. reported total ≠ sum of class counts)."""
+
+    code: Literal["total_mismatch"]
+    message: Text
+
+
 class EconomicShareCount(SharesModel):
     version: Literal["1.0.0"] = SHARES_VERSION
     status: Literal["ok", "not_assessable"]
@@ -200,6 +217,7 @@ class EconomicShareCount(SharesModel):
     evidence: tuple[Text, ...]
     reason_code: NotAssessableReason | None = None
     reason: Text | None = None
+    warnings: tuple[EconomicWarning, ...] = ()
 
     @model_validator(mode="after")
     def validate_status(self) -> Self:
