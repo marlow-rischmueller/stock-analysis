@@ -359,8 +359,9 @@ def test_error_message_never_contains_name_or_value():
 
 
 def test_registry_version_raised_for_stricter_validation():
-    assert IR_REGISTRY_VERSION == "1.1"
-    assert make(q("page")).version == "1.1"
+    # 1.1 (M2.18a) strengthened validation; 1.2 (M2.18b) changed point-in-time queries.
+    assert IR_REGISTRY_VERSION == "1.2"
+    assert make(q("page")).version == "1.2"
 
 
 # Example names that the 1.0 rule (regex of e76fbc1, applied case-insensitively to the

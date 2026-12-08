@@ -9,6 +9,7 @@ import pytest
 
 from research.ir import (
     IrCoverageStatus,
+    IrQueryMode,
     IrRegistry,
     IrRegistryError,
     IrSource,
@@ -158,9 +159,16 @@ def test_active_sources_respect_validity_on_day(registry):
     registry.add(old)
     registry.add(new)
     _verify_all(registry, old, new)
-    assert [s.url for s in registry.active_sources("company-1", date(2025, 12, 31))] == [old.url]
-    assert [s.url for s in registry.active_sources("company-1", date(2026, 1, 1))] == [new.url]
-    assert registry.active_sources("company-1", date(2019, 12, 31)) == ()
+    # M2.18b: Erfassung erst 2026-01-05/06; fachliche Gültigkeit davor nur über as_valid_on
+    # (Standard as_known_at kennt die Quellen am 2025-12-31 bzw. 2026-01-01 noch nicht).
+    valid = IrQueryMode.AS_VALID_ON
+    got = registry.active_sources("company-1", date(2025, 12, 31), mode=valid)
+    assert [s.url for s in got] == [old.url]
+    got = registry.active_sources("company-1", date(2026, 1, 1), mode=valid)
+    assert [s.url for s in got] == [new.url]
+    assert registry.active_sources("company-1", date(2019, 12, 31), mode=valid) == ()
+    assert registry.active_sources("company-1", date(2025, 12, 31)) == ()
+    assert [s.url for s in registry.active_sources("company-1", date(2026, 1, 6))] == [new.url]
 
 
 def test_coverage_states(registry):

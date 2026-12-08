@@ -66,7 +66,7 @@ def test_invalid_urls_rejected(raw):
 
 def test_contract_defaults_version_and_frozen():
     source = make()
-    assert source.version == IR_REGISTRY_VERSION == "1.1"
+    assert source.version == IR_REGISTRY_VERSION == "1.2"
     assert source.verified_at is None and source.verified_by is None
     with pytest.raises(ValidationError):
         source.status = "verified"  # type: ignore[misc]
