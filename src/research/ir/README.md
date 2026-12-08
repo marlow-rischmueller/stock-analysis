@@ -135,17 +135,26 @@ wenn `recorded_at` davor liegt.
   letzten bekannten Ereignis des Zeitraums; ein bekanntes `retire` schließt aus. Begründung: automatische
   Läufe und frühere Analysen bleiben reproduzierbar – spätere Nachpflege verändert keine alten Ergebnisse.
 - `as_valid_on`: fachliche Gültigkeit aus dem **neuesten** Ereignis des Zeitraums (z. B. nachträglich
-  gesetztes `valid_to` einer Stilllegung). Status zum Stichtag aus dem bis dahin Erfassten (ein späteres
-  `broken` wirkt nicht rückwirkend; bekanntes `retire` schließt aus); für Tage vor der ersten Erfassung
-  gilt der neueste Status außer `retired`, Kennzeichen `retroactive=True` („nachträglich erfasst“).
-  `retroactive` ist auch gesetzt, wenn die Gültigkeit am Stichtag erst aus späterem Wissen folgt.
+  gesetztes `valid_to` einer Stilllegung; `retire` ohne `valid_to` endet am Erfassungstag (UTC) des
+  `retire`). Status zum Stichtag aus dem bis dahin Erfassten (ein späteres `broken` wirkt nicht
+  rückwirkend; bekanntes `retire` schließt aus); für Tage vor der ersten Erfassung gilt der neueste Status
+  außer `retired`. Das Ergebnis trägt **die angewandte Gültigkeit** (`valid_from`/`valid_to` wie oben).
   Für nachträglich gepflegte historische Quellen; Ergebnis muss die Kennzeichnung sichtbar weitergeben.
+- **Kennzeichen `retroactive` (E92):** Ein `as_valid_on`-Ergebnis ohne Kennzeichen ist identisch mit dem
+  `as_known_at`-Ergebnis derselben URL am selben Stichtag (alle Felder außer `mode`/`retroactive`).
+  Weicht es ab (Vorhandensein, Zeitraum, Status, `valid_from`/`valid_to`, `verified_at`) oder beruht es
+  auf einem nach Stichtagsende erfassten Ereignis, gilt `retroactive=True` („nachträglich erfasst“);
+  `coverage.retroactive_count` zählt diese Ergebnisse. Beispiel: retire mit `valid_to` 09-01, erfasst 09-02 –
+  am 06-01 liefert `as_valid_on` die Quelle mit `valid_to` 09-01 gekennzeichnet, `as_known_at` ohne Ende.
+  Abgesichert durch eine Invariantenprüfung über Zufallshistorien (`test_ir_asof_invariants.py`).
 - **Überlappende Zeiträume** derselben URL (erneutes `add` mit `valid_from` vor dem Ende eines früheren
-  Zeitraums) sind zulässig. Regel „ein Ergebnis je URL“: Sind am Stichtag mehrere Zeiträume gültig, hat
-  ein am Stichtag bekannter Zeitraum Vorrang vor einem nachträglich erfassten (`retroactive`), unter
-  gleichrangigen gewinnt der spätere Zeitraum (höhere Sequenz). `coverage` zählt die URL einmal.
+  Zeitraums) sind zulässig. Regel „ein Ergebnis je URL“: `as_known_at` nimmt unter den am Stichtag
+  gültigen Zeiträumen den späteren (höhere Sequenz). `as_valid_on` liefert das `as_known_at`-Ergebnis
+  ungekennzeichnet, wenn ein Zeitraum genau dieses ergibt; sonst gekennzeichnet einen am Stichtag bekannten
+  Zeitraum vor einem nachträglich erfassten, unter gleichrangigen den späteren. `coverage` zählt die URL einmal.
 - `retire` mit `valid_to`: die Stilllegung ist ab Erfassung bekannt, wirkt aber erst ab `valid_to`; bis
-  dahin bleibt der vorherige Status aktiv (in beiden Modi), das Ergebnis trägt `valid_to` der Stilllegung.
+  dahin bleibt der vorherige Status aktiv (in beiden Modi), das Ergebnis trägt `valid_to` der Stilllegung
+  (in `as_valid_on` vor Erfassung des `retire` gekennzeichnet, da das Ende erst später bekannt wurde).
   Liegt `valid_to` vor der Erfassung, ist die Quelle ab `valid_to` inaktiv (in `as_known_at` erst ab Erfassung bekannt).
 - `retire` ohne `valid_to` wirkt ab seiner Erfassung. Ein früheres `valid_to` wird nur übernommen, wenn es
   nicht nach dem Erfassungstag liegt (sonst wäre die Stilllegung bis dahin aufgeschoben).

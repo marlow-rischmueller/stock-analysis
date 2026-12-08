@@ -1,6 +1,6 @@
 """IR registry on the owning WriterService; append-only history, no fetching."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TypeVar
 
@@ -119,24 +119,93 @@ def _effective(known: list[IrSource]) -> IrSource | None:
     return prior[-1].model_copy(update={"valid_to": last.valid_to})
 
 
-def _state_on(period: list[IrSource], day: date, mode: IrQueryMode) -> tuple[IrSource, bool] | None:
-    """State of one period on day, or None; the flag marks retroactive knowledge (E76)."""
+def _known_state(period: list[IrSource], day: date) -> IrSource | None:
+    """as_known_at: state from events recorded up to the end of the day only."""
+    end = _day_end(day)
+    state = _effective([item for item in period if item.recorded_at < end])
+    if state is None or state.status == "retired" or not state.valid_on(day):
+        return None
+    return state
+
+
+def _applied_validity(period: list[IrSource]) -> tuple[date, date | None] | None:
+    """Business validity from the most recent knowledge of a period.
+
+    A retire without valid_to ends the period on its recording day (UTC); a period
+    whose end is not after its start was never valid.
+    """
+    last = period[-1]
+    end = last.valid_to
+    if last.status == "retired" and end is None:
+        end = last.recorded_at.astimezone(UTC).date()
+    if end is not None and end <= last.valid_from:
+        return None
+    return last.valid_from, end
+
+
+def _valid_state(period: list[IrSource], day: date) -> tuple[IrSource, bool] | None:
+    """as_valid_on candidate with the applied validity; flag: period known on the day."""
+    applied = _applied_validity(period)
+    if applied is None or day < applied[0] or (applied[1] is not None and day >= applied[1]):
+        return None
     end = _day_end(day)
     known = [item for item in period if item.recorded_at < end]
-    if mode is IrQueryMode.AS_KNOWN_AT:
-        state = _effective(known)
-        if state is None or state.status == "retired" or not state.valid_on(day):
-            return None
-        return state, False
-    if not period[-1].valid_on(day):  # business validity from the most recent knowledge
-        return None
     if known:
         state = _effective(known)  # status as recorded up to the day
         if state is None or state.status == "retired":
             return None
-        return state, not state.valid_on(day)
-    usable = [item for item in period if item.status != "retired"]
-    return (usable[-1], True) if usable else None
+    else:  # before the first recording: most recent status except retired
+        usable = [item for item in period if item.status != "retired"]
+        if not usable:
+            return None
+        state = usable[-1]
+    return state.model_copy(update={"valid_from": applied[0], "valid_to": applied[1]}), bool(known)
+
+
+def _same(left: IrSource, right: IrSource) -> bool:
+    return left.model_dump() == right.model_dump()
+
+
+def states_on_day(history: Sequence[IrSource], day: date, mode: IrQueryMode) -> list[IrSourceOnDay]:
+    """State per URL on day from one company's event history (sequence order).
+
+    At most one result per URL; among periods the later one wins (as_known_at). For
+    as_valid_on (E92) a result equal to the as_known_at result of that URL is unflagged;
+    otherwise retroactive=True, preferring a period known on the day, then the later one.
+    """
+    mode = IrQueryMode(mode)
+    by_url: dict[str, list[IrSource]] = {}
+    for item in history:
+        by_url.setdefault(item.url, []).append(item)
+    result: list[IrSourceOnDay] = []
+    for events in by_url.values():
+        periods = _periods(events)
+        known: IrSource | None = None
+        for period in periods:
+            state = _known_state(period, day)
+            if state is not None:
+                known = state  # later period wins
+        chosen: tuple[IrSource, bool] | None
+        if mode is IrQueryMode.AS_KNOWN_AT:
+            chosen = (known, False) if known is not None else None
+        else:
+            chosen = None
+            candidates = [c for c in (_valid_state(p, day) for p in periods) if c is not None]
+            if known is not None and any(_same(state, known) for state, _ in candidates):
+                chosen = (known, False)
+            else:
+                best: tuple[IrSource, bool] | None = None
+                for state, period_known in candidates:
+                    if best is None or period_known or not best[1]:
+                        best = (state, period_known)
+                chosen = (best[0], True) if best is not None else None
+        if chosen is not None:
+            result.append(
+                IrSourceOnDay.model_validate(
+                    chosen[0].model_dump() | {"mode": mode, "retroactive": chosen[1]}
+                )
+            )
+    return sorted(result, key=_order)
 
 
 class IrRegistry:
@@ -236,29 +305,8 @@ class IrRegistry:
         return tuple(sorted(_latest(list(self.history(company_id))).values(), key=_order))
 
     def _live(self, company_id: str, day: date, mode: IrQueryMode) -> list[IrSourceOnDay]:
-        """State per URL on day from the event history (not the current state).
-
-        A URL may have several periods (re-add after retire); at most one result per
-        URL: a period known on the day wins over a retroactive one, then the later period.
-        """
-        mode = IrQueryMode(mode)
-        by_url: dict[str, list[IrSource]] = {}
-        for item in self.history(company_id):  # sequence order (deterministic)
-            by_url.setdefault(item.url, []).append(item)
-        result: list[IrSourceOnDay] = []
-        for history in by_url.values():
-            best: tuple[IrSource, bool] | None = None
-            for period in _periods(history):
-                state = _state_on(period, day, mode)
-                if state is not None and (best is None or best[1] or not state[1]):
-                    best = state
-            if best is not None:
-                result.append(
-                    IrSourceOnDay.model_validate(
-                        best[0].model_dump() | {"mode": mode, "retroactive": best[1]}
-                    )
-                )
-        return sorted(result, key=_order)
+        """State per URL on day from the event history (not the current state)."""
+        return states_on_day(self.history(company_id), day, mode)
 
     def active_sources(
         self,
