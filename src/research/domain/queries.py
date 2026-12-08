@@ -256,8 +256,7 @@ def _place(
 
     Y: mit ``effective_on`` der Abschnitt von s, der genau dann beginnt, sonst der erste
     Abschnitt von s. X: letzter Abschnitt von p, der vor Y.von (bzw. dem Stichtag)
-    beginnt. Ohne Stichtag nicht eindeutig, wenn p endlich nach Y.von endet und s
-    mehrere Abschnitte hat (Wirkort zwischen Abschnitten von s nicht bestimmbar).
+    beginnt. Ohne Stichtag nur eindeutig, wenn s genau einen Abschnitt hat (E85(1)).
     """
     p_parts = own.get(link.predecessor_id, [])
     s_parts = own.get(link.successor_id, [])
@@ -265,23 +264,13 @@ def _place(
         reference: date | None = link.effective_on
         target = next((s for s in s_parts if s.valid_from == reference), None)
     else:
-        target = s_parts[0] if s_parts else None
-        reference = target.valid_from if target else None
+        target = s_parts[0] if len(s_parts) == 1 else None
+        reference = s_parts[0].valid_from if s_parts else None
     source = None
     if reference is not None:
         before = [s for s in p_parts if s.valid_from < reference]
         source = before[-1] if before else None
-    if target is None or source is None:
-        return source, target, False
-    last_end = p_parts[-1].valid_to
-    if (
-        link.effective_on is None
-        and last_end is not None
-        and last_end > target.valid_from
-        and len(s_parts) > 1
-    ):
-        return source, target, False
-    return source, target, True
+    return source, target, target is not None and source is not None
 
 
 def history_segments(
@@ -316,6 +305,7 @@ def history_segments(
     incoming: dict[_SectionKey, list[_Candidate]] = {}
     outgoing: dict[_SectionKey, list[_Candidate]] = {}
     blocked: set[str] = set()
+    unresolved: set[str] = set()  # E85(2): Link ohne bestimmbares X → p mehrdeutig
     for issuer in sorted(family):
         for previous, current in pairwise(own.get(issuer, [])):
             candidate = _Candidate(previous, current, None)
@@ -328,6 +318,7 @@ def history_segments(
         if not clear:
             blocked.add(link.successor_id)
         if source is None:
+            unresolved.add(link.predecessor_id)
             continue
         if target is not None and clear:
             candidate = _Candidate(source, target, link)
@@ -339,6 +330,42 @@ def history_segments(
 
     def persists(issuer: str, day: date) -> bool:
         return any(s.valid_to is None or s.valid_to > day for s in own.get(issuer, []))
+
+    def undated_heir(candidate: _Candidate) -> bool:
+        """Weiterer undatierter Link aus X's Emittenten, dessen Nachfolger spätestens
+        bei Y.von besteht (Wirkort auf p unbestimmt, E85(3))."""
+        assert candidate.target is not None
+        for link in links:
+            heirs = own.get(link.successor_id, [])
+            if (
+                link is not candidate.link
+                and link.predecessor_id == candidate.source.issuer_id
+                and link.effective_on is None
+                and link.kind != "spin_off"
+                and heirs
+                and heirs[0].valid_from <= candidate.target.valid_from
+            ):
+                return True
+        return False
+
+    def separating_in_span(candidate: _Candidate) -> str | None:
+        """Trennende Art zwischen den Emittenten von X und Y oder in Y's Emittenten
+        ohne Stichtag bzw. mit Stichtag in [X.von, Y.bis) (E85(3))."""
+        x, y = candidate.source, candidate.target
+        assert y is not None
+        for link in links:
+            if link.kind not in EXPLICIT_BREAKS:
+                continue
+            day = link.effective_on
+            pair = {link.predecessor_id, link.successor_id} == {x.issuer_id, y.issuer_id}
+            inside = day is None or (
+                x.valid_from <= day and (y.valid_to is None or day < y.valid_to)
+            )
+            if (x.issuer_id != y.issuer_id and pair) or (
+                link.successor_id == y.issuer_id and inside
+            ):
+                return link.kind
+        return None
 
     sections = sorted(
         (link for link in cik_links if link.issuer_id in family),
@@ -368,10 +395,17 @@ def history_segments(
             boundary, reason = "split_up", SPLIT_UP_REASON
         elif any(persists(c.link.predecessor_id, section.valid_from) for c in via_links if c.link):
             boundary, reason = "spin_off", SPIN_OFF_REASON
-        elif len(candidates) > 1 or len(outs[0]) > 1:
+        elif (
+            len(candidates) > 1
+            or len(outs[0]) > 1
+            or candidates[0].source.issuer_id in unresolved
+            or undated_heir(candidates[0])
+        ):
             boundary, reason = "ambiguous_continuation", AMBIGUOUS_REASON
         elif section.issuer_id in blocked:
             boundary, reason = "inconsistent_event", INCONSISTENT_REASON
+        elif kind := separating_in_span(candidates[0]):
+            boundary, reason = EXPLICIT_BREAKS[kind]
         else:
             previous = candidates[0].source
             match = records.get((previous.issuer_id, previous.cik, section.issuer_id, section.cik))

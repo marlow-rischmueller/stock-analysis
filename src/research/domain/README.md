@@ -90,7 +90,7 @@ erhalten); 1.2.0 ergänzt additiv `CompanyLink.kind` und `CompanyLink.effective_
   Listings einer Security, sortiert nach Börse/Ticker), `security_for_ticker`
   (Ticker-Wiederverwendung zeitlich getrennt) und `history_segments`.
 
-### `history_segments`: Positivregel (E84)
+### `history_segments`: Positivregel (E84, präzisiert E85)
 
 Liefert die CIK-Abschnitte des Emittenten und seiner transitiven `CompanyLink`-Vorgänger
 chronologisch (Beginn, Emittent, CIK) als `HistorySegment`; gleiche `series` = eine
@@ -102,43 +102,50 @@ und korrigierbar, eine falsche verfälscht Reihen).
    Abschnitte desselben Emittenten; (B) je `CompanyLink` p→s ein Übergang X→Y am
    **Wirkort** Y.
 2. **Wirkort**: mit `effective_on` D der Abschnitt von s, der genau an D beginnt; ohne
-   D der erste Abschnitt von s. X = letzter Abschnitt von p, der vor Y.von (bzw. D)
-   beginnt.
+   D nur dann, wenn s genau einen Abschnitt hat, dieser (E85(1)). X = letzter Abschnitt
+   von p, der vor Y.von (bzw. D) beginnt.
 3. **Sperre**: Ist der Wirkort nicht eindeutig, wird kein Übergang in einen Abschnitt
    von s verbunden (Grund `inconsistent_event`, auch am ersten Abschnitt von s). Nicht
    eindeutig: D trifft keinen Abschnittsbeginn von s (Lücke, mitten im Abschnitt,
    außerhalb); kein X (p ohne Abschnitte oder p beginnt erst ab Y.von, d. h. s bestand
-   schon vorher); ohne D endet p endlich nach Y.von, während s mehrere Abschnitte hat
-   (Aufnahme in einen bestehenden Nachfolger, Wirkort zwischen dessen Abschnitten
-   unbestimmbar). Hat s nur einen Abschnitt oder besteht p offen fort, ist Y eindeutig.
+   schon vorher); ohne D hat s mehrere (oder keine) Abschnitte – unabhängig davon, ob p
+   fortbesteht (E85(1)).
 4. **Ausgehende Kandidaten von X**: eigener nächster Abschnitt plus jeder Link mit
    diesem X, auch ohne eindeutigen Wirkort – außer `kind=spin_off` (Vorgänger besteht
    ausdrücklich fort; trennt nur den Nachfolger). Links ohne Art zählen immer
    (Form-10-Vorlauf ist ohne Art nicht von Umstrukturierung unterscheidbar, E83).
+   Zusätzlich mehrdeutig (`ambiguous_continuation`): alle ausgehenden Übergänge eines
+   Emittenten p, der einen Link ohne bestimmbares X hat (E85(2)), sowie jeder Übergang
+   X→Y aus p, wenn ein weiterer undatierter Link aus p (nicht `spin_off`) zu einem
+   Nachfolger führt, der spätestens bei Y.von besteht (Wirkort auf p unbestimmt, E85(3)).
 5. **Verbinden X→Y nur, wenn alle gelten**: Kandidat (A oder B); Y hat genau einen
    eingehenden und X genau einen ausgehenden Kandidaten (keine Verzweigung); keine
    Art `merger`/`spin_off`/`split_up`/`absorption`; bei (B) hat p keinen Abschnitt
    aktiv am/nach Y.von (damit ist X beendet und X.bis ≤ Y.von); s nicht gesperrt;
+   keine trennende Art zwischen den Emittenten von X und Y (beide Richtungen) und in
+   Y's Emittenten weder ohne Stichtag noch mit Stichtag in [X.von, Y.bis) (E85(3));
    `comparable=True` genau für (X, Y). Dann `continued`, `reason` = Beleg.
 6. **Gründe** (nachrangig, in dieser Reihenfolge): ausdrückliche trennende Art
    (`boundary` = Art); mehrere Link-Vorgänger → `merger`; ein Vorgänger mit mehreren
    ausgehenden Link-Kandidaten → `split_up`; Vorgänger besteht fort → `spin_off`;
-   mehrere Kandidaten sonst → `ambiguous_continuation`; gesperrt →
-   `inconsistent_event`; kein Eintrag → `no_continuity`; `comparable=False` →
-   `not_comparable` (Grund aus dem Eintrag). Ohne Kandidat: `start`.
+   mehrere Kandidaten oder Mehrdeutigkeit nach 4. → `ambiguous_continuation`; gesperrt →
+   `inconsistent_event`; trennende Art im Zeitraum nach 5. → Art; kein Eintrag →
+   `no_continuity`; `comparable=False` → `not_comparable` (Grund aus dem Eintrag).
+   Ohne Kandidat: `start`.
 7. `gap_days` = Kalendertage zwischen dem spätesten Ende der Kandidaten-Vorgänger und
    Y.von, wenn alle beendet sind, sonst 0. Eine Lücke trotz `comparable=True` bleibt
    eine Reihe. Überlappende CIKs desselben Emittenten und mehrdeutige Einträge je Paar
    bleiben Fehler; Zyklen terminieren (ein Zyklus sperrt mindestens einen Emittenten).
 
 Grenzen: Die Regel trennt konservativ; reale Fortsetzungen brauchen ggf. einen
-ergänzten Stichtag oder eine Art. Ein Link ohne Stichtag zu einem Nachfolger ohne
-Abschnitte ist keinem X zuordenbar und zählt nicht als ausgehender Kandidat. Ohne
-Stichtag wirkt ein Link bei offen fortbestehendem p immer am ersten Abschnitt von s.
-Ein Link zu einem Emittenten außerhalb der Vorgängerkette zählt nur über seine
-Wirkung auf X (Aufspaltung), dessen Abschnitte erscheinen nicht. Absicherung:
+ergänzten Stichtag oder eine Art; ein undatierter Link (außer `spin_off`) zu einem
+früh bestehenden Nachfolger sperrt alle späteren Übergänge des Vorgängers, eine
+trennende Art mit Stichtag am Beginn von X auch den folgenden eigenen Übergang. Ein
+Link zu einem Emittenten außerhalb der Vorgängerkette zählt nur über seine Wirkung auf
+X (Aufspaltung), dessen Abschnitte erscheinen nicht. Absicherung:
 erschöpfende Prüfung kleiner Universen und deterministische Stichprobe gegen ein
-unabhängig aus dem Regeltext geschriebenes Orakel (`tests/unit/domain/test_history_rule.py`).
+unabhängig aus dem Regeltext geschriebenes Orakel und eine Invariantenprüfung je
+Verbindung direkt aus E84/E85 ohne Wirkortlogik (`tests/unit/domain/test_history_rule.py`).
 
 - Aktienklassen bleiben eigene Securities; hier wird nichts zusammengeführt.
 - Keine stille Rückfüllung: bestehende `Company`-Zeilen erhalten keine implizite
