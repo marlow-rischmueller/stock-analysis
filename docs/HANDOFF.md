@@ -17,6 +17,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - M2.18b Review 1 KEINE FREIGABE (B1 mittel retroactive-Kennzeichen, B2 niedrig valid_to) → E92, fix-1 läuft.
 - M2.18b fix-1, Review 2 FREIGABE → Merge f6413ff (E93), Suite 1288 grün; F17. Nächstes M2.18c (+F17).
 - M2.18c Impl. 733097f (E94); Review 1 KEINE FREIGABE (B1 Steuerzeichen, B2 localhost/interne Namen) → E95, fix-1 läuft.
+- M2.18c fix-1, Review 2 FREIGABE → Merge a4ff296 (E96), Suite 1435 grün; F18. 18:3x M2.14b2e (F16) gestartet.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
