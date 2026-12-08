@@ -363,3 +363,53 @@ def test_retire_without_valid_to_ends_at_recording(registry):
         assert (cov.status, cov.source_count) == (IrCoverageStatus.NONE, 0)
         got = registry.active_sources("c-a", date(2025, 7, 1), mode=mode, include_unverified=True)
         assert got == ()
+
+
+def test_version_1_2_for_changed_query_semantics(registry):
+    # Manager-Entscheidung: Standardabfrage as_known_at liefert andere Ergebnisse als 1.1.
+    item = verified(U, "rss", recorded=at(2025, 1, 2))
+    assert item.version == "1.2"
+    registry.add(item)
+    (got,) = registry.active_sources("c-a", date(2025, 6, 1))
+    assert got.version == "1.2"
+    assert registry.coverage("c-a", date(2025, 6, 1)).version == "1.2"
+    with pytest.raises(ValueError):
+        IrSource.model_validate(item.model_dump() | {"version": "1.1"})
+
+
+def test_retire_with_future_valid_to_stays_active_until_valid_to(registry):
+    # retire erfasst am 2025-06-01 (R), fachliches Ende 2025-12-01 (valid_to > R).
+    registry.add(verified(U, "rss", recorded=at(2025, 1, 2)))
+    registry.retire("c-a", U, at=at(2025, 6, 1), note="endet", valid_to=date(2025, 12, 1))
+    for mode in (KNOWN, VALID):
+        for day in (date(2025, 5, 31), date(2025, 6, 1), date(2025, 11, 30)):
+            assert flags(registry.active_sources("c-a", day, mode=mode)) == [(U, "verified", False)]
+            cov = registry.coverage("c-a", day, mode=mode)
+            assert (cov.status, cov.source_count) == (IrCoverageStatus.VERIFIED, 1)
+        # Ab R ist das Ende bekannt und wird mitgeliefert.
+        (got,) = registry.active_sources("c-a", date(2025, 6, 1), mode=mode)
+        assert got.valid_to == date(2025, 12, 1)
+        assert registry.active_sources("c-a", date(2025, 12, 1), mode=mode) == ()
+        cov = registry.coverage("c-a", date(2025, 12, 1), mode=mode)
+        assert (cov.status, cov.source_count) == (IrCoverageStatus.NONE, 0)
+
+
+def test_retire_without_valid_to_ignores_inherited_future_end(registry):
+    # Früheres valid_to 2030 wird nicht als Stilllegungsende übernommen: Wirkung ab Erfassung.
+    registry.add(verified(U, "rss", recorded=at(2025, 1, 2), valid_to=date(2030, 1, 1)))
+    registry.retire("c-a", U, at=at(2025, 6, 1), note="weg")
+    for mode in (KNOWN, VALID):
+        assert flags(registry.active_sources("c-a", date(2025, 5, 31), mode=mode)) == [
+            (U, "verified", False)
+        ]
+        assert registry.active_sources("c-a", date(2025, 6, 1), mode=mode) == ()
+        assert registry.coverage("c-a", date(2026, 1, 1), mode=mode).source_count == 0
+
+
+def test_retire_without_valid_to_keeps_inherited_past_end(registry):
+    # Früheres valid_to 2025-03-01 liegt vor der Stilllegung und bleibt das fachliche Ende.
+    registry.add(verified(U, "rss", recorded=at(2025, 1, 2), valid_to=date(2025, 3, 1)))
+    registry.retire("c-a", U, at=at(2025, 6, 1), note="weg")
+    for mode in (KNOWN, VALID):
+        assert urls(registry.active_sources("c-a", date(2025, 2, 1), mode=mode)) == [U]
+        assert registry.active_sources("c-a", date(2025, 4, 1), mode=mode) == ()
