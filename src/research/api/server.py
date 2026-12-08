@@ -20,7 +20,7 @@ def serve(
     *,
     allow_non_loopback: bool = False,
 ) -> None:
-    if not 1 <= port <= 65535:
+    if type(port) is not int or not 1 <= port <= 65535:
         raise ApiBindError("Port must be between 1 and 65535.")
     try:
         loopback = str(ipaddress.ip_address(host)) in LOOPBACK_HOSTS

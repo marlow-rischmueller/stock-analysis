@@ -62,7 +62,7 @@ class FactResponse(Response):
 
 class FactsResponse(Response):
     company_id: str
-    as_of: AwareDatetime | None
+    as_of: AwareDatetime
     items: list[FactResponse]
 
 

@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from importlib import metadata
 from typing import Annotated, Protocol
@@ -224,6 +224,10 @@ class CompanyNotFound(Exception):
     """Mapped to a generic 404; carries no identifier."""
 
 
+def _utc_now(services: Services) -> datetime:
+    return services.clock().astimezone(UTC)
+
+
 def _router(services: Services) -> APIRouter:
     router = APIRouter(prefix=PREFIX, responses={422: {"model": ErrorResponse}})
 
@@ -257,17 +261,12 @@ def _router(services: Services) -> APIRouter:
         as_of: AwareDatetime | None = None,
     ) -> FactsResponse:
         known(company_id)
-        if as_of is not None:
-            rows = services.repository.facts_as_of(
-                company_id, as_of, None if concept is None else [concept]
-            )
-        else:
-            rows = tuple(
-                f
-                for f in services.repository.facts(company_id)
-                if concept is None or f.concept == concept
-            )
-        return FactsResponse(company_id=company_id, as_of=as_of, items=[_fact(f) for f in rows])
+        # Contract 1.0.0 has no revision history: always the point-in-time view (default: now, UTC).
+        chosen = as_of if as_of is not None else _utc_now(services)
+        rows = services.repository.facts_as_of(
+            company_id, chosen, None if concept is None else [concept]
+        )
+        return FactsResponse(company_id=company_id, as_of=chosen, items=[_fact(f) for f in rows])
 
     @router.get("/companies/{company_id}/ir-sources", responses={404: {"model": ErrorResponse}})
     def ir_sources(
@@ -277,7 +276,7 @@ def _router(services: Services) -> APIRouter:
         include_unverified: bool = False,
     ) -> IrSourcesResponse:
         known(company_id)
-        chosen = day or services.clock().date()
+        chosen = day or _utc_now(services).date()
         items = services.ir.active_sources(
             company_id, chosen, include_unverified=include_unverified, mode=mode
         )
