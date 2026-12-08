@@ -16,6 +16,8 @@ from research.ir import (
 )
 from research.storage import MigrationError, WriterService
 
+from .conftest import seed_companies
+
 T0 = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
 T1 = datetime(2026, 1, 6, 9, 0, tzinfo=UTC)
 T2 = datetime(2026, 1, 7, 9, 0, tzinfo=UTC)
@@ -57,6 +59,7 @@ API = source("https://api.example.com/v1/filings", "api")
 @pytest.fixture
 def registry(tmp_path):
     with WriterService(tmp_path / "ir.duckdb") as writer:
+        seed_companies(writer)
         yield IrRegistry(writer)
 
 
@@ -193,6 +196,7 @@ def test_coverage_states(registry):
 def test_persistence_roundtrip_and_determinism(tmp_path):
     def run(path):
         with WriterService(path) as writer:
+            seed_companies(writer)
             reg = IrRegistry(writer)
             for item in (HOME, RSS, SITEMAP):
                 reg.add(item)
@@ -249,6 +253,7 @@ def test_migration_0006_upgrade_rollback_and_checksum(tmp_path):
         assert "ir_source_event" not in tables
     (copied / script.name).write_bytes(script.read_bytes())
     with WriterService(db_path, migrations_dir=copied) as writer:
+        seed_companies(writer)
         IrRegistry(writer).add(RSS)
     (copied / script.name).write_bytes(script.read_bytes() + b"\n-- changed")
     with pytest.raises(MigrationError, match="checksum"):

@@ -24,6 +24,8 @@ from research.ir import (
 )
 from research.storage import WriterService
 
+from .conftest import seed_companies
+
 KNOWN = IrQueryMode.AS_KNOWN_AT
 VALID = IrQueryMode.AS_VALID_ON
 U = "https://investor.example.com/rss"
@@ -67,6 +69,7 @@ def verified(url, kind, *, recorded, company="c-a", **changes):
 @pytest.fixture
 def registry(tmp_path):
     with WriterService(tmp_path / "ir.duckdb") as writer:
+        seed_companies(writer)
         yield IrRegistry(writer)
 
 
@@ -295,6 +298,7 @@ def test_verified_at_may_precede_recorded_at_and_valid_from(registry):
 def test_asof_results_deterministic_and_prioritized(tmp_path):
     def run(path):
         with WriterService(path) as writer:
+            seed_companies(writer)
             reg = IrRegistry(writer)
             t = at(2025, 1, 2)
             for url, kind in ((V, "report_index"), (W, "sitemap"), (U, "rss")):
@@ -374,13 +378,14 @@ def test_retire_without_valid_to_ends_at_recording(registry):
 
 
 def test_version_1_2_for_changed_query_semantics(registry):
-    # Manager-Entscheidung: Standardabfrage as_known_at liefert andere Ergebnisse als 1.1.
+    # Manager-Entscheidung: Standardabfrage as_known_at liefert andere Ergebnisse als 1.1;
+    # M2.18c hebt auf 1.3 (URL-Identität), 1.1 bleibt unlesbar.
     item = verified(U, "rss", recorded=at(2025, 1, 2))
-    assert item.version == "1.2"
+    assert item.version == "1.3"
     registry.add(item)
     (got,) = registry.active_sources("c-a", date(2025, 6, 1))
-    assert got.version == "1.2"
-    assert registry.coverage("c-a", date(2025, 6, 1)).version == "1.2"
+    assert got.version == "1.3"
+    assert registry.coverage("c-a", date(2025, 6, 1)).version == "1.3"
     with pytest.raises(ValueError):
         IrSource.model_validate(item.model_dump() | {"version": "1.1"})
 

@@ -8,6 +8,8 @@ import pytest
 from research.ir import IrInputError, IrRegistry, IrRegistryError, IrSource, normalize_ir_url
 from research.storage import WriterService
 
+from .conftest import seed_companies
+
 SECRET = "Sup3rS3cretValue"
 AT = datetime(2026, 1, 5, 9, 30, tzinfo=UTC)
 
@@ -87,6 +89,7 @@ def test_from_input_accepts_valid_data():
 
 def test_registry_status_change_error_does_not_leak(tmp_path):
     with WriterService(tmp_path / "db.duckdb") as writer:
+        seed_companies(writer)
         registry = IrRegistry(writer)
         source = IrSource.from_input(data())
         registry.add(source)

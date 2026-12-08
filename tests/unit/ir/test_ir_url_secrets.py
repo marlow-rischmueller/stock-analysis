@@ -233,7 +233,8 @@ ACCEPTED_QUERY_NAMES = [
     "authorship",
     "authored",
     "author_name",
-    "ｐａｇｅ",  # full-width "page", NFKC folds it to ASCII
+    # full-width "page" percent-encoded (E95: raw non-ASCII URLs are rejected); NFKC folds it
+    "%EF%BD%90%EF%BD%81%EF%BD%87%EF%BD%85",
 ]
 
 
@@ -323,8 +324,9 @@ RULE_SPECIFIC = {
     "control_character": f"{BASE}?pa%00ge=x",
     "matrix": f"{BASE};jsessionid=x",
     "fragment": f"{BASE}#access_token=x",
-    "nfkc": f"{BASE}?ａｕｔｈ=x",
-    "non_ascii": f"{BASE}?tоken=x",
+    # E95: raw non-ASCII URLs are rejected outright, so these use the percent-encoded form
+    "nfkc": f"{BASE}?%EF%BD%81%EF%BD%95%EF%BD%94%EF%BD%88=x",  # ａｕｔｈ
+    "non_ascii": f"{BASE}?t%D0%BEken=x",  # Cyrillic о
     "code_whole_name": f"{BASE}?code=x",
     "code_qualified": f"{BASE}?reset_code=x",
     "aws_prefix": f"{BASE}?X-Amz-Date=x",
@@ -359,9 +361,10 @@ def test_error_message_never_contains_name_or_value():
 
 
 def test_registry_version_raised_for_stricter_validation():
-    # 1.1 (M2.18a) strengthened validation; 1.2 (M2.18b) changed point-in-time queries.
-    assert IR_REGISTRY_VERSION == "1.2"
-    assert make(q("page")).version == "1.2"
+    # 1.1 (M2.18a) strengthened validation; 1.2 (M2.18b) changed point-in-time queries;
+    # 1.3 (M2.18c) normalises paths and rejects IP/numeric hosts.
+    assert IR_REGISTRY_VERSION == "1.3"
+    assert make(q("page")).version == "1.3"
 
 
 # Example names that the 1.0 rule (regex of e76fbc1, applied case-insensitively to the

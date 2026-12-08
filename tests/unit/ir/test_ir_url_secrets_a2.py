@@ -14,6 +14,8 @@ import pytest
 from research.ir import IrRegistry, IrRegistryError, IrSource, normalize_ir_url
 from research.storage import WriterService
 
+from .conftest import seed_companies
+
 BASE = "https://investor.example.com/feed"
 SECRET = "Sup3rS3cretValue"
 
@@ -134,6 +136,7 @@ def test_manipulated_stored_row_reported_without_content(tmp_path):
     payload["url"] = f"https://investor.example.com/rss?token={SECRET}"
     payload["note"] = SECRET
     with WriterService(tmp_path / "db.duckdb") as writer:
+        seed_companies(writer)
         registry = IrRegistry(writer)
         registry.add(valid)
         with writer._cursor() as db:

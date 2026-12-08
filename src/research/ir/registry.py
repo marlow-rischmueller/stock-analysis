@@ -232,6 +232,9 @@ class IrRegistry:
             raise IrRegistryError("neuer Eintrag beginnt mit unverified oder verified")
 
         def operation(db: duckdb.DuckDBPyConnection) -> None:
+            known = db.execute("SELECT 1 FROM company WHERE id = ?", [source.company_id])
+            if known.fetchone() is None:
+                raise IrRegistryError("unbekannte Firma; Eintrag nicht angelegt")
             history = _rows(db, source.company_id, source.url)
             if history and history[-1].status != "retired":
                 raise IrRegistryError("für Firma und URL existiert bereits ein aktiver Eintrag")
@@ -326,7 +329,14 @@ class IrRegistry:
     def coverage(
         self, company_id: str, day: date, *, mode: IrQueryMode = IrQueryMode.AS_KNOWN_AT
     ) -> IrCoverage:
-        live = self._live(company_id, day, mode)
+        history = self.history(company_id)
+        live = states_on_day(history, day, mode)
+        removed = 0
+        if IrQueryMode(mode) is IrQueryMode.AS_VALID_ON:
+            # F17: URLs as_known_at delivers but as_valid_on drops (later knowledge only).
+            delivered = {s.url for s in live}
+            known = states_on_day(history, day, IrQueryMode.AS_KNOWN_AT)
+            removed = sum(s.url not in delivered for s in known)
         statuses = {s.status for s in live}
         if "verified" in statuses:
             status = IrCoverageStatus.VERIFIED
@@ -343,4 +353,5 @@ class IrRegistry:
             source_count=len(live),
             mode=IrQueryMode(mode),
             retroactive_count=sum(s.retroactive for s in live),
+            retroactively_removed_count=removed,
         )
