@@ -6,6 +6,9 @@ Erwartungen von Hand aus den Szenarien abgeleitet:
 - as_valid_on: fachliche Gültigkeit aus dem neuesten Ereignis des Zeitraums; Status zum Stichtag
   aus dem bis dahin Erfassten, für Tage vor der ersten Erfassung aus dem aktuellsten Wissen,
   dann gekennzeichnet "nachträglich erfasst" (retroactive).
+- E92: as_valid_on ohne Kennzeichen ist identisch mit as_known_at desselben Stichtags; jede
+  Abweichung je URL (auch nur valid_to aus später erfasstem retire) setzt retroactive=True.
+  Retroaktive Ergebnisse tragen die angewandte Gültigkeit (retire ohne valid_to: Erfassungstag).
 """
 
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -83,12 +86,15 @@ def scenario_a(registry):
 
 def test_scenario_a_both_modes(registry):
     scenario_a(registry)
-    # 2025-06-01: in beiden Modi verifiziert, nichts nachträglich.
-    assert flags(registry.active_sources("c-a", date(2025, 6, 1), mode=KNOWN)) == [
-        (U, "verified", False)
+    # 2025-06-01: in beiden Modi verifiziert. as_valid_on kennt das Ende 09-01 erst aus dem
+    # am 09-02 erfassten retire → weicht von as_known_at ab → gekennzeichnet (E92).
+    got = registry.active_sources("c-a", date(2025, 6, 1), mode=KNOWN)
+    assert [(s.url, s.status, s.retroactive, s.valid_to) for s in got] == [
+        (U, "verified", False, None)
     ]
-    assert flags(registry.active_sources("c-a", date(2025, 6, 1), mode=VALID)) == [
-        (U, "verified", False)
+    got = registry.active_sources("c-a", date(2025, 6, 1), mode=VALID)
+    assert [(s.url, s.status, s.retroactive, s.valid_to) for s in got] == [
+        (U, "verified", True, date(2025, 9, 1))
     ]
     # 2025-10-01: Stilllegung erfasst und Gültigkeit beendet → leer in beiden Modi.
     assert registry.active_sources("c-a", date(2025, 10, 1), mode=KNOWN) == ()
@@ -133,10 +139,11 @@ def test_readd_creates_new_period_old_days_unchanged(registry):
             (U, date(2026, 2, 1), at(2026, 1, 20), False)
         ]
         assert registry.active_sources("c-a", date(2026, 1, 25), mode=mode) == ()
-        # Alter Zeitraum und frühere Stichtage bleiben korrekt.
+        # Alter Zeitraum und frühere Stichtage bleiben korrekt (as_valid_on: Ende aus
+        # später erfasstem retire → gekennzeichnet, E92).
         got = registry.active_sources("c-a", date(2025, 6, 1), mode=mode)
         assert [(s.url, s.valid_from, s.recorded_at, s.retroactive) for s in got] == [
-            (U, date(2025, 1, 1), at(2025, 1, 2), False)
+            (U, date(2025, 1, 1), at(2025, 1, 2), mode is VALID)
         ]
         assert registry.active_sources("c-a", date(2025, 10, 1), mode=mode) == ()
     assert flags(registry.active_sources("c-a", date(2025, 9, 1), mode=KNOWN)) == [
@@ -325,9 +332,10 @@ def test_asof_results_deterministic_and_prioritized(tmp_path):
         (W, "verified", False),
         (V, "verified", False),
     ]
+    # W: Ende 09-01 erst am 09-02 erfasst → weicht von as_known_at ab (E92).
     assert by_case[("2025-06", "v")] == [
         (U, "verified", False),
-        (W, "verified", False),
+        (W, "verified", True),
         (V, "verified", False),
     ]
     assert by_case[("2025-09", "k")] == [
@@ -383,7 +391,9 @@ def test_retire_with_future_valid_to_stays_active_until_valid_to(registry):
     registry.retire("c-a", U, at=at(2025, 6, 1), note="endet", valid_to=date(2025, 12, 1))
     for mode in (KNOWN, VALID):
         for day in (date(2025, 5, 31), date(2025, 6, 1), date(2025, 11, 30)):
-            assert flags(registry.active_sources("c-a", day, mode=mode)) == [(U, "verified", False)]
+            # 05-31 as_valid_on: Ende 12-01 erst am 06-01 erfasst → gekennzeichnet (E92).
+            retro = mode is VALID and day == date(2025, 5, 31)
+            assert flags(registry.active_sources("c-a", day, mode=mode)) == [(U, "verified", retro)]
             cov = registry.coverage("c-a", day, mode=mode)
             assert (cov.status, cov.source_count) == (IrCoverageStatus.VERIFIED, 1)
         # Ab R ist das Ende bekannt und wird mitgeliefert.
@@ -398,10 +408,16 @@ def test_retire_without_valid_to_ignores_inherited_future_end(registry):
     # Früheres valid_to 2030 wird nicht als Stilllegungsende übernommen: Wirkung ab Erfassung.
     registry.add(verified(U, "rss", recorded=at(2025, 1, 2), valid_to=date(2030, 1, 1)))
     registry.retire("c-a", U, at=at(2025, 6, 1), note="weg")
+    got = registry.active_sources("c-a", date(2025, 5, 31), mode=KNOWN)
+    assert [(s.url, s.status, s.retroactive, s.valid_to) for s in got] == [
+        (U, "verified", False, date(2030, 1, 1))
+    ]
+    # as_valid_on: angewandtes Ende = Erfassungstag des retire (06-01), später erfasst (E92).
+    got = registry.active_sources("c-a", date(2025, 5, 31), mode=VALID)
+    assert [(s.url, s.status, s.retroactive, s.valid_to) for s in got] == [
+        (U, "verified", True, date(2025, 6, 1))
+    ]
     for mode in (KNOWN, VALID):
-        assert flags(registry.active_sources("c-a", date(2025, 5, 31), mode=mode)) == [
-            (U, "verified", False)
-        ]
         assert registry.active_sources("c-a", date(2025, 6, 1), mode=mode) == ()
         assert registry.coverage("c-a", date(2026, 1, 1), mode=mode).source_count == 0
 
@@ -413,3 +429,109 @@ def test_retire_without_valid_to_keeps_inherited_past_end(registry):
     for mode in (KNOWN, VALID):
         assert urls(registry.active_sources("c-a", date(2025, 2, 1), mode=mode)) == [U]
         assert registry.active_sources("c-a", date(2025, 4, 1), mode=mode) == ()
+
+
+S = "https://investor.example.com/s.xml"
+
+
+def test_b1_valid_on_falls_back_to_other_period_flagged(registry):
+    # Review 1 B1 (Seed 20261208+3, Fall c2748), Stichtag 2025-03-08.
+    registry.add(verified(S, "sitemap", recorded=at(2025, 3, 4), valid_from=date(2025, 3, 5)))  # Z1
+    registry.retire("c-a", S, at=at(2025, 3, 4, 11), note="z1", valid_to=date(2025, 3, 14))
+    registry.add(
+        src(
+            S,
+            "sitemap",
+            recorded_at=at(2025, 3, 8, 0, 1),
+            valid_from=date(2025, 3, 4),
+            valid_to=date(2025, 3, 16),
+        )
+    )  # Z2
+    registry.retire("c-a", S, at=at(2025, 3, 12), note="z2", valid_to=date(2025, 3, 7))
+    day = date(2025, 3, 8)
+    # as_known_at: späterer Zeitraum Z2 (unverified) gewinnt.
+    got = registry.active_sources("c-a", day, mode=KNOWN, include_unverified=True)
+    assert flags(got) == [(S, "unverified", False)]
+    assert registry.active_sources("c-a", day, mode=KNOWN) == ()
+    # as_valid_on: Z2 nach heutigem Wissen bis 03-07 → Z1 verified, weicht ab → gekennzeichnet.
+    for include in (False, True):
+        got = registry.active_sources("c-a", day, mode=VALID, include_unverified=include)
+        assert [(s.url, s.status, s.retroactive, s.valid_to) for s in got] == [
+            (S, "verified", True, date(2025, 3, 14))
+        ]
+    cov = registry.coverage("c-a", day, mode=VALID)
+    assert (cov.status, cov.source_count, cov.retroactive_count) == (
+        IrCoverageStatus.VERIFIED,
+        1,
+        1,
+    )
+    cov = registry.coverage("c-a", day, mode=KNOWN)
+    assert (cov.status, cov.retroactive_count) == (IrCoverageStatus.UNVERIFIED_ONLY, 0)
+
+
+def test_b2_retroactive_result_carries_applied_validity(registry):
+    # Review 1 B2: add erfasst 06-01, retire valid_to 05-01 erfasst 06-02, Abfrage 03-01.
+    registry.add(verified(U, "rss", recorded=at(2025, 6, 1)))
+    registry.retire("c-a", U, at=at(2025, 6, 2), note="alt", valid_to=date(2025, 5, 1))
+    got = registry.active_sources("c-a", date(2025, 3, 1), mode=VALID)
+    assert [(s.valid_from, s.valid_to, s.retroactive) for s in got] == [
+        (date(2025, 1, 1), date(2025, 5, 1), True)
+    ]
+    # retire ohne valid_to: angewandtes Ende = Erfassungstag (UTC) des retire.
+    registry.add(verified(W, "sitemap", recorded=at(2025, 6, 1)))
+    registry.retire(
+        "c-a", W, at=datetime(2025, 7, 1, 0, 30, tzinfo=timezone(timedelta(hours=2))), note="weg"
+    )
+    for day in (date(2025, 3, 1), date(2025, 6, 15), date(2025, 6, 29)):
+        got = registry.active_sources("c-a", day, mode=VALID)
+        assert [(s.url, s.valid_to, s.retroactive) for s in got if s.url == W] == [
+            (W, date(2025, 6, 30), True)
+        ]
+    assert [s.url for s in registry.active_sources("c-a", date(2025, 6, 30), mode=VALID)] == []
+
+
+def test_known_period_status_unchanged_later_events_not_flagged(registry):
+    # Später erfasstes broken ändert weder Status zum Stichtag noch Gültigkeit → ungekennzeichnet.
+    registry.add(verified(U, "rss", recorded=at(2025, 1, 2)))
+    registry.update_status("c-a", U, "broken", at=at(2025, 5, 1), note="404")
+    got = registry.active_sources("c-a", date(2025, 3, 1), mode=VALID)
+    assert [(s.status, s.retroactive, s.valid_to) for s in got] == [("verified", False, None)]
+    # Stichtag vor der ersten Erfassung: neuester Status außer retired (E91) = broken,
+    # gekennzeichnet; damit keine aktive Quelle.
+    assert registry.active_sources("c-a", date(2025, 1, 1), mode=VALID) == ()
+    cov = registry.coverage("c-a", date(2025, 1, 1), mode=VALID)
+    assert (cov.status, cov.source_count, cov.retroactive_count) == (IrCoverageStatus.BROKEN, 1, 1)
+
+
+def test_overlapping_known_periods_later_period_wins(registry):
+    # Z1 verified, retire mit Ende 12-01 (erfasst 03-01); Z2 unverified ab 02-01 (erfasst 03-02).
+    registry.add(verified(U, "rss", recorded=at(2025, 1, 2)))
+    registry.retire("c-a", U, at=at(2025, 3, 1), note="z1", valid_to=date(2025, 12, 1))
+    registry.add(src(U, "rss", recorded_at=at(2025, 3, 2), valid_from=date(2025, 2, 1)))
+    for mode in (KNOWN, VALID):
+        got = registry.active_sources("c-a", date(2025, 4, 1), mode=mode, include_unverified=True)
+        assert [(s.status, s.retroactive, s.valid_from) for s in got] == [
+            ("unverified", False, date(2025, 2, 1))
+        ]
+        # Vor Erfassung von Z2 gilt Z1.
+        got = registry.active_sources("c-a", date(2025, 3, 1), mode=KNOWN, include_unverified=True)
+        assert [(s.status, s.valid_to) for s in got] == [("verified", date(2025, 12, 1))]
+
+
+def test_flagged_choice_prefers_known_period_then_later(registry):
+    # Zwei erst nachträglich erfasste Zeiträume, Stichtag 06-01: der spätere (Z2) gewinnt.
+    registry.add(src(U, "rss", recorded_at=at(2025, 7, 1)))  # Z1 unverified ab 01-01
+    registry.retire("c-a", U, at=at(2025, 7, 2), note="z1", valid_to=date(2025, 12, 1))
+    registry.add(verified(U, "rss", recorded=at(2025, 7, 3), valid_from=date(2025, 3, 1)))  # Z2
+    got = registry.active_sources("c-a", date(2025, 6, 1), mode=VALID, include_unverified=True)
+    assert [(s.status, s.valid_from, s.retroactive) for s in got] == [
+        ("verified", date(2025, 3, 1), True)
+    ]
+    # Am Stichtag bekannter Zeitraum (Z1, Ende erst später erfasst) vor nachträglich erfasstem Z2.
+    registry.add(verified(W, "sitemap", recorded=at(2025, 1, 2)))  # Z1
+    registry.retire("c-a", W, at=at(2025, 6, 10), note="z1", valid_to=date(2025, 12, 1))
+    registry.add(src(W, "sitemap", recorded_at=at(2025, 6, 20), valid_from=date(2025, 5, 1)))
+    got = registry.active_sources("c-a", date(2025, 6, 1), mode=VALID, include_unverified=True)
+    assert [(s.status, s.valid_to, s.retroactive) for s in got if s.url == W] == [
+        ("verified", date(2025, 12, 1), True)
+    ]
