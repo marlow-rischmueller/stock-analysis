@@ -1,6 +1,40 @@
 {
   "additionalProperties": false,
+  "description": "Belegter Übergang zwischen Emittenten; ``kind``/``effective_on`` None = unbekannt (1.2.0).",
   "properties": {
+    "effective_on": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effective On"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "merger",
+            "spin_off",
+            "split_up",
+            "absorption",
+            "reorganization",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Kind"
+    },
     "origin": {
       "enum": [
         "official_filing",
@@ -36,5 +70,5 @@
   ],
   "title": "CompanyLink",
   "type": "object",
-  "x-contract-version": "1.1.0"
+  "x-contract-version": "1.2.0"
 }

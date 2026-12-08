@@ -63,7 +63,7 @@ def continuity(**changes):
 
 
 def test_contract_version_is_minor_bump():
-    assert CONTRACT_VERSION == "1.1.0"
+    assert CONTRACT_VERSION == "1.2.0"
 
 
 def test_cik_link_normalizes_and_requires_positive_interval_and_evidence():

@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-CONTRACT_VERSION = "1.1.0"
+CONTRACT_VERSION = "1.2.0"
 
 
 def _utc(value: datetime) -> datetime:
@@ -177,11 +177,20 @@ class TickerAssignment(ContractModel):
         return self
 
 
+StructureEventKind = Literal[
+    "merger", "spin_off", "split_up", "absorption", "reorganization", "other"
+]
+
+
 class CompanyLink(ContractModel):
+    """Belegter Übergang zwischen Emittenten; ``kind``/``effective_on`` None = unbekannt (1.2.0)."""
+
     predecessor_id: Text
     successor_id: Text
     reason: Text
     origin: Literal["official_filing", "manual_confirmed"]
+    kind: StructureEventKind | None = None
+    effective_on: date | None = None
 
     @model_validator(mode="after")
     def validate_link(self) -> Self:
