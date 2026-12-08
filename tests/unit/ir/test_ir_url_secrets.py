@@ -233,7 +233,8 @@ ACCEPTED_QUERY_NAMES = [
     "authorship",
     "authored",
     "author_name",
-    "ｐａｇｅ",  # full-width "page", NFKC folds it to ASCII
+    # full-width "page" percent-encoded (E95: raw non-ASCII URLs are rejected); NFKC folds it
+    "%EF%BD%90%EF%BD%81%EF%BD%87%EF%BD%85",
 ]
 
 
@@ -323,8 +324,9 @@ RULE_SPECIFIC = {
     "control_character": f"{BASE}?pa%00ge=x",
     "matrix": f"{BASE};jsessionid=x",
     "fragment": f"{BASE}#access_token=x",
-    "nfkc": f"{BASE}?ａｕｔｈ=x",
-    "non_ascii": f"{BASE}?tоken=x",
+    # E95: raw non-ASCII URLs are rejected outright, so these use the percent-encoded form
+    "nfkc": f"{BASE}?%EF%BD%81%EF%BD%95%EF%BD%94%EF%BD%88=x",  # ａｕｔｈ
+    "non_ascii": f"{BASE}?t%D0%BEken=x",  # Cyrillic о
     "code_whole_name": f"{BASE}?code=x",
     "code_qualified": f"{BASE}?reset_code=x",
     "aws_prefix": f"{BASE}?X-Amz-Date=x",

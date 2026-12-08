@@ -4,7 +4,7 @@ import ipaddress
 import random
 import time
 from datetime import UTC, date, datetime
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import duckdb
 import pytest
@@ -374,4 +374,163 @@ def test_property_normalization_idempotent_and_safe():
         assert _independent_is_ip(host)
         with pytest.raises(ValueError):
             normalize_ir_url(f"https://{host}/ir")
+    assert time.perf_counter() - started <= 5
+
+
+# --- fix-1 (E95): Roh-URL nur druckbares ASCII; Sonder- und einlabelige Hosts ----------
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "\x01https://exa\u212ample.com/",  # Review B1: führendes C0 umging die Rohtextprüfung
+        "\x00https://investor.example.com/",
+        "\thttps://investor.example.com/",  # Tab außen: Steuerzeichen, nicht still entfernt
+        "https://investor.example.com/\n",
+        "https://investor.example.com/\r",
+        "\x0bhttps://investor.example.com/",
+        "\x1fhttps://investor.example.com/",
+        BASE + "/\x00a",
+        BASE + "/a\x7fb",  # DEL
+        BASE + "/a\x85b",  # C1 (NEL)
+        BASE + "/a\x9fb",
+        "\x85https://investor.example.com/",
+        "\xa0https://investor.example.com/",  # NBSP außen
+        BASE + "/a?b=1\x1b",
+    ],
+)
+def test_control_characters_anywhere_rejected(raw):
+    with pytest.raises(ValueError):
+        normalize_ir_url(raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        BASE + "/ä",  # Review NIEDRIG: nur die prozentkodierte Form ist zulässig
+        BASE + "/a?q=ä",
+        BASE + "/a#ä",
+        BASE + "/\u2028",
+        BASE + "/\U0001f600",
+        BASE + "?\uff50\uff41\uff47\uff45=1",  # Vollbreite roh
+    ],
+)
+def test_raw_non_ascii_anywhere_rejected(raw):
+    with pytest.raises(ValueError, match="ASCII"):
+        normalize_ir_url(raw)
+
+
+def test_percent_encoded_non_ascii_is_the_only_identity():
+    assert normalize_ir_url(BASE + "/%c3%a4") == BASE + "/%C3%A4"
+    with pytest.raises(ValueError):
+        normalize_ir_url(BASE + "/ä")
+
+
+@pytest.mark.parametrize(
+    "raw", [BASE + "/a b", BASE + "/a?b=1 2", "https://investor .example.com/"]
+)
+def test_inner_space_rejected(raw):
+    with pytest.raises(ValueError):
+        normalize_ir_url(raw)
+
+
+def test_outer_ascii_spaces_still_trimmed():
+    # Bisher dokumentiert und getestet (test_ir_models): nur Leerzeichen U+0020 außen.
+    assert normalize_ir_url("  https://investor.example.com/a  ") == BASE + "/a"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "localhost",
+        "LOCALHOST.",
+        "foo.localhost",  # nur durch die Endungsliste (mehrlabelig)
+        "Foo.LocalHost.",
+        "router.local",
+        "nas.Home.Arpa",
+        "metadata.google.internal",
+        "srv.localdomain.",
+    ],
+)
+def test_special_use_hosts_rejected(host):
+    with pytest.raises(ValueError, match="reserviert"):
+        normalize_ir_url(f"https://{host}/ir")
+
+
+@pytest.mark.parametrize("host", ["intranet", "intranet.", "Server", "xn--bcher-kva"])
+def test_single_label_hosts_rejected(host):
+    with pytest.raises(ValueError, match="Punkt"):
+        normalize_ir_url(f"https://{host}/ir")
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "localhost.example.com",
+        "local.example.com",
+        "internal.example.com",
+        "home.arpa.example.com",
+        "mylocal.com",
+        "notlocalhost.com",
+        "ir.glocal",  # Endung nur an Label-Grenze ("local" ohne Punkt davor)
+        "ir.myinternal",
+        "ir.nothome.arpa.example.com",
+        "x.example",  # RFC 2606 bleibt zulässig
+        "investor.example.org",
+    ],
+)
+def test_similar_but_public_hosts_accepted(host):
+    assert normalize_ir_url(f"https://{host}/ir") == f"https://{host}/ir"
+
+
+# Nicht-ASCII-Namen aus den Secret-Tabellen bleiben prozentkodiert abgelehnt (Regel M2.18a).
+ENCODED_SECRET_NAMES = ["ｔｏｋｅｎ", "SİGNATURE", "tоken", "аuth", "ａｐｉＫｅｙ"]
+
+
+@pytest.mark.parametrize("name", ENCODED_SECRET_NAMES)
+def test_percent_encoded_non_ascii_secret_names_rejected(name):
+    with pytest.raises(ValueError, match="vertraulich"):
+        normalize_ir_url(f"{BASE}/feed?{quote(name)}=1")
+
+
+CONTROL_AND_NON_ASCII = (
+    [chr(code) for code in range(0x00, 0x20)]
+    + ["\x7f"]
+    + [chr(code) for code in range(0x80, 0xA0)]
+    + ["\xa0", "ä", "\u212a", "\u3002", "\uff0e", "\u2028", "\ufeff", "\U0001f600"]
+)
+SPECIAL_SUFFIXES = ["localhost", "local", "home.arpa", "internal", "localdomain"]
+
+
+def test_property_insertions_and_special_hosts_rejected():
+    rng = random.Random(SEED + 1)
+    started = time.perf_counter()
+    valid = [
+        BASE + "/ir/news?lang=en#top",
+        "https://ir.example.org:8443/a/b/",
+        "https://a-1.example.net",
+    ]
+    for url in valid:
+        normalize_ir_url(url)
+        for position in range(len(url) + 1):
+            char = rng.choice(CONTROL_AND_NON_ASCII)
+            with pytest.raises(ValueError):
+                normalize_ir_url(url[:position] + char + url[position:])
+        for position in range(1, len(url)):  # Leerzeichen innen
+            with pytest.raises(ValueError):
+                normalize_ir_url(url[:position] + " " + url[position:])
+    for char in CONTROL_AND_NON_ASCII:  # jedes Zeichen mindestens einmal an jeder Randposition
+        for url in (char + valid[0], valid[0] + char, BASE + "/a" + char + "b"):
+            with pytest.raises(ValueError):
+                normalize_ir_url(url)
+    labels = ["a", "ir", "foo-1", "x9", "metadata", "google"]
+    for _ in range(500):
+        suffix = rng.choice(SPECIAL_SUFFIXES)
+        prefix = [rng.choice(labels) for _ in range(rng.randint(0, 3))]
+        host = ".".join([*prefix, suffix])
+        host = "".join(c.upper() if rng.random() < 0.5 else c for c in host)
+        host += rng.choice(["", "."])
+        with pytest.raises(ValueError):
+            normalize_ir_url(f"https://{host}{rng.choice(['', ':8443'])}/x")
+        single = rng.choice(labels) + rng.choice(["", "."])
+        with pytest.raises(ValueError):
+            normalize_ir_url(f"https://{single}/x")
     assert time.perf_counter() - started <= 5
