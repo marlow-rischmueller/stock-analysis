@@ -6,6 +6,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 ## FENSTER E79 (08.12.2026 12:19 bis längstens 09.12.2026 00:00, Claude-Subagenten statt Codex)
 - 12:25 Start. Abgleich: develop 67e401d sauber; `feature/M2.18a-url-secrets` a8fcd7a ungemergt (M2.18a 2 Reviews ohne Freigabe; M2.18a2 Review 1 ohne Freigabe, fix-1 ungeprüft). Einmalige Push-Freigabe E77 verfallen (nicht genutzt).
 - 12:45 Review 2 M2.18a2 FREIGABE → Merge e648987 (E81); volle Suite develop 22b9d28: 1123 grün. 13:00 M2.14b2a Implementierung gestartet (Subagent, Worktree `.local/worktrees/M2.14b2a`).
+- 13:05 **Blocker M2.8:** Installation `fastapi==0.165.2 uvicorn==0.56.0 httpx==0.29.0` in `.venv` vom Berechtigungssystem abgelehnt → Nutzer muss installieren (`! .venv/Scripts/python.exe -m pip install "fastapi==0.165.2" "uvicorn==0.56.0" "httpx==0.29.0"`) oder Regel freigeben. M2.8 geparkt, Weiterarbeit M2.18b/c, M2.14b2b, M2.15.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
