@@ -87,6 +87,7 @@ def document(
     visible: Sequence[str],
     hidden: Sequence[str] = (),
     body: str = "",
+    namespaces: str = "",
 ) -> str:
     units = (
         '<xbrli:unit id="shares"><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unit>'
@@ -94,7 +95,8 @@ def document(
     )
     return (
         "<?xml version='1.0' encoding='ASCII'?>\n"
-        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL">'
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"'
+        f"{namespaces}>"
         '<head><title>t</title></head><body><div style="display:none"><ix:header>'
         f"<ix:hidden>{''.join(hidden)}</ix:hidden>"
         f"<ix:resources>{''.join(contexts)}{units}</ix:resources></ix:header></div>"

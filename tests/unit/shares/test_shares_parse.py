@@ -82,7 +82,6 @@ def test_googl_fixture_scale_six_and_missing_format() -> None:
 @pytest.mark.parametrize(
     ("text", "fmt", "scale", "sign", "expected"),
     [
-        ("1,234", "ixt:num-dot-decimal", None, "-", Decimal("-1234")),
         ("  12 345 678.5 ", "ixt:num-dot-decimal", None, None, Decimal("12345678.5")),
         ("1.234.567,5", "ixt:num-comma-decimal", None, None, Decimal("1234567.5")),
         ("1.234", "ixt:num-comma-decimal", "3", None, Decimal("1234000")),
@@ -166,7 +165,13 @@ def test_extra_dimension_is_not_used() -> None:
         "f2": "extra_dimension",
         "f3": "extra_dimension",
     }
-    assert result.class_members == (C,)
+    # M2.15a fix-1 (B1): class members are recorded even when the fact is not usable
+    assert result.class_members == (A, B, C)
+    assert {s.fact_id: (s.class_member, s.class_status) for s in result.skipped} == {
+        "f1": (A, "class"),
+        "f2": (B, "class"),
+        "f3": (None, "no_class"),
+    }
 
 
 def test_context_unit_entity_and_period_checks() -> None:
@@ -290,3 +295,93 @@ def test_result_is_frozen_and_deterministic() -> None:
     assert first.model_dump_json() == second.model_dump_json()
     with pytest.raises(ValidationError):
         first.counts[0].value = Decimal("1")
+
+
+# --- M2.15a fix-1 regressions -------------------------------------------------------------
+
+US_GAAP = "http://fasb.org/us-gaap/2026"
+DEI = "http://xbrl.sec.gov/dei/2026"
+
+
+def test_class_recorded_for_period_and_unknown_context() -> None:
+    doc = document(
+        [
+            context("cd", members=((AXIS, C),), duration=("2026-01-01", "2026-09-30")),
+            class_context("ca", A),
+        ],
+        [fact("f1", "cd", "10"), fact("f2", "missing", "20"), fact("f3", "ca", "5")],
+    )
+    result = _parse(doc)
+    assert result.class_members == (C, A)
+    by_id = {s.fact_id: s for s in result.skipped}
+    assert (by_id["f1"].class_member, by_id["f1"].class_status) == (C, "class")
+    assert by_id["f1"].instant is None
+    assert (by_id["f2"].class_member, by_id["f2"].class_status) == (None, "unknown")
+    assert by_id["f2"].instant is None
+
+
+def test_skipped_fact_keeps_instant_of_its_context() -> None:
+    doc = document(
+        [context("cx", members=((AXIS, A), ("dei:LegalEntityAxis", "x:SubMember")))],
+        [fact("f1", "cx", "10")],
+    )
+    skipped = _parse(doc).skipped[0]
+    assert skipped.instant == date(2026, 10, 28)
+    assert skipped.reason_code == "extra_dimension"
+
+
+def test_other_prefix_of_same_namespace_is_resolved() -> None:
+    namespaces = (
+        f' xmlns:us-gaap="{US_GAAP}" xmlns:usg="{US_GAAP}"'
+        f' xmlns:dei="{DEI}" xmlns:d="{DEI}" xmlns:other="http://example.com/other"'
+    )
+    doc = document(
+        [
+            context("ca", members=(("usg:StatementClassOfStockAxis", A),)),
+            context("cb", members=(("other:StatementClassOfStockAxis", B),)),
+        ],
+        [
+            fact("f1", "ca", "10", concept="d:EntityCommonStockSharesOutstanding"),
+            fact("f2", "cb", "20"),
+            fact("f3", "ca", "30", concept="other:EntityCommonStockSharesOutstanding"),
+        ],
+        namespaces=namespaces,
+    )
+    result = _parse(doc)
+    assert [(c.fact_id, c.class_member, c.value) for c in result.counts] == [
+        ("f1", A, Decimal("10"))
+    ]
+    # same local name in another namespace is a different (extra) dimension
+    assert _skip_codes(result) == {"f2": "extra_dimension"}
+    assert result.class_members == (A,)
+
+
+@pytest.mark.parametrize("scale", ["30", "999", "-999", "28"])
+def test_extreme_scale_is_skipped_never_raises(scale: str) -> None:
+    doc = document(
+        [class_context("ca", A), class_context("cb", B)],
+        [fact("f1", "ca", "123,456,789", scale=scale), fact("f2", "cb", "1")],
+    )
+    result = _parse(doc)
+    assert _values(result) == {B: Decimal("1")}
+    assert _skip_codes(result) == {"f1": "invalid_scale"}
+
+
+def test_negative_share_count_is_skipped() -> None:
+    doc = document(
+        [class_context("ca", A), class_context("cb", B)],
+        [fact("f1", "ca", "1,234", sign="-"), fact("f2", "cb", "0", sign="-")],
+    )
+    result = _parse(doc)
+    assert result.counts == ()
+    assert _skip_codes(result) == {"f1": "negative_count", "f2": "negative_count"}
+    assert result.class_members == (A, B)
+
+
+def test_value_beyond_decimal_precision_is_skipped_never_raises() -> None:
+    doc = document(
+        [class_context("ca", A)], [fact("f1", "ca", "1" + "0" * 30, fmt=None, scale="3")]
+    )
+    result = _parse(doc)
+    assert result.counts == ()
+    assert _skip_codes(result) == {"f1": "invalid_scale"}

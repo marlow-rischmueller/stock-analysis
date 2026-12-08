@@ -7,6 +7,7 @@ import pytest
 
 from research.shares import (
     SHARES_VERSION,
+    EconomicShareCount,
     ShareClassEquivalence,
     ShareClassMapping,
     ShareCountExtraction,
@@ -15,7 +16,7 @@ from research.shares import (
     parse_share_class_counts,
 )
 
-from .helpers import ACCESSION, CIK, class_context, context, document, fact, fixture_text
+from .helpers import ACCESSION, AXIS, CIK, class_context, context, document, fact, fixture_text
 
 A = "us-gaap:CommonClassAMember"
 B = "us-gaap:CommonClassBMember"
@@ -287,3 +288,94 @@ def test_deterministic_regardless_of_input_order() -> None:
     assert first.status == "ok" and first.value == Decimal("2124519594")
     assert first == second
     assert first.model_dump_json() == second.model_dump_json()
+
+
+# --- M2.15a fix-1 regressions -------------------------------------------------------------
+
+C = "us-gaap:CommonClassCMember"
+XY_MAPPINGS = (
+    _mapping(A, "x-a", cik=CIK),
+    _mapping(B, "x-b", cik=CIK),
+    _mapping(C, "x-c", cik=CIK),
+)
+XY_EQUIVALENCES = (_eq("x-a", "x-b", "2"), _eq("x-c", "x-b", "1"))
+
+
+def _economic(contexts: list[str], facts: list[str]) -> EconomicShareCount:
+    extraction = parse_share_class_counts(document(contexts, facts), accession=ACCESSION, cik=CIK)
+    return economic_share_count(
+        extraction, XY_MAPPINGS, XY_EQUIVALENCES, day=DAY, base_security_id="x-b"
+    )
+
+
+@pytest.mark.parametrize(
+    ("unusable_context", "unusable_ref", "code"),
+    [
+        # class A only with an additional LegalEntityAxis (review-1 example)
+        (
+            context("cx", members=((AXIS, A), ("dei:LegalEntityAxis", "x:SubMember"))),
+            "cx",
+            "missing_class",
+        ),
+        (context("cx", members=((AXIS, A),), typed=("x:SeriesAxis",)), "cx", "missing_class"),
+        (
+            context("cx", members=((AXIS, A),), duration=("2026-01-01", "2026-09-30")),
+            "cx",
+            "missing_class",
+        ),
+        ("", "missing-context", "skipped_class_fact"),
+    ],
+)
+def test_unusable_class_fact_never_gives_partial_sum(
+    unusable_context: str, unusable_ref: str, code: str
+) -> None:
+    result = _economic(
+        [class_context("cb", B), *([unusable_context] if unusable_context else [])],
+        [fact("f1", unusable_ref, "100"), fact("f2", "cb", "3")],
+    )
+    assert (result.status, result.reason_code, result.value) == ("not_assessable", code, None)
+
+
+def test_additional_unusable_fact_of_counted_class_blocks() -> None:
+    result = _economic(
+        [
+            class_context("ca", A),
+            class_context("cb", B),
+            context("cx", members=((AXIS, A), ("dei:LegalEntityAxis", "x:SubMember"))),
+        ],
+        [fact("f1", "ca", "100"), fact("f2", "cb", "3"), fact("f3", "cx", "40")],
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "skipped_class_fact")
+
+
+def test_skipped_class_fact_of_other_instant_does_not_block() -> None:
+    result = _economic(
+        [
+            class_context("ca", A),
+            class_context("cb", B),
+            context(
+                "cx",
+                members=((AXIS, A), ("dei:LegalEntityAxis", "x:SubMember")),
+                instant="2025-10-28",
+            ),
+        ],
+        [fact("f1", "ca", "100"), fact("f2", "cb", "3"), fact("f3", "cx", "40")],
+    )
+    assert result.status == "ok"
+    assert result.value == Decimal("203")  # 100 × 2 + 3 × 1
+
+
+def test_reported_total_mismatch_is_flagged_not_added() -> None:
+    contexts = [class_context("ca", A), class_context("cb", B), context("c0")]
+    mismatch = _economic(
+        contexts, [fact("f1", "ca", "100"), fact("f2", "cb", "3"), fact("t", "c0", "104")]
+    )
+    assert mismatch.status == "ok"
+    assert mismatch.value == Decimal("203")
+    assert [w.code for w in mismatch.warnings] == ["total_mismatch"]
+    assert "104" in mismatch.warnings[0].message and "103" in mismatch.warnings[0].message
+    match = _economic(
+        contexts, [fact("f1", "ca", "100"), fact("f2", "cb", "3"), fact("t", "c0", "103")]
+    )
+    assert match.status == "ok" and match.value == Decimal("203")
+    assert match.warnings == ()
