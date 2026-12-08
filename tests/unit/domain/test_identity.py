@@ -63,7 +63,7 @@ def continuity(**changes):
 
 
 def test_contract_version_is_minor_bump():
-    assert CONTRACT_VERSION == "1.1.0"
+    assert CONTRACT_VERSION == "1.2.0"
 
 
 def test_cik_link_normalizes_and_requires_positive_interval_and_evidence():
@@ -348,8 +348,9 @@ def test_company_link_cycle_terminates():
     second = cik_link(issuer_id="y", cik="222", valid_from=date(2010, 1, 1), valid_to=None)
     links = [company_link("x", "y"), company_link("y", "x")]
     segments = history_segments("y", [first, second], links, [])
+    # M2.14b2d (E84): y→x hat keinen Wirkort (kein y-Abschnitt vor Beginn von x) → x gesperrt.
     assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
-        (0, "x", "start"),
+        (0, "x", "inconsistent_event"),
         (1, "y", "no_continuity"),
     ]
 
@@ -369,7 +370,14 @@ def test_cross_issuer_continuity_needs_direct_company_link():
     ]
     record = continuity(from_issuer_id="a", from_cik="111", to_issuer_id="c", to_cik="333")
     segments = history_segments("c", [first, last], chain, [record])
+    # M2.14b2d (E84): Vorgänger b ohne Abschnitte → Wirkort von b→c unbestimmbar, c gesperrt;
+    # weiterhin keine Verbindung über den indirekten Vorgänger a.
     assert [(s.series, s.issuer_id, s.boundary, s.reason) for s in segments] == [
         (0, "a", "start", None),
-        (1, "c", "no_continuity", "Vergleichbarkeit über Emittenten ohne CompanyLink"),
+        (
+            1,
+            "c",
+            "inconsistent_event",
+            "Strukturereignis widerspricht den Abschnittsdaten, nicht verbunden",
+        ),
     ]

@@ -158,7 +158,16 @@ def security_for_ticker(
 
 
 type Boundary = Literal[
-    "start", "continued", "no_continuity", "not_comparable", "merger", "spin_off"
+    "start",
+    "continued",
+    "no_continuity",
+    "not_comparable",
+    "merger",
+    "spin_off",
+    "split_up",
+    "absorption",
+    "ambiguous_continuation",
+    "inconsistent_event",
 ]
 
 
@@ -168,8 +177,8 @@ class HistorySegment:
 
     ``boundary`` beschreibt den Übergang vom Vorgängerabschnitt, ``reason`` den
     Bruchgrund bzw. bei ``continued`` den Vergleichbarkeitsbeleg. ``gap_days`` ist
-    die Kalenderlücke zum Ende des Vorgängerabschnitts (0 = direkt anschließend
-    oder Vorgänger läuft weiter).
+    die Kalenderlücke zum Ende des Vorgängerabschnitts (0 = direkt anschließend,
+    Vorgänger läuft weiter oder kein Kandidat).
     """
 
     series: int
@@ -183,9 +192,47 @@ class HistorySegment:
 
 
 NO_CONTINUITY_REASON = "Keine Vergleichbarkeitsfeststellung"
-NO_COMPANY_LINK_REASON = "Vergleichbarkeit über Emittenten ohne CompanyLink"
 MERGER_REASON = "Fusion: mehrere Vorgängerabschnitte, nicht vergleichbar"
 SPIN_OFF_REASON = "Abspaltung: Vorgänger besteht fort, nicht vergleichbar"
+SPLIT_UP_REASON = "Aufspaltung: Vorgänger hat mehrere direkte Nachfolger, nicht vergleichbar"
+AMBIGUOUS_REASON = (
+    "Mehrere Fortsetzungskandidaten für denselben Vorgängerabschnitt, nicht verbunden"
+)
+INCONSISTENT_REASON = "Strukturereignis widerspricht den Abschnittsdaten, nicht verbunden"
+# Ausdrücklich am CompanyLink erfasste Arten, die immer trennen (E83/E84).
+EXPLICIT_BREAKS: dict[str, tuple[Boundary, str]] = {
+    "merger": ("merger", "Fusion laut CompanyLink, nicht vergleichbar"),
+    "spin_off": ("spin_off", "Abspaltung laut CompanyLink, nicht vergleichbar"),
+    "split_up": ("split_up", "Aufspaltung laut CompanyLink, nicht vergleichbar"),
+    "absorption": ("absorption", "Aufnahme laut CompanyLink, nicht vergleichbar"),
+}
+
+type _SectionKey = tuple[str, str, date]
+
+
+def _key(section: IssuerCikLink) -> _SectionKey:
+    return (section.issuer_id, section.cik, section.valid_from)
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    """Struktureller Übergang X→Y; ``link`` None = eigener Abschnittswechsel,
+    ``target`` None = Link ohne eindeutigen Wirkort (zählt nur als ausgehend)."""
+
+    source: IssuerCikLink
+    target: IssuerCikLink | None
+    link: CompanyLink | None
+
+
+def _unique_links(company_links: Iterable[CompanyLink]) -> list[CompanyLink]:
+    """Identische Wiederholungen einmal; widersprüchliche Links je Paar sind ein Fehler."""
+    found: dict[tuple[str, str], CompanyLink] = {}
+    for link in company_links:
+        pair = (link.predecessor_id, link.successor_id)
+        if pair in found and found[pair] != link:
+            raise ValueError("CompanyLinks für dasselbe Emittentenpaar widersprüchlich")
+        found[pair] = link
+    return sorted(found.values(), key=lambda link: (link.predecessor_id, link.successor_id))
 
 
 def _predecessors(issuer_id: str, company_links: Iterable[CompanyLink]) -> set[str]:
@@ -202,40 +249,28 @@ def _predecessors(issuer_id: str, company_links: Iterable[CompanyLink]) -> set[s
     return found
 
 
-def _latest_before(
-    sections: Iterable[IssuerCikLink], issuers: set[str], day: date
-) -> list[IssuerCikLink]:
-    """Je Emittent der letzte vor ``day`` beginnende Abschnitt (Kandidat als Vorgänger)."""
-    latest: dict[str, IssuerCikLink] = {}
-    for section in sections:
-        if section.issuer_id in issuers and section.valid_from < day:
-            current = latest.get(section.issuer_id)
-            if current is None or section.valid_from > current.valid_from:
-                latest[section.issuer_id] = section
-    return sorted(latest.values(), key=lambda link: (link.issuer_id, link.cik))
+def _place(
+    link: CompanyLink, own: dict[str, list[IssuerCikLink]]
+) -> tuple[IssuerCikLink | None, IssuerCikLink | None, bool]:
+    """Wirkort eines Links: (X, Y, eindeutig).
 
-
-def _origins(
-    section: IssuerCikLink,
-    sections: list[IssuerCikLink],
-    company_links: tuple[CompanyLink, ...],
-) -> list[IssuerCikLink]:
-    """Vorgängerabschnitte: im selben Emittenten der vorherige Abschnitt, sonst
-    (erster Abschnitt) die Abschnitte direkter CompanyLink-Vorgänger, ersatzweise
-    die indirekter Vorgänger (für die sichtbare Bruchkennzeichnung)."""
-    own = _latest_before(sections, {section.issuer_id}, section.valid_from)
-    if own:
-        return own
-    direct = {
-        link.predecessor_id
-        for link in company_links
-        if link.successor_id == section.issuer_id and link.predecessor_id != section.issuer_id
-    }
-    found = _latest_before(sections, direct, section.valid_from)
-    if found:
-        return found
-    indirect = _predecessors(section.issuer_id, company_links) - {section.issuer_id}
-    return _latest_before(sections, indirect, section.valid_from)
+    Y: mit ``effective_on`` der Abschnitt von s, der genau dann beginnt, sonst der erste
+    Abschnitt von s. X: letzter Abschnitt von p, der vor Y.von (bzw. dem Stichtag)
+    beginnt. Ohne Stichtag nur eindeutig, wenn s genau einen Abschnitt hat (E85(1)).
+    """
+    p_parts = own.get(link.predecessor_id, [])
+    s_parts = own.get(link.successor_id, [])
+    if link.effective_on is not None:
+        reference: date | None = link.effective_on
+        target = next((s for s in s_parts if s.valid_from == reference), None)
+    else:
+        target = s_parts[0] if len(s_parts) == 1 else None
+        reference = s_parts[0].valid_from if s_parts else None
+    source = None
+    if reference is not None:
+        before = [s for s in p_parts if s.valid_from < reference]
+        source = before[-1] if before else None
+    return source, target, target is not None and source is not None
 
 
 def history_segments(
@@ -246,68 +281,149 @@ def history_segments(
 ) -> tuple[HistorySegment, ...]:
     """Geordnete CIK-Abschnitte des Emittenten samt Vorgängern (über CompanyLink).
 
-    Paare entstehen nur entlang tatsächlicher Verknüpfungen (gleicher Emittent oder
-    CompanyLink), nicht nach zeitlicher Nachbarschaft. Nur ein ``comparable=True``-
-    Eintrag für genau einen beendeten Vorgängerabschnitt verbindet zu einer Reihe;
-    über Emittentengrenzen zusätzlich nur mit direktem CompanyLink. Mehrere
-    Vorgänger (``merger``) oder ein fortbestehender Vorgänger (``spin_off``) ergeben
-    stets getrennte Reihen. Sonst beginnt eine neue Reihe mit Bruchgrund.
+    Positivregel (E84): X→Y wird nur verbunden, wenn X→Y ein struktureller Kandidat
+    ist (eigener Abschnittswechsel oder eindeutig platzierter CompanyLink), Y genau
+    einen eingehenden und X genau einen ausgehenden Kandidaten hat, keine trennende
+    Art wirkt, der Vorgänger-Emittent ab Y.von nicht fortbesteht, der Emittent von Y
+    nicht gesperrt ist und ``comparable=True`` genau für (X, Y) belegt ist. Sonst
+    beginnt eine neue Reihe mit nachrangig bestimmtem Grund. Details: README.
     """
     cik_links = tuple(cik_links)
-    company_links = tuple(company_links)
     validate_issuer_cik_links(cik_links)
-    issuers = _predecessors(issuer_id, company_links)
-    sections = sorted(
-        (link for link in cik_links if link.issuer_id in issuers),
-        key=lambda link: (link.valid_from, link.issuer_id, link.cik),
-    )
+    links = _unique_links(company_links)
+    family = _predecessors(issuer_id, links)
+    own: dict[str, list[IssuerCikLink]] = {}
+    for section in sorted(cik_links, key=lambda link: link.valid_from):
+        own.setdefault(section.issuer_id, []).append(section)
     records: dict[tuple[str, str, str, str], HistoryContinuity] = {}
     for record in continuity:
         key = (record.from_issuer_id, record.from_cik, record.to_issuer_id, record.to_cik)
         if key in records and records[key] != record:
             raise ValueError("Vergleichbarkeit für dasselbe Abschnittspaar mehrdeutig")
         records[key] = record
-    linked = {(link.predecessor_id, link.successor_id) for link in company_links}
+
+    incoming: dict[_SectionKey, list[_Candidate]] = {}
+    outgoing: dict[_SectionKey, list[_Candidate]] = {}
+    blocked: set[str] = set()
+    unresolved: set[str] = set()  # E85(2): Link ohne bestimmbares X → p mehrdeutig
+    for issuer in sorted(family):
+        for previous, current in pairwise(own.get(issuer, [])):
+            candidate = _Candidate(previous, current, None)
+            incoming.setdefault(_key(current), []).append(candidate)
+            outgoing.setdefault(_key(previous), []).append(candidate)
+    for link in links:
+        if link.predecessor_id not in family:
+            continue
+        source, target, clear = _place(link, own)
+        if not clear:
+            blocked.add(link.successor_id)
+        if source is None:
+            unresolved.add(link.predecessor_id)
+            continue
+        if target is not None and clear:
+            candidate = _Candidate(source, target, link)
+            incoming.setdefault(_key(target), []).append(candidate)
+        else:
+            candidate = _Candidate(source, None, link)
+        if link.kind != "spin_off":
+            outgoing.setdefault(_key(source), []).append(candidate)
+
+    def persists(issuer: str, day: date) -> bool:
+        return any(s.valid_to is None or s.valid_to > day for s in own.get(issuer, []))
+
+    def undated_heir(candidate: _Candidate) -> bool:
+        """Weiterer undatierter Link aus X's Emittenten, dessen Nachfolger spätestens
+        bei Y.von besteht (Wirkort auf p unbestimmt, E85(3))."""
+        assert candidate.target is not None
+        for link in links:
+            heirs = own.get(link.successor_id, [])
+            if (
+                link is not candidate.link
+                and link.predecessor_id == candidate.source.issuer_id
+                and link.effective_on is None
+                and link.kind != "spin_off"
+                and heirs
+                and heirs[0].valid_from <= candidate.target.valid_from
+            ):
+                return True
+        return False
+
+    def separating_in_span(candidate: _Candidate) -> str | None:
+        """Trennende Art zwischen den Emittenten von X und Y oder in Y's Emittenten
+        ohne Stichtag bzw. mit Stichtag in [X.von, Y.bis) (E85(3))."""
+        x, y = candidate.source, candidate.target
+        assert y is not None
+        for link in links:
+            if link.kind not in EXPLICIT_BREAKS:
+                continue
+            day = link.effective_on
+            pair = {link.predecessor_id, link.successor_id} == {x.issuer_id, y.issuer_id}
+            inside = day is None or (
+                x.valid_from <= day and (y.valid_to is None or day < y.valid_to)
+            )
+            if (x.issuer_id != y.issuer_id and pair) or (
+                link.successor_id == y.issuer_id and inside
+            ):
+                return link.kind
+        return None
+
+    sections = sorted(
+        (link for link in cik_links if link.issuer_id in family),
+        key=lambda link: (link.valid_from, link.issuer_id, link.cik),
+    )
     result: list[HistorySegment] = []
-    series_of: dict[tuple[str, str, date], int] = {}
+    series_of: dict[_SectionKey, int] = {}
     next_series = 0
     for section in sections:
-        origins = _origins(section, sections, company_links)
-        boundary: Boundary = "start"
-        reason: str | None = None
-        gap = 0
+        candidates = incoming.get(_key(section), [])
+        via_links = [c for c in candidates if c.link is not None]
+        outs = [outgoing.get(_key(c.source), []) for c in candidates]
+        explicit = [c.link.kind for c in via_links if c.link and c.link.kind in EXPLICIT_BREAKS]
+        boundary: Boundary
+        reason: str | None
         series: int | None = None
-        ended = [o.valid_to for o in origins if o.valid_to is not None]
-        if len(origins) > 1:
-            boundary, reason = "merger", MERGER_REASON
-            if len(ended) == len(origins):
-                gap = max(0, (section.valid_from - max(ended)).days)
-        elif origins:
-            previous = origins[0]
-            if previous.valid_to is None or section.valid_from < previous.valid_to:
-                # Gleicher Emittent ist durch validate_issuer_cik_links ausgeschlossen.
-                boundary, reason = "spin_off", SPIN_OFF_REASON
+        if not candidates:
+            if section.issuer_id in blocked:
+                boundary, reason = "inconsistent_event", INCONSISTENT_REASON
             else:
-                gap = (section.valid_from - previous.valid_to).days
-                match = records.get(
-                    (previous.issuer_id, previous.cik, section.issuer_id, section.cik)
-                )
-                if match is None:
-                    boundary, reason = "no_continuity", NO_CONTINUITY_REASON
-                elif (
-                    previous.issuer_id != section.issuer_id
-                    and (previous.issuer_id, section.issuer_id) not in linked
-                ):
-                    boundary, reason = "no_continuity", NO_COMPANY_LINK_REASON
-                elif match.comparable:
-                    boundary, reason = "continued", match.evidence
-                    series = series_of[(previous.issuer_id, previous.cik, previous.valid_from)]
-                else:
-                    boundary, reason = "not_comparable", match.reason
+                boundary, reason = "start", None
+        elif explicit:
+            boundary, reason = EXPLICIT_BREAKS[explicit[0]]
+        elif len(via_links) > 1:
+            boundary, reason = "merger", MERGER_REASON
+        elif any(sum(o.link is not None for o in out) > 1 for out in outs):
+            boundary, reason = "split_up", SPLIT_UP_REASON
+        elif any(persists(c.link.predecessor_id, section.valid_from) for c in via_links if c.link):
+            boundary, reason = "spin_off", SPIN_OFF_REASON
+        elif (
+            len(candidates) > 1
+            or len(outs[0]) > 1
+            or candidates[0].source.issuer_id in unresolved
+            or undated_heir(candidates[0])
+        ):
+            boundary, reason = "ambiguous_continuation", AMBIGUOUS_REASON
+        elif section.issuer_id in blocked:
+            boundary, reason = "inconsistent_event", INCONSISTENT_REASON
+        elif kind := separating_in_span(candidates[0]):
+            boundary, reason = EXPLICIT_BREAKS[kind]
+        else:
+            previous = candidates[0].source
+            match = records.get((previous.issuer_id, previous.cik, section.issuer_id, section.cik))
+            if match is None:
+                boundary, reason = "no_continuity", NO_CONTINUITY_REASON
+            elif match.comparable:
+                boundary, reason = "continued", match.evidence
+                series = series_of[_key(previous)]
+            else:
+                boundary, reason = "not_comparable", match.reason
+        ended = [c.source.valid_to for c in candidates if c.source.valid_to is not None]
+        gap = 0
+        if candidates and len(ended) == len(candidates):
+            gap = max(0, (section.valid_from - max(ended)).days)
         if series is None:
             series = next_series
             next_series += 1
-        series_of[(section.issuer_id, section.cik, section.valid_from)] = series
+        series_of[_key(section)] = series
         result.append(
             HistorySegment(
                 series,
