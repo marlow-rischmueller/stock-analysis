@@ -1,4 +1,4 @@
-# M2.9 – IR-Registry (IR_REGISTRY_VERSION 1.0)
+# M2.9 – IR-Registry (IR_REGISTRY_VERSION 1.1)
 
 Manuell gepflegte Registry offizieller IR-Quellen je Firma (`company_id` = `Company.id`).
 **Kein Abruf, keine URL-Prüfung per Netz**: Die Registry liefert nur Daten; der Abrufer für
@@ -13,9 +13,90 @@ bei `sec_filing` Pflicht-`origin_reference`, z. B. Accession), `valid_from`/`val
 Verifikationsangaben.
 
 URL-Regeln (`normalize_ir_url`): nur `https`, Host Pflicht, keine Zugangsdaten (`user@`),
-keine geheimen Query-Parameter (token, key, secret, password, signature, auth, session,
-credential, X-Amz-…). Normalisierung: Schema/Host klein, abschließender Host-Punkt und
-Port 443 entfernt, Fragment entfernt, leerer Pfad → `/`; Pfad und Query bleiben unverändert.
+keine vertraulich wirkenden Parameternamen (siehe unten). Normalisierung: Schema/Host klein, abschließender
+Host-Punkt und Port 443 entfernt, Fragment entfernt, leerer Pfad → `/`; Pfad und Query bleiben unverändert.
+
+### Vertrauliche URL-Bestandteile (M2.18a, Version 1.1)
+Geprüft werden nur **Namen**, nie Werte: Query-Parameter (getrennt an `&` und `;`), Matrix-Parameter je
+Pfadsegment (RFC 3986 §3.3, `;jsessionid=…`, auch `%3B` nach Dekodierung) und Fragment-Parameter
+(Teile mit `=`, getrennt an `& ; ?`, z. B. OAuth-Implicit `#access_token=…`). Ein Anker wie `#top` ist kein Parameter.
+
+Normalisierung je Name: Prozent-Dekodierung (`+` als Leerzeichen, Formularkodierung) bis `MAX_DECODE_ROUNDS = 3`
+Runden; ist der Name danach noch weiter dekodierbar, wird abgelehnt. Dann Unicode-NFKC (Vollbreite `ｔｏｋｅｎ` → `token`),
+Namen mit Steuerzeichen (C0, DEL, C1) nach Dekodierung werden immer abgelehnt (`tok%00en`, `pa%00ge`). Namen, die
+nach NFKC noch Nicht-ASCII-Zeichen enthalten, werden immer abgelehnt (Homoglyphen, die NFKC nicht faltet, z. B.
+kyrillisches `о`, `İ`; Manager-Entscheidung, kein Restrisiko; Vollbreite `ｐａｇｅ` → `page` bleibt gültig). Dann
+Zerlegung in Token zeichenweise (ohne Regex-Ersetzungen) an jedem nicht alphanumerischen Zeichen, an camelCase-
+und Akronymgrenzen (`AWSAccessKeyId` → aws, access, key, id; `XAmzSignature` → x, amz, signature) und an
+Buchstabe/Ziffer-Grenzen (`sigV4` → sig, v, 4), danach `casefold`. Der **zusammengefügte Name** ist die
+Verkettung aller Token ohne Trenner (`sess_id` → `sessid`, `Basic-Auth` → `basicauth`).
+
+Ablehnung, wenn
+1. ein Token in `SECRET_TOKENS` steht (token, secret, password, passwd, pwd, pw, passw, pass, passphrase,
+   credential(s), auth, authorization, oauth, apikey, key, sig, signature, session, sessionid, sid, jsessionid,
+   phpsessid, aspsessionid, otp, totp, mfa, bearer, jwt, private, cookie, nonce, hmac, csrf/xsrf, saml, ticket, pin, `policy` (CloudFront), `verify` (Cloudflare-Token-Authentifizierung) u. a.);
+2. der zusammengefügte Name einen Stamm aus `SECRET_SUBSTRINGS` enthält (token, secret, passw, pwd, pass, credential,
+   creds, apikey, privatekey, privkey, passkey, signature, jwt, bearer, session, sessid, otp, saml, cookie, nonce, `hdnts`/`hdnea` (Akamai EdgeAuth),
+   `assertion` (RFC 7521/7523 `client_assertion`), `verifier` (RFC 7636 PKCE `code_verifier`)) –
+   ohne Ausnahmen; erfasst `userpwd`, `userpass`, `awscreds`, `idjwt`, `samlresponse`, `accesstoken`, `sessId`;
+3. der zusammengefügte Name `auth` enthält, nachdem ganze Token aus `AUTH_RELEASED_WORDS` (author, authors, authority,
+   authorities, authorship, authored) weggelassen wurden (`basicauth`, `xauth`, `authentication`, `authid`);
+4. **key:** der zusammengefügte Name an beliebiger Stelle `key` enthält, nachdem ganze Token aus
+   `KEY_RELEASED_WORDS` (keyword, keywords) weggelassen wurden (`accountkey`, `key1`, `keyid`, `Key-Pair-Id`);
+   damit werden `key_figures`, `keyFigures` und `keyfigures` einheitlich abgelehnt;
+5. **code:** der ganze Name `code` ist (OAuth-Autorisierungscode, RFC 6749) oder `code` mit einem Qualifizierer aus
+   `CODE_QUALIFIERS` steht – als Token oder direkt davor im zusammengefügten Namen am Ende (verification, verify, reset,
+   otp, sms, auth, access, confirm, activation, invite, promo, security, pin, pass, mfa, twofa, 2fa, recovery, login,
+   oauth, authorization); `country_code`, `zipcode`, `postcode`, `currencycode`, `langcode`, `isocode` bleiben gültig;
+6. der zusammengefügte Name mit `xamz` (AWS SigV4 `X-Amz-*`) oder `xgoog` (GCS V4 `X-Goog-*`) beginnt oder
+   `awsaccesskeyid`/`googleaccessid` lautet (V2-signierte URLs);
+7. die Query `sv` zusammen mit `se`/`sp`/`sr`/`st`/`srt`/`ss`/`spr` enthält (Azure SAS, auch ohne `sig`);
+8. **Ablaufregel:** die Query oder die Fragment-Parameter einen Ablaufparameter (Token in `EXPIRY_TOKENS`: expires,
+   expiry, expire, exp, e, ttl, deadline; oder `validuntil`/`valid_until`) und mindestens einen weiteren Parameter
+   enthalten – typisch für CDN-signierte, befristete Links (nginx `secure_link` `md5`+`expires`, Limelight/Edgio
+   `h`+`e`, CloudFront `Expires`). IR-Quellen sind dauerhafte Adressen, Ablaufzeiten sind dort nicht legitim;
+   ein Ablaufparameter allein (`?e=1`) bleibt erlaubt;
+9. ein Token `sign`, `signed`, `hash`, `digest`, `mac`, `hmac`, `urlsig`, `tkn` oder `gda` (Akamai `__gda__`) ist
+   oder der zusammengefügte Name `md5`, `sha1`, `sha256` oder `urlsig` enthält.
+
+Bewusste Fehlablehnungen (Sicherheit vor Bequemlichkeit; IR-URLs werden manuell gepflegt und sind selten
+parametrisiert) – bekannte bewusste Fehlablehnungen (Beispiele, keine abschließende Liste):
+- `key`: `key_figures`, `keyFigures`, `keyfigures`, `key_dates`, `key_metrics`, `keynote`, `keys`, `hotkey`,
+  `keywordsearch`, `monkey`, `turkey`, `hockey`, `jockey`, `whiskey`, `donkey` (frei nur die Token `keyword`, `keywords`);
+- `pass`: `passthrough`, `bypass`, `passport`, `passage`, `compass`, `passive`;
+- `otp`: `hotpot`, `footprint`, `spotprice`, `notPublished`, `notpaid`;
+- Signatur/Hash: `sign`, `signed`, `hash`, `digest`, `mac`, `md5`/`sha1`/`sha256` in jedem Namen, `tkn`;
+- Ablauf: `expires`, `exp`, `e`, `ttl`, `deadline`, `valid_until` neben einem weiteren Parameter;
+- `token`/`secret`/`session`: `tokenizer`, `secretary`, alle Namen mit `session`;
+- `auth`: `authorname` ohne Trenner (mit Trenner oder camelCase wie `author_name`/`authorName` erlaubt);
+- `code`: `pincode` (Qualifizierer `pin`), `promocode`/`promo_code` (Qualifizierer `promo`);
+- `policy` (z. B. `privacy_policy`), `verify`;
+- harmlose Nicht-ASCII-Namen (`pagé`) und Namen mit Steuerzeichen.
+Bewusst erlaubt: `code_challenge` (RFC 7636 §4.2: öffentlich, aus dem Verifier abgeleitet), `country_code`, `zipcode`.
+
+Fragmente werden vor der Zerlegung mit derselben Logik wie Namen dekodiert, damit `%3D`/`%26` keinen Parameter
+verbergen (`#access_token%3Dabc`, `#x=1%26token%3Dabc` → abgelehnt; `#top`, `#section-2` bleiben erlaubt).
+
+### Fehler ohne Eingabewerte
+Alle Meldungen von `normalize_ir_url` sind generisch und nennen weder Namen noch Wert; Parserfehler aus `urllib`
+(z. B. nicht numerischer Port `host:Wert`, ungültiges IPv6) werden abgefangen und außerhalb des `except`-Blocks durch
+eine generische Meldung ersetzt (`__cause__`/`__context__` sind `None`). Die Modelle setzen `hide_input_in_errors=True`;
+**Pydantic liefert die Eingabe trotzdem in `ValidationError.errors()`/`.json()`**. Externe Eingaben (UI, später die API
+aus M2.8) müssen daher den sicheren Pfad `IrSource.from_input(data)` nutzen: Er wirft `IrInputError` (ein `ValueError`)
+nur mit Feldnamen (unbekannte Felder als „unbekanntes Feld“), ohne Ursache/Kontext. `IrRegistry.update_status` wandelt
+ungültige Statuswechsel ebenso ohne Verkettung in `IrRegistryError` um; gespeicherte Zeilen, die beim Laden nicht
+validieren (z. B. manipuliert), melden `IrRegistryError` ohne Inhalt und ohne Ursache/Kontext. Für M2.8 gilt: `ValidationError` aus direkter
+Modellkonstruktion nie ausgeben, loggen oder an Clients zurückgeben.
+
+Quellen: OWASP „Information exposure through query strings in URL“ und OWASP ASVS V8/V3 (keine sensiblen Daten
+und Session-Kennungen in URLs), RFC 3986 (Query, Fragment, Pfadparameter, Prozentkodierung), AWS Signature
+Version 4 (Query-Parameter `X-Amz-*`), Google Cloud Storage Signed URLs (`X-Goog-*`, `GoogleAccessId`), Azure Storage
+SAS (`sv`, `se`, `sp`, `sr`, `st`, `sig`), RFC 6749 (OAuth `code`, `access_token` im Fragment).
+
+Version 1.1: Validierung strenger als 1.0 – zusätzlich Matrix, Fragment, kodierte, zusammengesetzte und Nicht-ASCII-
+Namen. Einzige Lockerung: die Wörter aus `AUTH_RELEASED_WORDS` (author …), die 1.0 nur über den nackten Teilstring
+`auth` ablehnte. Ein Test belegt, dass alle übrigen 1.0-Beispielnamen weiter abgelehnt werden. 1.0-Payloads sind
+nicht mehr lesbar; bisher gibt es keine Produktivdaten.
 
 ## Persistenz
 Migration `0006_ir_registry.sql` (additiv): Tabelle `ir_source_event`, nur Einfügungen.

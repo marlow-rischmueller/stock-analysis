@@ -32,7 +32,19 @@ def _rows(db: duckdb.DuckDBPyConnection, company_id: str, url: str | None = None
         sql += " AND url = ?"
         params.append(url)
     rows = db.execute(sql + " ORDER BY seq", params).fetchall()
-    return [IrSource.model_validate_json(row[0]) for row in rows]
+    return [_load(row[0]) for row in rows]
+
+
+def _load(payload: str) -> IrSource:
+    """Parse a stored row; its ValidationError would echo the JSON, so never chain it."""
+    item: IrSource | None = None
+    try:
+        item = IrSource.model_validate_json(payload)
+    except ValueError:
+        pass
+    if item is None:
+        raise IrRegistryError("gespeicherter Registry-Eintrag ist ungültig")
+    return item
 
 
 def _latest(history: list[IrSource]) -> dict[str, IrSource]:
@@ -115,6 +127,7 @@ class IrRegistry:
             if current.status == status:
                 raise IrRegistryError("Status unverändert")
             verified = status == "verified"
+            updated: IrSource | None = None
             try:
                 updated = IrSource.model_validate(
                     current.model_dump()
@@ -127,8 +140,10 @@ class IrRegistry:
                         "valid_to": valid_to if valid_to is not None else current.valid_to,
                     }
                 )
-            except ValueError as error:
-                raise IrRegistryError("ungültiger Statuswechsel") from error
+            except ValueError:
+                pass  # the error text/inputs may echo note or URL; never chain it
+            if updated is None:
+                raise IrRegistryError("ungültiger Statuswechsel")
             if updated.recorded_at < current.recorded_at:
                 raise IrRegistryError("Zeitpunkt liegt vor dem letzten Eintrag")
             _insert(db, updated)
