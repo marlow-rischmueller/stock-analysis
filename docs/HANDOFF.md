@@ -28,6 +28,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 21:0x Review 1 M2.15a KEINE FREIGABE (B1 hoch Teilsumme bei übersprungenem Klassenfakt; B2/B3 niedrig), Review 1 M2.14b2e KEINE FREIGABE (HOCH: Selektor-Escapes, implizite body/tbody, popover/Shadow DOM, noscript, CSS-Nesting/color-scheme, Geometrie; MSFT −5 % Hängeeinzug). fix-1 beide per Resume (Opus) laufen; M2.8 Review 1 läuft. Suite M2.15a-Worktree 1496 grün.
 - M2.8 Review 1 KEINE FREIGABE (B1 mittel /facts ohne as_of = ganze Historie; B2 schwache Fixtures, 15/28 Mutationen überleben; B3 UTC-Tag). fix-1 (Sonnet, Resume) läuft. Drei fix-1 parallel.
 - ca. 20:30 M2.8 Review 2 FREIGABE → Merge 709c2c7 (E100), Suite 1503 grün; F20. M2.15a Review 2 KEINE FREIGABE → geparkt (Tag), Neuschnitt M2.15a2 (E101, Opus) läuft. M2.14b2e fix-1 läuft.
+- ca. 20:40 M2.14b2b Impl. gestartet (Opus, Worktree `.local/worktrees/M2.14b2b`); aktiv: M2.14b2e fix-1, M2.15a2, M2.14b2b (3).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
