@@ -1,4 +1,4 @@
-# M2.9 – IR-Registry (IR_REGISTRY_VERSION 1.1)
+# M2.9 – IR-Registry (IR_REGISTRY_VERSION 1.2)
 
 Manuell gepflegte Registry offizieller IR-Quellen je Firma (`company_id` = `Company.id`).
 **Kein Abruf, keine URL-Prüfung per Netz**: Die Registry liefert nur Daten; der Abrufer für
@@ -140,6 +140,20 @@ wenn `recorded_at` davor liegt.
   gilt der neueste Status außer `retired`, Kennzeichen `retroactive=True` („nachträglich erfasst“).
   `retroactive` ist auch gesetzt, wenn die Gültigkeit am Stichtag erst aus späterem Wissen folgt.
   Für nachträglich gepflegte historische Quellen; Ergebnis muss die Kennzeichnung sichtbar weitergeben.
-- Höchstens ein Ergebnis je URL: ein am Stichtag bekannter Zeitraum hat Vorrang vor einem nachträglich
-  erfassten, sonst der spätere Zeitraum.
-- `retire` ohne `valid_to` wirkt ab seiner Erfassung (übernimmt sonst ein früheres `valid_to`).
+- **Überlappende Zeiträume** derselben URL (erneutes `add` mit `valid_from` vor dem Ende eines früheren
+  Zeitraums) sind zulässig. Regel „ein Ergebnis je URL“: Sind am Stichtag mehrere Zeiträume gültig, hat
+  ein am Stichtag bekannter Zeitraum Vorrang vor einem nachträglich erfassten (`retroactive`), unter
+  gleichrangigen gewinnt der spätere Zeitraum (höhere Sequenz). `coverage` zählt die URL einmal.
+- `retire` mit `valid_to`: die Stilllegung ist ab Erfassung bekannt, wirkt aber erst ab `valid_to`; bis
+  dahin bleibt der vorherige Status aktiv (in beiden Modi), das Ergebnis trägt `valid_to` der Stilllegung.
+  Liegt `valid_to` vor der Erfassung, ist die Quelle ab `valid_to` inaktiv (in `as_known_at` erst ab Erfassung bekannt).
+- `retire` ohne `valid_to` wirkt ab seiner Erfassung. Ein früheres `valid_to` wird nur übernommen, wenn es
+  nicht nach dem Erfassungstag liegt (sonst wäre die Stilllegung bis dahin aufgeschoben).
+
+### Versionsänderung 1.1 → 1.2
+1.2 ändert die Abfragesemantik: `active_sources`/`coverage` lesen den Zustand am Stichtag aus der
+Historie (Standard `as_known_at`) statt aus dem aktuellen Stand; dieselben Aufrufe liefern daher für
+vergangene Stichtage andere Ergebnisse als 1.1 (z. B. vor der Erfassung keine Quelle, nach späterem
+`retire` weiterhin die damals aktive). Zusätzlich gilt `verified_at <= recorded_at`; `retire` ohne
+`valid_to` übernimmt kein späteres `valid_to` mehr. Gespeicherte 1.1-Payloads sind nicht mehr lesbar
+(`IrRegistryError`); bisher gibt es keine Produktivdaten.

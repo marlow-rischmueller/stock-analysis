@@ -89,19 +89,50 @@ def _periods(history: list[IrSource]) -> list[list[IrSource]]:
     return periods
 
 
+def _next_valid_to(
+    current: IrSource, status: IrSourceStatus, at: datetime, valid_to: date | None
+) -> date | None:
+    """Explicit end wins; a retire keeps an inherited end only if it is not later
+    than the recording day (otherwise the retire takes effect when recorded)."""
+    if valid_to is not None:
+        return valid_to
+    inherited = current.valid_to
+    if status == "retired" and inherited is not None and inherited > at.astimezone(UTC).date():
+        return None
+    return inherited
+
+
+def _effective(known: list[IrSource]) -> IrSource | None:
+    """Last known state; a retire with an end date keeps the prior status until valid_to.
+
+    A retire without valid_to takes effect when recorded (update_status stores an
+    inherited end only if it lies on or before the recording day).
+    """
+    if not known:
+        return None
+    last = known[-1]
+    if last.status != "retired" or last.valid_to is None:
+        return last
+    prior = [item for item in known if item.status != "retired"]
+    if not prior:
+        return last
+    return prior[-1].model_copy(update={"valid_to": last.valid_to})
+
+
 def _state_on(period: list[IrSource], day: date, mode: IrQueryMode) -> tuple[IrSource, bool] | None:
     """State of one period on day, or None; the flag marks retroactive knowledge (E76)."""
     end = _day_end(day)
     known = [item for item in period if item.recorded_at < end]
     if mode is IrQueryMode.AS_KNOWN_AT:
-        if not known or known[-1].status == "retired" or not known[-1].valid_on(day):
+        state = _effective(known)
+        if state is None or state.status == "retired" or not state.valid_on(day):
             return None
-        return known[-1], False
+        return state, False
     if not period[-1].valid_on(day):  # business validity from the most recent knowledge
         return None
     if known:
-        state = known[-1]  # status as recorded up to the day
-        if state.status == "retired":
+        state = _effective(known)  # status as recorded up to the day
+        if state is None or state.status == "retired":
             return None
         return state, not state.valid_on(day)
     usable = [item for item in period if item.status != "retired"]
@@ -176,7 +207,7 @@ class IrRegistry:
                         "recorded_at": at,
                         "verified_at": (verified_at or at) if verified else verified_at,
                         "verified_by": "manual" if verified else None,
-                        "valid_to": valid_to if valid_to is not None else current.valid_to,
+                        "valid_to": _next_valid_to(current, status, at, valid_to),
                     }
                 )
             except ValueError:

@@ -13,7 +13,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, ValidationError, mod
 from research.domain.models import Text, UtcTimestamp
 
 # 1.1 (M2.18a): stricter URL validation; no productive data in 1.0 so far.
-IR_REGISTRY_VERSION: Literal["1.1"] = "1.1"
+# 1.2 (M2.18b): point-in-time queries from the event history (default as_known_at),
+# verified_at <= recorded_at; payloads 1.1 are no longer readable (no productive data).
+IR_REGISTRY_VERSION: Literal["1.2"] = "1.2"
 
 IrSourceKind = Literal["ir_home", "rss", "sitemap", "report_index", "api"]
 IrSourceStatus = Literal["unverified", "verified", "broken", "retired"]
@@ -300,7 +302,7 @@ class IrSource(IrModel):
     manually confirmed by a person (time and note mandatory), never fetched.
     """
 
-    version: Literal["1.1"] = IR_REGISTRY_VERSION
+    version: Literal["1.2"] = IR_REGISTRY_VERSION
     company_id: Text
     url: IrUrl
     kind: IrSourceKind
@@ -363,7 +365,7 @@ class IrCoverageStatus(StrEnum):
 class IrCoverage(IrModel):
     """Per-company overview for the later API (M2.8); missing sources stay visible."""
 
-    version: Literal["1.1"] = IR_REGISTRY_VERSION
+    version: Literal["1.2"] = IR_REGISTRY_VERSION
     company_id: Text
     day: date
     status: IrCoverageStatus
