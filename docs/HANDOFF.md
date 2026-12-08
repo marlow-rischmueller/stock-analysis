@@ -31,6 +31,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 20:40 M2.14b2b Impl. gestartet (Opus, Worktree `.local/worktrees/M2.14b2b`); aktiv: M2.14b2e fix-1, M2.15a2, M2.14b2b (3).
 - ca. 20:5x M2.14b2e fix-1 committet (bda1268 Tests, 189ec9c Impl., Version 1.1.0; Abweichung: overflow-Box nur bei geschätzter Überschreitung, sonst Workiva-Seiten gelöscht); Review 2 (letztes, E26) läuft.
 - ca. 21:0x M2.15a2 Impl. committet (1c5fd0a Tests, cb9b3bd Impl.; TR4+TR5, Namensraum-Stack, mapping_mismatch); Review 1 läuft. Aktiv: M2.14b2e R2, M2.15a2 R1, M2.14b2b Impl.
+- **ca. 21:1x Nutzungslimit erreicht:** Manager hat alle drei Subagenten gestoppt. M2.14b2e Review 2 und M2.15a2 Review 1 abgebrochen ohne Ergebnis → neu starten (Aufträge `.local/prompts/M2.14b2e-review-2.md`, `M2.15a2-review-1.md`); Worktrees vor Start auf Reviewer-Reste prüfen (git status/diff leer, tmp/r* löschen). M2.14b2b Implementierung abgebrochen, Teilstand uncommittet im Worktree `.local/worktrees/M2.14b2b` (ungeprüft) → per Resume fortsetzen oder neu starten (Auftrag `.local/prompts/M2.14b2b-impl-1.md`). develop sauber (M2.8 gemergt, Suite 1503 grün).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
