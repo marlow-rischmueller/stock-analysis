@@ -11,6 +11,7 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 | volle Suite nach Merge M2.18a/a2 (Fenster E79, Claude-Subagenten statt Codex) | develop 22b9d28 | 1123 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Coverage 94 %, 114 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-22b9d28` |
 | volle Suite nach Merge M2.14b2d (Fenster E79) | develop 375f119 | 1187 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Coverage 94 %, 140 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-375f119` |
 | volle Suite nach Merge M2.14b2a2 (Fenster E79) | develop fcb3e25 | 1264 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 144 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-fcb3e25` |
+| volle Suite nach Merge M2.18b (Fenster E79) | develop f6413ff | 1288 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 154 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-f6413ff` |
 | M2.18 (geparkt, nicht gemergt) | `feature/M2.18-ir-followup` 2b013f2 | 826 passed laut Implementierungsbericht; 2 Reviews ohne Freigabe (E76) | SIMULIERT, ungeprüft | `.local/reviews/M2.18-*.out` |
 | Hook-Tests `.claude/hooks/tests` | W0.6 (05.12.2026) | 41 OK | SIMULIERT | Manager-Lauf 05.12.2026 (HANDOFF) |
 | Leak-Scan mit echter `.env` | develop 2fcc4b2 | Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 erwarteter Fund | LIVE | `tools/secret-guard.sh scan`, Wert nie ausgegeben |
