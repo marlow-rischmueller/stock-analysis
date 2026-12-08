@@ -15,12 +15,23 @@ NOW = datetime(2026, 12, 8, 9, 30, tzinfo=UTC)
 STAMP = datetime(2025, 10, 30, 12, 0, 0, 123456, tzinfo=UTC)
 LOOPBACK = "http://127.0.0.1:8000"
 POST_HEADERS = {"X-Requested-With": "research-ui"}
+NEXT = datetime(2026, 12, 9, 22, 5, tzinfo=UTC)
+RETRIEVED = datetime(2025, 11, 2, 8, 15, 30, 654321, tzinfo=UTC)
+PROV_FILED = datetime(2025, 10, 29, 11, 0, tzinfo=UTC)
 SECRET = "placeholder-contact@example.invalid"
 
 
 def make_company(company_id="c-a", **changes):
     return Company.model_validate(
-        dict(id=company_id, name="Alpha Corp", cik="0000000900", reporting_currency="USD") | changes
+        dict(
+            id=company_id,
+            name="Alpha Corp",
+            cik="0000000900",
+            reporting_currency="USD",
+            lei="5493001KJTIIGC8Y1R12",
+            sector="Technology",
+        )
+        | changes
     )
 
 
@@ -41,7 +52,12 @@ def make_fact(**changes):
             accession="0000000001-25-000001",
             filed_at=STAMP,
             provenance=Provenance(
-                snapshot_id="snap-1", provider="sec", original_field="Revenues", retrieved_at=STAMP
+                snapshot_id="snap-1",
+                provider="sec",
+                original_field="Revenues",
+                retrieved_at=RETRIEVED,
+                accession="0000000003-25-000003",
+                filed_at=PROV_FILED,
             ),
         )
         | changes
@@ -55,12 +71,13 @@ def make_ir(url="https://investor.example.com/rss", **changes):
             url=url,
             kind="rss",
             status="verified",
-            origin="manual",
+            origin="sec_filing",
             valid_from=date(2025, 1, 1),
             verified_at=STAMP,
             verified_by="manual",
             note="manuell geprueft",
             recorded_at=STAMP,
+            origin_reference="0000000004-25-000004",
             mode=IrQueryMode.AS_KNOWN_AT,
         )
         | changes
@@ -121,7 +138,15 @@ class FakeJobs:
 
     def status(self, kind, key):
         self.calls.append(("status", kind, key))
-        return JobStatus(kind=JobType(kind), key=key, status="queued", next_run=NOW)
+        return JobStatus(
+            kind=JobType(kind),
+            key=key,
+            status="failed",
+            last_attempt=NOW,
+            last_success=STAMP,
+            next_run=NEXT,
+            error="provider_circuit",
+        )
 
     def mass_intake(self):
         return MassIntakeStatus(approved=bool(self.approved), changed_at=None)
@@ -148,6 +173,7 @@ def make_job(**changes):
             trigger="schedule",
             status="failed",
             attempts=2,
+            last_success=STAMP,
             last_attempt=NOW,
             error="transient",
         )

@@ -49,7 +49,7 @@ def test_serve_non_loopback_only_with_explicit_option(services, runs):
     assert runs[0][1]["host"] == "0.0.0.0"
 
 
-@pytest.mark.parametrize("port", [0, -1, 65536])
+@pytest.mark.parametrize("port", [0, -1, 65536, True, 8000.0, "8000"])
 def test_serve_rejects_invalid_port(port, services, runs):
     with pytest.raises(ApiBindError):
         serve(services, port=port)
@@ -57,7 +57,16 @@ def test_serve_rejects_invalid_port(port, services, runs):
 
 
 @pytest.mark.parametrize(
-    "host", ["127.0.0.1", "127.0.0.1:8000", "localhost", "localhost:9", "[::1]", "[::1]:8000"]
+    "host",
+    [
+        "127.0.0.1",
+        "127.0.0.1:8000",
+        "127.0.0.1:65535",
+        "localhost",
+        "localhost:9",
+        "[::1]",
+        "[::1]:8000",
+    ],
 )
 def test_allowed_hosts(client, host):
     assert client.get(f"{P}/health", headers={"Host": host}).status_code == 200
@@ -72,6 +81,7 @@ def test_allowed_hosts(client, host):
         "localhost.evil.example",
         "127.0.0.1:abc",
         "127.0.0.1:99999999",
+        "127.0.0.1:65536",
         "0.0.0.0:8000",
         "[::2]",
         "::1",
@@ -123,6 +133,25 @@ def test_post_with_non_json_body_is_415_even_with_header(client, jobs, content_t
     assert response.status_code == 415
     assert response.json()["error"]["code"] == "unsupported_media_type"
     assert jobs.calls == []
+
+
+def test_chunked_body_without_content_length_is_checked(client, jobs):
+    def chunks():
+        yield b"x=1"
+
+    bad = client.post(
+        f"{P}/mass-intake/approve",
+        content=chunks(),
+        headers={**POST_HEADERS, "Content-Type": "text/plain"},
+    )
+    assert bad.status_code == 415
+    assert jobs.calls == []
+    good = client.post(
+        f"{P}/mass-intake/approve",
+        content=chunks(),
+        headers={**POST_HEADERS, "Content-Type": "application/json"},
+    )
+    assert good.status_code == 200
 
 
 def test_post_with_foreign_origin_is_403(client, jobs):
