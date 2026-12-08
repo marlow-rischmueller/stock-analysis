@@ -117,7 +117,7 @@ und korrigierbar, eine falsche verfälscht Reihen).
    Zusätzlich mehrdeutig (`ambiguous_continuation`): alle ausgehenden Übergänge eines
    Emittenten p, der einen Link ohne bestimmbares X hat (E85(2)), sowie jeder Übergang
    X→Y aus p, wenn ein weiterer undatierter Link aus p (nicht `spin_off`) zu einem
-   Nachfolger führt, der spätestens bei Y.von besteht (Wirkort auf p unbestimmt, E85(3)).
+   Nachfolger führt, der spätestens bei Y.von besteht (Wirkort auf p unbestimmt, E86).
 5. **Verbinden X→Y nur, wenn alle gelten**: Kandidat (A oder B); Y hat genau einen
    eingehenden und X genau einen ausgehenden Kandidaten (keine Verzweigung); keine
    Art `merger`/`spin_off`/`split_up`/`absorption`; bei (B) hat p keinen Abschnitt
