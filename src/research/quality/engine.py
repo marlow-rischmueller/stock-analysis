@@ -5,7 +5,14 @@ from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Context, Decimal, localcontext
 
-from research.domain import CorporateAction, FinancialFact, PriceBar, Provenance, facts_as_of
+from research.domain import (
+    CorporateAction,
+    FinancialFact,
+    HistorySegment,
+    PriceBar,
+    Provenance,
+    facts_as_of,
+)
 from research.normalization.models import NormalizationResult, NormalizedValue, Period
 from research.providers.yahoo.parsers import plausibility, weekday
 
@@ -600,6 +607,42 @@ def _secondary(
     return findings
 
 
+def _history(segments: tuple[HistorySegment, ...]) -> list[Finding]:
+    """Bruch in die Reihe (warning) und Lücken innerhalb der Reihe (info), M2.14b2b."""
+    if len({s.series for s in segments}) > 1:
+        raise ValueError("History segments must belong to exactly one series")
+    findings = []
+    for s in segments:
+        if s.boundary == "start" or (s.boundary == "continued" and s.gap_days == 0):
+            continue
+        broken = s.boundary != "continued"
+        findings.append(
+            _finding(
+                "history_break" if broken else "history_gap",
+                (),
+                (
+                    f"Historienbruch ({s.boundary}): Vorgängerdaten nicht in dieser Reihe; "
+                    "keine Vergleichs-, TTM- oder Wachstumswerte über die Grenze."
+                    if broken
+                    else "Lücke innerhalb einer belegt vergleichbaren Reihe."
+                ),
+                severity="warning" if broken else "info",
+                status="not_comparable",
+                metric="history",
+                period=Period(kind="instant", end=s.valid_from),
+                measured=(
+                    ("boundary", s.boundary),
+                    ("reason", s.reason),
+                    ("issuer_id", s.issuer_id),
+                    ("cik", s.cik),
+                    ("series", Decimal(s.series)),
+                    ("gap_days", Decimal(s.gap_days)),
+                ),
+            )
+        )
+    return findings
+
+
 def evaluate(
     result: NormalizationResult,
     *,
@@ -612,10 +655,13 @@ def evaluate(
     expected_filings: Iterable[FilingExpectation] = (),
     source_facts: Iterable[FinancialFact] = (),
     is_trading_day: Callable[[date], bool] = weekday,
+    history: Iterable[HistorySegment] = (),
 ) -> QualityResult:
     """Evaluate one issuer/as-of; caller supplies selected price observations and schedules.
 
     Fiscal period selection is owned by M2.4. No fetching, mutation, imputation or persistence.
+    ``history``: segments of the evaluated history series (research.history); breaks and
+    gaps become visible findings without changing score components (M2.14b2b).
     """
     # Fixed local arithmetic context: reproducible even if callers alter Decimal precision.
     with localcontext(Context(prec=80, rounding=ROUND_HALF_EVEN)):
@@ -675,6 +721,7 @@ def evaluate(
             *_periods(values, result, config),
             *_changes(values, active_actions, security_id, config),
             *_secondary(values, other_values, config),
+            *_history(tuple(history)),
         ]
         for v in values:
             if v.value is None:
