@@ -79,7 +79,7 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | M2.18a | Vertrauliche URL-Parameter | Neu geschnitten (E77/E78): zuverlässige Erkennung vertraulicher Query-/Matrix-/Fragment-Parameter inkl. Kodierungen, Schreibweisen, Komposita, Unicode; tabellengetriebene Tests mit Mutationsnachweis | K | M2.9 | FERTIG e648987 mit M2.18a2 (**Impl. und Reviews Claude-Subagent statt Codex, E68/E77/E79**; E81) |
 | M2.18a2 | Restpunkte vertrauliche URL-Parameter | Neu geschnitten nach 2. Review M2.18a: CDN-Signaturen (Akamai), OAuth assertion/code_verifier, Fragment-Dekodierung, Fehlablehnungsliste, sicheres Laden gespeicherter Zeilen | K | M2.18a | FERTIG e648987 (**Impl. Claude-Subagent statt Codex E77, Review 2 Claude-Subagent statt Codex E79**: FREIGABE; geringe Restpunkte → F13) |
 | M2.18b | IR-Stichtag aus Historie | Stichtagsabfragen aus Ereignishistorie, Zeitpunkte recorded_at/valid/verified_at getrennt (E76), Modi as_known_at/as_valid_on | N | M2.9 | FERTIG f6413ff (**Impl. und Reviews Claude-Subagent statt Codex, E79**; Review 1 KEINE, Review 2 FREIGABE; E91/E92; keine Migration; Hinweis → F17) |
-| M2.18c | IR-URL-Härtung | Pfad-Normalisierung RFC 3986, IP-Literale/Port/IDN, Firmenprüfung | N | M2.18a | offen |
+| M2.18c | IR-URL-Härtung | Pfad-Normalisierung RFC 3986, IP-Literale/Port/IDN, Firmenprüfung | N | M2.18a | läuft (**Claude-Subagent statt Codex, E79**; inkl. F17) |
 | M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, Speichermessung je Datenart (E61), manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.9, M2.13–M2.15 | offen |
 
 ## Bekannte Fehler und Einschränkungen (Stand 06.12.2026)
