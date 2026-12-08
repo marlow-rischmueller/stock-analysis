@@ -17,6 +17,10 @@ from .helpers import (
     ACCESSION,
     AXIS,
     CIK,
+    CONCEPT,
+    DEI,
+    IX,
+    US_GAAP,
     class_context,
     context,
     document,
@@ -299,9 +303,6 @@ def test_result_is_frozen_and_deterministic() -> None:
 
 # --- M2.15a fix-1 regressions -------------------------------------------------------------
 
-US_GAAP = "http://fasb.org/us-gaap/2026"
-DEI = "http://xbrl.sec.gov/dei/2026"
-
 
 def test_class_recorded_for_period_and_unknown_context() -> None:
     doc = document(
@@ -385,3 +386,121 @@ def test_value_beyond_decimal_precision_is_skipped_never_raises() -> None:
     result = _parse(doc)
     assert result.counts == ()
     assert _skip_codes(result) == {"f1": "invalid_scale"}
+
+
+# --- M2.15a2 regressions (review 2): scoped namespaces, URI comparison --------------------
+
+FAKE = "http://example.com/fake"
+QAXIS = "q:StatementClassOfStockAxis"
+
+
+def _status(result: ShareCountExtraction) -> dict[str | None, tuple[str, str]]:
+    return {s.fact_id: (s.reason_code, s.class_status) for s in result.skipped}
+
+
+def test_locally_rebound_prefix_resolves_within_its_scope() -> None:
+    # <body> binds q to a fake URI; the context element rebinds q to us-gaap locally
+    doc = document(
+        [
+            context("ca", members=((QAXIS, A),), xmlns=f' xmlns:q="{US_GAAP}"'),
+            context("cb", members=((QAXIS, B),)),
+        ],
+        [fact("f1", "ca", "10"), fact("f2", "cb", "20")],
+        namespaces=f' xmlns:q="{FAKE}"',
+    )
+    result = _parse(doc)
+    assert [(c.fact_id, c.class_member) for c in result.counts] == [("f1", A)]
+    # q:StatementClassOfStockAxis under the fake URI is not the class axis, but class-like
+    assert _status(result) == {"f2": ("extra_dimension", "class_like")}
+
+
+def test_prefix_binding_ends_with_its_element() -> None:
+    doc = document(
+        [
+            context("ca", members=((QAXIS, A),), xmlns=f' xmlns:q="{US_GAAP}"'),
+            context("cb", members=((QAXIS, B),)),  # q no longer bound here
+        ],
+        [fact("f1", "ca", "10"), fact("f2", "cb", "20")],
+    )
+    result = _parse(doc)
+    assert [c.fact_id for c in result.counts] == ["f1"]
+    assert _status(result) == {"f2": ("unresolved_prefix", "unknown")}
+
+
+def test_other_ix_prefix_and_default_namespace_are_facts() -> None:
+    other = (
+        f'<inl:nonFraction xmlns:inl="{IX}" id="f1" contextRef="ca" name="{CONCEPT}" '
+        'unitRef="shares" decimals="INF">10</inl:nonFraction>'
+    )
+    default = (
+        f'<nonFraction xmlns="{IX}" id="f2" contextRef="cb" name="{CONCEPT}" '
+        'unitRef="shares" decimals="INF">20</nonFraction>'
+    )
+    result = _parse(document([class_context("ca", A), class_context("cb", B)], [other, default]))
+    assert _values(result) == {A: Decimal("10"), B: Decimal("20")}
+
+
+def test_ix_prefix_bound_to_other_uri_is_not_a_fact() -> None:
+    fake_ix = (
+        f'<ix:nonFraction xmlns:ix="{FAKE}" id="f1" contextRef="ca" name="{CONCEPT}" '
+        'unitRef="shares" decimals="INF">10</ix:nonFraction>'
+    )
+    result = _parse(document([class_context("ca", A)], [fake_ix]))
+    assert result.counts == () and result.skipped == ()
+
+
+def test_unresolvable_prefixes_are_skipped_and_marked_blocking() -> None:
+    doc = document(
+        [class_context("ca", A), class_context("cz", "zz:CommonClassZMember")],
+        [
+            fact("f1", "ca", "10", concept="zz:EntityCommonStockSharesOutstanding"),
+            fact("f2", "cz", "20"),
+            fact("f3", "ca", "30"),
+        ],
+    )
+    result = _parse(doc)
+    assert [c.fact_id for c in result.counts] == ["f3"]
+    assert _status(result) == {
+        "f1": ("unresolved_prefix", "unknown"),
+        "f2": ("unresolved_prefix", "unknown"),
+    }
+
+
+def test_class_axis_local_name_under_any_uri_is_class_like() -> None:
+    doc = document(
+        [context("cx", members=(("x:StatementClassOfStockAxis", "x:FooMember"),))],
+        [fact("f1", "cx", "10")],
+    )
+    assert _status(_parse(doc)) == {"f1": ("extra_dimension", "class_like")}
+
+
+def test_format_namespace_tr5_is_accepted_other_uri_is_unknown() -> None:
+    # BRK 10-Q 2026 binds ixt to Transformation Registry 5 (2022-02-16)
+    tr5 = ' xmlns:t5="http://www.xbrl.org/inlineXBRL/transformation/2022-02-16"'
+    old = ' xmlns:t1="http://www.xbrl.org/inlineXBRL/transformation/2010-04-20"'
+    doc = document(
+        [class_context("ca", A), class_context("cb", B)],
+        [
+            fact("f1", "ca", "1,403,805,594", fmt="t5:num-dot-decimal"),
+            fact("f2", "cb", "1,234", fmt="t1:num-dot-decimal"),
+        ],
+        namespaces=tr5 + old,
+    )
+    result = _parse(doc)
+    assert _values(result) == {A: Decimal("1403805594")}
+    assert _skip_codes(result) == {"f2": "unknown_format"}
+
+
+def test_empty_default_namespace_declaration_removes_ix_default() -> None:
+    inner = (
+        f'<nonFraction id="f1" contextRef="ca" name="{CONCEPT}" '
+        'unitRef="shares" decimals="INF">10</nonFraction>'
+    )
+    other = inner.replace("f1", "f2").replace(">10<", ">20<")
+    doc = document(
+        [class_context("ca", A)],
+        [f'<span xmlns="{IX}">{inner}<span xmlns="">{other}</span></span>'],
+    )
+    result = _parse(doc)
+    assert [c.fact_id for c in result.counts] == ["f1"]
+    assert result.skipped == () and result.conflicts == ()

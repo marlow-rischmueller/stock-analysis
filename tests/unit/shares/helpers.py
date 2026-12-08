@@ -8,6 +8,23 @@ CIK = "0000123456"
 ACCESSION = "0000123456-26-000001"
 AXIS = "us-gaap:StatementClassOfStockAxis"
 CONCEPT = "dei:EntityCommonStockSharesOutstanding"
+IX = "http://www.xbrl.org/2013/inlineXBRL"
+US_GAAP = "http://fasb.org/us-gaap/2026"
+DEI = "http://xbrl.sec.gov/dei/2026"
+# Root declarations of every test document; extra declarations go on <body> (child scope).
+ROOT_NAMESPACES = (
+    ' xmlns="http://www.w3.org/1999/xhtml"'
+    f' xmlns:ix="{IX}"'
+    ' xmlns:ixt="http://www.xbrl.org/inlineXBRL/transformation/2020-02-12"'
+    ' xmlns:ixt-sec="http://www.sec.gov/inlineXBRL/transformation/2015-08-31"'
+    ' xmlns:xbrli="http://www.xbrl.org/2003/instance"'
+    ' xmlns:xbrldi="http://xbrl.org/2006/xbrldi"'
+    ' xmlns:iso4217="http://www.xbrl.org/2003/iso4217"'
+    f' xmlns:dei="{DEI}"'
+    f' xmlns:us-gaap="{US_GAAP}"'
+    ' xmlns:srt="http://fasb.org/srt/2026"'
+    ' xmlns:x="http://example.com/x"'
+)
 
 
 def fixture_text(name: str) -> str:
@@ -22,6 +39,7 @@ def context(
     instant: str = "2026-10-28",
     duration: tuple[str, str] | None = None,
     cik: str = CIK,
+    xmlns: str = "",
 ) -> str:
     explicit = "".join(
         f'<xbrldi:explicitMember dimension="{dim}">{member}</xbrldi:explicitMember>'
@@ -42,7 +60,7 @@ def context(
             f"<xbrli:endDate>{duration[1]}</xbrli:endDate>"
         )
     return (
-        f'<xbrli:context id="{context_id}"><xbrli:entity>'
+        f'<xbrli:context id="{context_id}"{xmlns}><xbrli:entity>'
         f'<xbrli:identifier scheme="http://www.sec.gov/CIK">{cik}</xbrli:identifier>'
         f"{segment}</xbrli:entity><xbrli:period>{period}</xbrli:period></xbrli:context>"
     )
@@ -95,9 +113,8 @@ def document(
     )
     return (
         "<?xml version='1.0' encoding='ASCII'?>\n"
-        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"'
-        f"{namespaces}>"
-        '<head><title>t</title></head><body><div style="display:none"><ix:header>'
+        f"<html{ROOT_NAMESPACES}>"
+        f'<head><title>t</title></head><body{namespaces}><div style="display:none"><ix:header>'
         f"<ix:hidden>{''.join(hidden)}</ix:hidden>"
         f"<ix:resources>{''.join(contexts)}{units}</ix:resources></ix:header></div>"
         f"<p>{'</p><p>'.join(visible)}</p>{body}</body></html>"

@@ -34,7 +34,7 @@ def _manual(note: str = "Test") -> ShareEvidence:
 
 
 def _mapping(
-    member: str, security: str, cik: str = BRK_CIK, **kw: date | None
+    member: str | None, security: str, cik: str = BRK_CIK, **kw: date | None
 ) -> ShareClassMapping:
     return ShareClassMapping(
         cik=cik,
@@ -248,7 +248,9 @@ def test_class_in_document_without_valid_count_blocks_partial_sum() -> None:
 def test_single_class_issuer_keeps_value_with_implicit_ratio_one() -> None:
     doc = document([context("c0")], [fact("f1", "c0", "3,916,743,591")])
     extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
-    result = economic_share_count(extraction, (), (), day=DAY, base_security_id="f")
+    # M2.15a2: single class only with exactly one valid mapping (here without member)
+    single = (_mapping(None, "f", cik=CIK),)
+    result = economic_share_count(extraction, single, (), day=DAY, base_security_id="f")
     assert result.status == "ok"
     assert result.value == Decimal("3916743591")
     assert [(i.class_member, i.ratio, i.security_id) for i in result.inputs] == [
@@ -293,11 +295,8 @@ def test_deterministic_regardless_of_input_order() -> None:
 # --- M2.15a fix-1 regressions -------------------------------------------------------------
 
 C = "us-gaap:CommonClassCMember"
-XY_MAPPINGS = (
-    _mapping(A, "x-a", cik=CIK),
-    _mapping(B, "x-b", cik=CIK),
-    _mapping(C, "x-c", cik=CIK),
-)
+# M2.15a2: mappings must equal the classes of the document exactly (documents use A and B)
+XY_MAPPINGS = (_mapping(A, "x-a", cik=CIK), _mapping(B, "x-b", cik=CIK))
 XY_EQUIVALENCES = (_eq("x-a", "x-b", "2"), _eq("x-c", "x-b", "1"))
 
 
@@ -379,3 +378,85 @@ def test_reported_total_mismatch_is_flagged_not_added() -> None:
     )
     assert match.status == "ok" and match.value == Decimal("203")
     assert match.warnings == ()
+
+
+# --- M2.15a2 regressions: classes of the document == valid mappings ------------------------
+
+ABC_MAPPINGS = (*XY_MAPPINGS, _mapping(C, "x-c", cik=CIK))
+ABC_DOC_CONTEXTS = [class_context("ca", A), class_context("cb", B), class_context("cc", C)]
+
+
+def _run(
+    contexts: list[str], facts: list[str], mappings: tuple[ShareClassMapping, ...]
+) -> EconomicShareCount:
+    extraction = parse_share_class_counts(document(contexts, facts), accession=ACCESSION, cik=CIK)
+    return economic_share_count(
+        extraction, mappings, XY_EQUIVALENCES, day=DAY, base_security_id="x-b"
+    )
+
+
+def test_all_mapped_classes_present_is_ok() -> None:
+    result = _run(
+        ABC_DOC_CONTEXTS,
+        [fact("f1", "ca", "100"), fact("f2", "cb", "3"), fact("f3", "cc", "7")],
+        ABC_MAPPINGS,
+    )
+    assert result.status == "ok"
+    assert result.value == Decimal("210")  # 100 × 2 + 3 × 1 + 7 × 1
+
+
+def test_mapped_class_missing_in_document_is_not_assessable() -> None:
+    result = _run(
+        ABC_DOC_CONTEXTS[:2], [fact("f1", "ca", "100"), fact("f2", "cb", "3")], ABC_MAPPINGS
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "mapping_mismatch")
+    assert result.reason and C in result.reason
+
+
+def test_extra_class_in_document_without_mapping_is_not_assessable() -> None:
+    result = _run(
+        ABC_DOC_CONTEXTS,
+        [fact("f1", "ca", "100"), fact("f2", "cb", "3"), fact("f3", "cc", "7")],
+        XY_MAPPINGS,
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "unknown_member")
+    assert result.reason and C in result.reason
+
+
+def test_only_total_with_several_valid_mappings_is_not_assessable() -> None:
+    result = _run([context("c0")], [fact("t", "c0", "110")], ABC_MAPPINGS)
+    assert (result.status, result.reason_code) == ("not_assessable", "mapping_mismatch")
+
+
+def test_single_class_requires_exactly_one_valid_mapping() -> None:
+    doc = document([context("c0")], [fact("f1", "c0", "5")])
+    extraction = parse_share_class_counts(doc, accession=ACCESSION, cik=CIK)
+    for mappings in (
+        (),
+        (_mapping(None, "f", cik=CIK), _mapping(A, "f-a", cik=CIK)),
+        (_mapping(None, "f", cik=CIK, valid_to=date(2026, 1, 1)),),
+    ):
+        result = economic_share_count(extraction, mappings, (), day=DAY, base_security_id="f")
+        assert (result.status, result.reason_code) == ("not_assessable", "mapping_mismatch")
+    # the one valid mapping may name the class member of the single class
+    result = economic_share_count(
+        extraction, (_mapping(A, "f", cik=CIK),), (), day=DAY, base_security_id="f"
+    )
+    assert result.status == "ok" and result.value == Decimal("5")
+
+
+def test_class_like_or_unresolved_skipped_fact_blocks() -> None:
+    base_contexts = [class_context("ca", A), class_context("cb", B)]
+    base_facts = [fact("f1", "ca", "100"), fact("f2", "cb", "3")]
+    class_like = context("cx", members=(("x:StatementClassOfStockAxis", "x:FooMember"),))
+    unresolved = class_context("cz", "zz:CommonClassZMember")
+    for extra_context, extra_fact in (
+        (class_like, fact("f3", "cx", "9")),
+        (unresolved, fact("f3", "cz", "9")),
+        (
+            class_context("cc", C),
+            fact("f3", "cc", "9", concept="zz:EntityCommonStockSharesOutstanding"),
+        ),
+    ):
+        result = _run([*base_contexts, extra_context], [*base_facts, extra_fact], XY_MAPPINGS)
+        assert (result.status, result.reason_code) == ("not_assessable", "skipped_class_fact")
