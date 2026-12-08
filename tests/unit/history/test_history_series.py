@@ -543,3 +543,69 @@ def test_undated_link_to_successor_without_known_section_is_not_known():
     )
     assert [s.ciks for s in result.series] == [(OLD, NEW)]
     assert result.current.segments[1].boundary == "continued"
+
+
+# Review 1 (B1/H1): eine CIK in mehreren Reihen --------------------------------
+
+REUSED = "0000000777"
+OTHER = "0000000888"
+REUSE_SECTIONS = (
+    section("r", REUSED, D(2022, 1, 1), D(2024, 6, 1)),
+    section("r", OTHER, D(2024, 6, 1), D(2025, 9, 1)),
+    section("r", REUSED, D(2025, 9, 1)),
+)
+
+
+def reused_fact(filed, seq):
+    return fact(REUSED, D(2023, 1, 1), D(2023, 3, 31), seq, filed=filed, seq=seq, fp="Q1")
+
+
+REUSED_FACTS = {
+    "before": reused_fact(D(2024, 5, 31), 1),
+    "boundary_day": reused_fact(D(2024, 6, 1), 2),
+    "gap": reused_fact(D(2025, 1, 15), 3),
+    "restart_day": reused_fact(D(2025, 9, 1), 4),
+    "after": reused_fact(D(2026, 3, 1), 5),
+}
+
+
+def reused_series():
+    return build_series(
+        "r",
+        REUSE_SECTIONS,
+        (),
+        (),
+        {
+            REUSED: tuple(REUSED_FACTS.values()),
+            OTHER: (
+                fact(OTHER, D(2024, 7, 1), D(2024, 9, 30), 9, filed=D(2024, 11, 1), seq=9, fp="Q3"),
+            ),
+        },
+        AFTER_Q3,
+    )
+
+
+def originals(series):
+    return [origin.fact for origin in series.origins]
+
+
+def test_cik_in_several_series_is_assigned_by_filing_day():
+    result = reused_series()
+    assert [s.ciks for s in result.series] == [(REUSED,), (OTHER,), (REUSED,)]
+    first, middle, last = result.series
+    assert originals(first) == [REUSED_FACTS["before"]]
+    assert originals(last) == [REUSED_FACTS["restart_day"], REUSED_FACTS["after"]]
+    assert [f for _, f in result.unassigned] == [REUSED_FACTS["boundary_day"], REUSED_FACTS["gap"]]
+    assert {cik for cik, _ in result.unassigned} == {REUSED}
+    assert [o.cik for o in middle.origins] == [OTHER]
+
+
+def test_series_sharing_a_cik_get_distinct_series_ids():
+    first, middle, last = reused_series().series
+    assert first.series_id == "series:r:0"
+    assert last.series_id == "series:r:2"
+    assert middle.series_id == f"sec:{OTHER}"
+    assert {f.company_id for f in first.facts} == {"series:r:0"}
+    assert {f.company_id for f in last.facts} == {"series:r:2"}
+    assert normalize(first.facts, AFTER_Q3).company_id != normalize(last.facts, AFTER_Q3).company_id
+    assert first.origin_of(first.facts[0])[0].fact.company_id == f"sec:{REUSED}"
