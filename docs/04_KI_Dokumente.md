@@ -29,3 +29,12 @@ D17: Chat ausdrücklich spätere Erweiterung. D18: kleineres Modell optional; ll
 
 ## Auftragsgrenze E09
 Automatischer Download zusätzlicher Dokumente und KI-Analyse ausschließlich für die kurze Testliste. Sonstige Unternehmen nur auf manuelle Anforderung; auch neue Filings, Watchlists und Nachrichten umgehen diese Grenze nicht. Siehe 13.
+
+## Sichtbarkeit, Belegprüfung und indirekte Prompt Injection (Erkenntnisse M2.14b2a2/F16, 08.12.2026)
+Gilt für jede Dokumentenverarbeitung (Belegauszüge, RAG-Chunks, Quellenprüfung, KI-Eingaben):
+- **Sichtbar ≠ im Quelltext.** HTML/iXBRL enthält unsichtbaren Text: Kommentare, `head`/`title`, `script`/`style`/`template`, `ix:header`/`ix:hidden`, Attribut `hidden`, CSS `display:none`/`visibility:hidden`, CSS-Klassen, winzige/weiße Schrift, Positionierung außerhalb. Ein Beleg oder Chunk darf nur aus Text stammen, den ein menschlicher Leser tatsächlich sieht.
+- **Adversariale Formen** (Review M2.14b2a2): `display:none ! important`, `display:/**/none`, selbstschließendes `<div style="display:none"/>` (HTML öffnet das Element trotzdem), Groß-/Kleinschreibung, Zeilenumbrüche in Stilen, Entitäten, über Tags verteilter Text. Eine reine Regex-/Tag-Entfernung reicht nicht; nötig ist ein echter HTML-Parser mit Stilauswertung oder ein Rendering-basierter Text (oder zumindest konservative Ablehnung bei jeder Stilangabe, die Sichtbarkeit beeinflussen könnte).
+- **Grundsatz konservativ:** Unklare Sichtbarkeit → Text nicht als Beleg werten, Fall sichtbar markieren. Falsch-negative (Beleg nicht erkannt, manuelle Bestätigung nötig) sind akzeptabel, falsch-positive nicht.
+- **Prompt Injection:** Unsichtbarer Text ist der typische Träger indirekter Prompt Injection. Für RAG/KI daher (1) nur sichtbaren Text indexieren, (2) ausgeblendete Teile getrennt protokollieren und auffällige Anweisungen darin melden, (3) Quelldokument unverändert in `var/` aufbewahren und Auszüge mit Anker (Accession, Datei, Offset/Fakt-ID) zurückführbar halten, (4) Inhalte nie als Anweisungen ausführen (siehe Bewertungsfragen).
+- **Testmuster:** adversariale Fixturen je Verbergungstechnik mit Erwartung „nicht sichtbar“, plus Mutationsprobe, dass jede Ausschlussregel getestet ist.
+
