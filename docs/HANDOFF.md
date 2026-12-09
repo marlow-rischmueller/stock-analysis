@@ -34,6 +34,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **ca. 21:1x Nutzungslimit erreicht:** Manager hat alle drei Subagenten gestoppt. M2.14b2e Review 2 und M2.15a2 Review 1 abgebrochen ohne Ergebnis → neu starten (Aufträge `.local/prompts/M2.14b2e-review-2.md`, `M2.15a2-review-1.md`); Worktrees vor Start auf Reviewer-Reste prüfen (git status/diff leer, tmp/r* löschen). M2.14b2b Implementierung abgebrochen, Teilstand uncommittet im Worktree `.local/worktrees/M2.14b2b` (ungeprüft) → per Resume fortsetzen oder neu starten (Auftrag `.local/prompts/M2.14b2b-impl-1.md`). develop sauber (M2.8 gemergt, Suite 1503 grün).
 - 09.12. 00:51 nach Limit-Reset fortgesetzt: M2.14b2e Review 2 und M2.15a2 Review 1 frisch gestartet (Reste entfernt), M2.14b2b per Resume fortgesetzt.
 - ca. 01:0x M2.14b2b Impl. committet (a543b96 Tests, 0f5c04c Impl.; E102, F21), Review 1 läuft. Aktiv: M2.14b2e R2, M2.15a2 R1, M2.14b2b R1.
+- ca. 01:3x M2.15a2 Review 1 FREIGABE → Merge e19e052, Suite 1593 grün (E103, F22). M2.14b2e Review 2 KEINE FREIGABE → geparkt (Tag), Neuschnitt M2.14b2e2 „geschlossene Welt“ (Opus) läuft. M2.14b2b fix-1 committet (4a26027/466e9c0), Review 2 läuft.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
