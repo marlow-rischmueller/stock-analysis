@@ -12,7 +12,11 @@ from research.ui.launcher import LaunchError, build_launch
 UI_DIR = Path(__file__).resolve().parents[3] / "src" / "research" / "ui"
 THIRD_PARTY = frozenset({"httpx", "streamlit"})
 FORBIDDEN_STDLIB = frozenset({"importlib", "sqlite3", "pkgutil", "runpy", "builtins"})
-FORBIDDEN_CALLS = frozenset({"__import__", "exec", "eval", "float"})
+FORBIDDEN_CALLS = frozenset(
+    {"__import__", "exec", "eval", "float", "compile", "getattr", "import_module"}
+)
+FORBIDDEN_NAMES = frozenset({"__import__", "eval", "exec", "__builtins__"})
+FORBIDDEN_ATTRIBUTES = frozenset({"modules", "__builtins__"})  # sys.modules, obj.__builtins__
 
 
 def violations(source: str, package: str = "research.ui") -> list[str]:
@@ -25,6 +29,8 @@ def violations(source: str, package: str = "research.ui") -> list[str]:
         if isinstance(node, ast.Import):
             modules = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom):
+            if node.module == "sys" and any(a.name == "modules" for a in node.names):
+                found.append("call modules")
             if node.level:
                 relative = "." * node.level + (node.module or "")
                 try:
@@ -40,8 +46,10 @@ def violations(source: str, package: str = "research.ui") -> list[str]:
                 name = node.func.id if node.func.id in FORBIDDEN_CALLS else None
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 name = node.func.attr if node.func.attr in FORBIDDEN_CALLS else None
-            elif isinstance(node, ast.Name) and node.id in {"__import__", "eval", "exec"}:
+            elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
                 name = node.id
+            elif isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_ATTRIBUTES:
+                name = node.attr
             if name:
                 found.append(f"call {name}")
             continue
@@ -54,6 +62,12 @@ def violations(source: str, package: str = "research.ui") -> list[str]:
     return found
 
 
+def package_of(path: Path) -> str:
+    """Package a UI source file belongs to: research.ui[.sub...] (a module's directory)."""
+    parts = path.resolve().parent.relative_to(UI_DIR).parts
+    return ".".join(("research", "ui", *parts))
+
+
 def ui_sources() -> list[Path]:
     files = sorted(UI_DIR.rglob("*.py"))
     assert {f.name for f in files} >= {"client.py", "app.py", "launcher.py"}
@@ -62,7 +76,15 @@ def ui_sources() -> list[Path]:
 
 @pytest.mark.parametrize("path", ui_sources(), ids=lambda p: p.name)
 def test_import_allowlist_and_forbidden_calls(path: Path) -> None:
-    assert violations(path.read_text(encoding="utf-8")) == []
+    assert violations(path.read_text(encoding="utf-8"), package_of(path)) == []
+
+
+def test_package_of_resolves_subpackages() -> None:
+    assert package_of(UI_DIR / "app.py") == "research.ui"
+    assert package_of(UI_DIR / "__init__.py") == "research.ui"
+    assert package_of(UI_DIR / "pages" / "x.py") == "research.ui.pages"
+    assert package_of(UI_DIR / "pages" / "__init__.py") == "research.ui.pages"
+    assert package_of(UI_DIR / "pages" / "deep" / "y.py") == "research.ui.pages.deep"
 
 
 @pytest.mark.parametrize(
@@ -90,7 +112,19 @@ def test_import_allowlist_and_forbidden_calls(path: Path) -> None:
         ("x.eval('1')", "call eval"),
         ("x.__import__('os')", "call __import__"),
         ("imp = __import__", "call __import__"),
+        ("__builtins__['__import__']('os')", "call __builtins__"),
+        ("x = __builtins__", "call __builtins__"),
+        ("obj.__builtins__['eval']('1')", "call __builtins__"),
+        ("getattr(x, '__import__')('os')", "call getattr"),
+        ("import sys\nsys.modules['sqlite3']", "call modules"),
+        ("m = sys.modules", "call modules"),
+        ("from sys import modules", "call modules"),
+        ("compile('x', 'f', 'exec')", "call compile"),
+        ("importlib.import_module('sqlite3')", "call import_module"),
+        ("import importlib.util", "import importlib.util"),
+        ("from importlib.util import find_spec", "import importlib.util"),
     ],
+    ids=lambda value: value.replace("\n", " ; ")[:48],
 )
 def test_violations_detected(source: str, expected: str) -> None:
     assert expected in violations(source)

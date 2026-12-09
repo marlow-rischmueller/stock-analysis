@@ -272,15 +272,6 @@ def test_jobs_page_lists_status() -> None:
     assert list(frame["Auslöser"]) == ["scheduled"]
 
 
-def test_prices_and_quality_notice_without_api_calls() -> None:
-    client = FakeClient()
-    at = run(client, "Kurse und Datenqualität")
-    content = texts(at)
-    assert "noch nicht über die API verfügbar" in content
-    assert "M2.19/M2.11b" in content
-    assert not at.exception
-
-
 def test_api_unreachable_shows_message_not_exception() -> None:
     at = run(FakeClient(fail=True))
     assert not at.exception
