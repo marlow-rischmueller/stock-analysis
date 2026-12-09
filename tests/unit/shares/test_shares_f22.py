@@ -66,7 +66,7 @@ def _parse(contexts: list[str], facts: list[str]) -> ShareCountExtraction:
 
 
 def test_version_is_1_1_0_after_rule_change() -> None:
-    assert SHARES_VERSION == "1.1.0"
+    assert SHARES_VERSION == "1.2.0"  # 1.1.0 (F22) superseded by M2.15b2 provenance
 
 
 def test_scheme_and_identifier_are_whitespace_collapsed_before_comparison() -> None:
