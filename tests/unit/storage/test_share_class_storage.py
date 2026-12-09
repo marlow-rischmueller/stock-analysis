@@ -737,3 +737,138 @@ def test_composition_requires_aware_as_of(store):
         stored_economic_share_count(
             store, cik=BRK_CIK, day=DAY, as_of=datetime(2026, 12, 1), base_security_id="brk-b"
         )
+
+
+# --- fix-1: review 1 (B1 model-invalid but CHECK-valid fields, H1 blocking dates only) -------
+
+_SHA = "a" * 64
+_FORGED_EVIDENCE = [
+    # official form complete (passes the database CHECK), but invalid for the contract
+    {"accession": BRK_ACCESSION, "excerpt": "xxxxx", "document_sha256": _SHA},  # < 20 chars
+    {"accession": BRK_ACCESSION, "excerpt": "x" * 30, "document_sha256": "zz"},  # bad hash
+    {"accession": "not-an-accession", "excerpt": "x" * 30, "document_sha256": _SHA},
+]
+
+
+@pytest.mark.parametrize("fields", _FORGED_EVIDENCE)
+def test_model_invalid_evidence_passing_check_is_rejected(store, fields):
+    forged = ShareEvidence.model_construct(origin="official_filing", note=None, **fields)
+    for model in (
+        ShareClassMapping.model_construct(
+            cik=BRK_CIK,
+            class_member=A,
+            security_id="brk-a",
+            valid_from=date(2000, 1, 1),
+            valid_to=None,
+            evidence=forged,
+        ),
+        ShareClassEquivalence.model_construct(
+            security_id="brk-a",
+            base_security_id="brk-b",
+            ratio=Decimal("1500"),
+            valid_from=date(2000, 1, 1),
+            valid_to=None,
+            evidence=forged,
+        ),
+    ):
+        with pytest.raises(StorageError):
+            store.write_batch([_mapping(BRK_CIK, B, "brk-b"), model])
+    assert store.mappings(BRK_CIK) == ()
+    assert store.equivalences() == ()
+
+
+@pytest.mark.parametrize(
+    "count_changes",
+    [
+        {"value": Decimal("NaN")},
+        {"value": Decimal("Infinity")},
+        {"fact_id": " "},
+        {"unit": "USD"},
+    ],
+)
+def test_extraction_with_model_invalid_nested_count_is_rejected(store, writer, count_changes):
+    valid = _count(A, "fa", "5")
+    nested = ShareClassCount.model_construct(**(valid.model_dump() | count_changes))
+    extraction = ShareCountExtraction.model_construct(
+        version=SHARES_VERSION,
+        accession=BRK_ACCESSION,
+        cik=BRK_CIK,
+        counts=(nested,),
+        skipped=(),
+        conflicts=(),
+        class_members=(A,),
+    )
+    with pytest.raises(StorageError):
+        store.write_batch([_mapping(BRK_CIK, B, "brk-b"), extraction])
+    assert store.extractions(BRK_CIK) == ()
+    assert store.mappings(BRK_CIK) == ()
+    with writer._cursor() as db:
+        rows = db.execute("SELECT count(*) FROM share_class_count").fetchone()
+    assert rows == (0,)
+
+
+def test_extraction_with_model_invalid_accession_is_rejected(store):
+    extraction = ShareCountExtraction.model_construct(
+        version=SHARES_VERSION,
+        accession="0001193125-26-45241",  # one digit short
+        cik=BRK_CIK,
+        counts=(_count(A, "fa", "5"),),
+        skipped=(),
+        conflicts=(),
+        class_members=(A,),
+    )
+    with pytest.raises(StorageError):
+        store.put(extraction)
+    assert store.extractions(BRK_CIK) == ()
+
+
+def _skip(status: str, instant: date, reason_code: str = "extra_dimension") -> SkippedFact:
+    return SkippedFact.model_validate(
+        {
+            "fact_id": "fs",
+            "concept": "dei:EntityCommonStockSharesOutstanding",
+            "context_id": "cs",
+            "reason_code": reason_code,
+            "reason": "Testgrund",
+            "class_status": status,
+            "class_member": A if status == "class" else None,
+            "instant": instant,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "reason_code"),
+    [("no_class", "extra_dimension"), ("other_entity", "entity_mismatch")],
+)
+def test_non_blocking_skipped_fact_after_day_does_not_discard_filing(store, status, reason_code):
+    # counts 15.08., non-blocking skipped fact 20.08., day 16.08. → this filing, ok
+    _brk_reference(store)
+    older = _two_class("0001067983-26-000001", date(2026, 5, 1), "1", "1")
+    newer = _two_class("0001067983-26-000002", date(2026, 8, 15), "2", "3").model_copy(
+        update={"skipped": (_skip(status, date(2026, 8, 20), reason_code),)}
+    )
+    store.write_batch([older, newer])
+    result = stored_economic_share_count(
+        store, cik=BRK_CIK, day=date(2026, 8, 16), as_of=AFTER, base_security_id="brk-b"
+    )
+    assert (result.status, result.value, result.instant) == (
+        "ok",
+        Decimal("3003"),
+        date(2026, 8, 15),
+    )
+
+
+@pytest.mark.parametrize("status", ["class", "class_like", "unknown"])
+def test_blocking_skipped_fact_after_day_still_dates_the_filing(store, status):
+    # a blocking skipped fact dated after day makes the filing later than day: older one used
+    _brk_reference(store)
+    older = _two_class("0001067983-26-000001", date(2026, 5, 1), "1", "1")
+    newer = _two_class("0001067983-26-000002", date(2026, 8, 15), "2", "3").model_copy(
+        update={"skipped": (_skip(status, date(2026, 8, 20)),)}
+    )
+    store.write_batch([older, newer])
+    result = stored_economic_share_count(
+        store, cik=BRK_CIK, day=date(2026, 8, 16), as_of=AFTER, base_security_id="brk-b"
+    )
+    assert (result.status, result.value) == ("ok", Decimal("1501"))
