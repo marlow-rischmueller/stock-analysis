@@ -13,6 +13,7 @@ from decimal import (
 )
 
 from .models import (
+    BLOCKING_CLASS_STATUSES,
     EconomicInput,
     EconomicShareCount,
     EconomicWarning,
@@ -205,7 +206,7 @@ def _select(
     blocking = [
         skip.fact_id or "?"
         for skip in extraction.skipped
-        if skip.class_status in ("class", "class_like", "unknown")
+        if skip.class_status in BLOCKING_CLASS_STATUSES
         and (skip.instant is None or skip.instant == instant)
     ]
     if blocking:

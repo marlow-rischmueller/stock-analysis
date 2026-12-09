@@ -15,6 +15,7 @@ from typing import Any
 import duckdb
 
 from research.shares import (
+    BLOCKING_CLASS_STATUSES,
     SHARES_VERSION,
     EconomicShareCount,
     ShareClassCount,
@@ -344,7 +345,13 @@ def _insert(connection: duckdb.DuckDBPyConnection, table: str, values: dict[str,
 def _latest_instant(extraction: ShareCountExtraction) -> date | None:
     dates = [count.instant for count in extraction.counts]
     dates += [conflict.instant for conflict in extraction.conflicts]
-    dates += [skip.instant for skip in extraction.skipped if skip.instant is not None]
+    # Only blocking skipped facts date a filing (same definition as economic_share_count);
+    # a later non-blocking one (no class axis, other entity) must not discard the filing.
+    dates += [
+        skip.instant
+        for skip in extraction.skipped
+        if skip.instant is not None and skip.class_status in BLOCKING_CLASS_STATUSES
+    ]
     return max(dates, default=None)
 
 
@@ -359,9 +366,10 @@ def stored_economic_share_count(
     """``economic_share_count`` from data captured up to ``as_of`` (composition only).
 
     Filing: the stored extraction (latest revision per accession) with the latest reported
-    date (counts, conflicts, skipped facts) not after ``day``; a newer filing with a conflict
-    therefore blocks instead of falling back. Several filings on that date must give the same
-    result, otherwise ``ambiguous``. Mappings and ratios: all captured up to ``as_of``."""
+    date (usable counts, conflicts, blocking skipped facts) not after ``day``; a newer filing
+    with a conflict therefore blocks instead of falling back. Several filings on that date
+    must give the same result, otherwise ``ambiguous``. Mappings and ratios: all captured up
+    to ``as_of``."""
     as_of = _aware(as_of)
     dated = [
         (instant, recorded.item)

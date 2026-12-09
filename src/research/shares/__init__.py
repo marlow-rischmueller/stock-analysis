@@ -5,6 +5,7 @@ Pure functions and frozen contracts; no persistence, network or configuration ac
 from .economic import economic_share_count
 from .ixbrl import parse_share_class_counts
 from .models import (
+    BLOCKING_CLASS_STATUSES,
     CLASS_AXIS,
     DEFAULT_CONCEPTS,
     SHARES_VERSION,
@@ -22,6 +23,7 @@ from .models import (
 from .text import MIN_EXCERPT_CHARS
 
 __all__ = [
+    "BLOCKING_CLASS_STATUSES",
     "CLASS_AXIS",
     "DEFAULT_CONCEPTS",
     "MIN_EXCERPT_CHARS",

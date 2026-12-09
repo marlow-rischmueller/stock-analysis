@@ -32,6 +32,8 @@ SkipReason = Literal[
     "unresolved_prefix",
 ]
 ClassStatus = Literal["class", "class_like", "no_class", "unknown", "other_entity"]
+# Skipped facts with these statuses block a sum (same or unknown instant): no partial sums.
+BLOCKING_CLASS_STATUSES: frozenset[ClassStatus] = frozenset({"class", "class_like", "unknown"})
 NotAssessableReason = Literal[
     "no_count",
     "conflict",

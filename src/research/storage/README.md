@@ -191,15 +191,22 @@ Erfassungszeit, jeder Fehler rollt alles zurück) validieren jedes Modell erneut
 `model_construct`; `official_filing` ohne vollständigen Beleg wird abgelehnt). Identität ist
 ein SHA-256-Inhaltsschlüssel (numerisch gleiche Decimals gleich); identische Wiederholung ist
 idempotent und behält die erste Erfassungszeit. Ein abweichendes Parserergebnis zur selben
-Accession ist eine neue Revision. Lesen: `mappings(cik, as_of=)`, `equivalences(as_of=,
+Accession ist eine neue Revision. Rückfall A→B→A: das erneute A ist eine identische
+Wiederholung (Inhaltsschlüssel vorhanden) und wird nicht eingefügt; B bleibt die gültige
+Revision. Gewollt: eine Extraktion ist durch Dokument und Parserversion bestimmt (Version
+ist Teil des Inhalts), ein Rückfall auf exakt A ohne neue Version deutet auf eine erneute
+Lieferung des alten Stands, nicht auf neues Wissen; append-only verbietet zudem, die erste
+Erfassung von A zurückzudatieren oder zu duplizieren. Korrektur nur über einen neuen Inhalt. Lesen: `mappings(cik, as_of=)`, `equivalences(as_of=,
 base_security_id=)`, `extractions(cik, as_of=)` (neueste Revision je Accession) – jeweils
 `Recorded(recorded_at, item)`, Filter `recorded_at <= as_of` (inklusiv, `as_of` mit
 Zeitzone Pflicht); die fachliche Gültigkeit `valid_from`/`valid_to` prüft
 `economic_share_count` getrennt.
 
 `stored_economic_share_count(store, cik=, day=, as_of=, base_security_id=)` setzt nur
-vorhandene Funktionen zusammen: Filing mit dem spätesten berichteten Datum (Zahlen,
-Konflikte, übersprungene Fakten) nicht nach `day` – ein neueres Filing mit Konflikt blockiert
+vorhandene Funktionen zusammen: Filing mit dem spätesten berichteten Datum (verwendbare
+Zahlen, Konflikte und blockierende übersprungene Fakten – `BLOCKING_CLASS_STATUSES`, dieselbe
+Definition wie `economic_share_count`; nicht blockierende wie `no_class`/`other_entity`
+werden ignoriert) nicht nach `day` – ein neueres Filing mit Konflikt blockiert
 also statt auf ein älteres zurückzufallen; mehrere Filings an diesem Datum müssen dasselbe
 Ergebnis liefern, sonst `ambiguous`; ohne Filing `no_count`. Bekannte Grenze (wie F14):
 Einträge sind nicht beendbar; eine spätere Zuordnung/Rate mit Ende überlappt die offene
