@@ -53,6 +53,8 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 14:25 (Systemzeit, MEZ) Korrektur: Zeitangaben 09.12. nachmittags waren geschätzt und zu spät angesetzt; alle Ereignisse seit Wiederaufnahme lagen zwischen 13:43 und 14:25. Ab jetzt Zeiten aus `Get-Date`.
 - 14:3x M2.15b2 (ohne F19 → M2.15b3) Impl. Opus/medium gestartet, Basis 01ab8ca. Aktiv (3): M2.14b2e2 fix-1, M2.19 R1, M2.15b2 Impl.
 - 14:36 M2.19 Review 1 KEINE FREIGABE (E112, Identität ohne Erfassungszeit in Familien-/CIK-Auswahl), fix-1 per Resume läuft. Aktiv: b2e2 fix-1, M2.19 fix-1, M2.15b2 Impl.
+- ca. 14:4x **5-Stunden-Limit**: alle drei Agenten (b2e2 fix-1, M2.19 fix-1, M2.15b2 Impl.) abgebrochen, Teilstände uncommittet in den Worktrees; Sicherung `.local/sicherung/*-wip-20261209-1831.*`. 18:31 Reset, alle drei per Resume fortgesetzt.
+- Nutzerwunsch (18:3x): nächster Zwischenbericht mit Tabelle „Aufgabe → tatsächlich genutzter Agent (Modell/Effort) → Ergebnis“ und Änderungen am Auswahlprozess.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
