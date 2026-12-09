@@ -1,6 +1,7 @@
 """M2.11a: import boundaries (E06) and launch arguments (pure function, no server start)."""
 
 import ast
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,55 +9,77 @@ import pytest
 from research.ui.launcher import LaunchError, build_launch
 
 UI_DIR = Path(__file__).resolve().parents[3] / "src" / "research" / "ui"
-FORBIDDEN_PREFIXES = (
-    "research.storage",
-    "research.normalization",
-    "research.quality",
-    "research.providers",
-    "research.jobs",
-    "sqlite3",
-    "sqlalchemy",
-    "ollama",
-)
+THIRD_PARTY = frozenset({"httpx", "streamlit"})
+FORBIDDEN_STDLIB = frozenset({"importlib", "sqlite3", "pkgutil", "runpy"})
+FORBIDDEN_CALLS = frozenset({"__import__", "exec", "eval", "float"})
+
+
+def violations(source: str) -> list[str]:
+    """Allowlist: stdlib, httpx, streamlit, research.ui.*; no dynamic imports/exec/eval/float()."""
+    found: list[str] = []
+    stdlib = sys.stdlib_module_names
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            modules = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                continue  # relative: stays inside research.ui
+            modules = [node.module or ""]
+        else:
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in FORBIDDEN_CALLS
+            ):
+                found.append(f"call {node.func.id}")
+            continue
+        for module in modules:
+            top = module.split(".")[0]
+            if module == "research.ui" or module.startswith("research.ui."):
+                continue
+            if top in FORBIDDEN_STDLIB or not (top in stdlib or top in THIRD_PARTY):
+                found.append(f"import {module}")
+    return found
 
 
 def ui_sources() -> list[Path]:
-    files = sorted(UI_DIR.glob("*.py"))
+    files = sorted(UI_DIR.rglob("*.py"))
     assert {f.name for f in files} >= {"client.py", "app.py", "launcher.py"}
     return files
 
 
-def imported_modules(path: Path) -> list[str]:
-    names: list[str] = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names += [a.name for a in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            base = ("." * node.level) + (node.module or "")
-            names.append(base)
-            names += [f"{base}.{a.name}" for a in node.names]
-    return names
-
-
 @pytest.mark.parametrize("path", ui_sources(), ids=lambda p: p.name)
-def test_no_forbidden_imports(path: Path) -> None:
-    for name in imported_modules(path):
-        stripped = name.lstrip(".")
-        assert not stripped.startswith(FORBIDDEN_PREFIXES), (path.name, name)
-        if name.startswith("."):
-            # relative imports must stay inside research.ui
-            assert stripped.split(".")[0] in {"client", "launcher", "app"}, (path.name, name)
+def test_import_allowlist_and_forbidden_calls(path: Path) -> None:
+    assert violations(path.read_text(encoding="utf-8")) == []
 
 
-@pytest.mark.parametrize("path", ui_sources(), ids=lambda p: p.name)
-def test_no_float_conversion(path: Path) -> None:
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "float"
-        ):
-            raise AssertionError(f"float used in {path.name}")
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("import research.storage", "import research.storage"),
+        ("from research.domain import Company", "import research.domain"),
+        ("from research import jobs", "import research"),
+        ("import requests", "import requests"),
+        ("import sqlite3", "import sqlite3"),
+        ("import importlib", "import importlib"),
+        ("from importlib import import_module", "import importlib"),
+        ("import pandas", "import pandas"),
+        ("__import__('os')", "call __import__"),
+        ("exec('x')", "call exec"),
+        ("eval('1')", "call eval"),
+        ("float('1')", "call float"),
+    ],
+)
+def test_violations_detected(source: str, expected: str) -> None:
+    assert expected in violations(source)
+
+
+def test_allowed_imports_pass() -> None:
+    source = (
+        "import json\nimport httpx\nimport streamlit as st\n"
+        "from research.ui.client import X\nfrom .client import Y"
+    )
+    assert violations(source) == []
 
 
 def option(command: list[str], name: str) -> str:

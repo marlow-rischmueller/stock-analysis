@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from research.ui.client import ApiClientError
+from research.ui.client import ApiClient, ApiClientError
 
 APP = Path(__file__).resolve().parents[3] / "src" / "research" / "ui" / "app.py"
 BIG = "12345678901234567890.123"
@@ -207,6 +207,12 @@ def test_facts_table_shows_exact_strings_and_provenance() -> None:
     assert "2024-02-02" in row["Eingereicht"]
     assert "2024-02-03" in row["Abrufzeit"]
     missing = frame[frame["Konzept"] == "Assets"].iloc[0]
+    assert row["Taxonomie"] == "us-gaap"
+    assert row["Währung"] == "USD"
+    assert row["Snapshot"] == "snap1"
+    assert row["Originalfeld"] == "Revenues"
+    assert row["Provenienz-Accession"] == "0000320193-24-000123"
+    assert "2024-02-02" in row["Provenienz-Einreichung"]
     assert "fehlt" in missing["Wert"] and "not_reported" in missing["Wert"]
 
 
@@ -224,7 +230,7 @@ def test_facts_stichtag_end_of_day_utc() -> None:
     at = run(client, "Fakten")
     at.date_input(key="as_of_day").set_value(date(2024, 3, 31)).run()
     call = [c for c in client.calls if c[0] == "facts"][-1]
-    assert call[2]["as_of"] == datetime(2024, 3, 31, 23, 59, 59, tzinfo=UTC)
+    assert call[2]["as_of"] == datetime(2024, 3, 31, 23, 59, 59, 999999, tzinfo=UTC)
     assert "2024-03-31T23:59:59" in texts(at)
 
 
@@ -244,6 +250,8 @@ def test_ir_sources_modes_and_retroactive_flag() -> None:
     flags = dict(zip(frame["URL"], frame["Nachträglich"], strict=True))
     assert flags["https://ir.example/a"] == "nein"
     assert flags["https://ir.example/b"] == "ja"
+    for column in ("Herkunftsreferenz", "Verifiziert am", "Verifiziert von", "Notiz"):
+        assert column in frame.columns
     assert [c for c in client.calls if c[0] == "ir_sources"][-1][2]["mode"] == "as_known_at"
     at.radio(key="ir_mode").set_value("as_valid_on").run()
     assert [c for c in client.calls if c[0] == "ir_sources"][-1][2]["mode"] == "as_valid_on"
@@ -254,6 +262,8 @@ def test_jobs_page_lists_status() -> None:
     frame = at.dataframe[0].value
     assert list(frame["Status"]) == ["failed"]
     assert list(frame["Art"]) == ["sec_facts"]
+    assert list(frame["Priorität"]) == ["1"]
+    assert list(frame["Auslöser"]) == ["scheduled"]
 
 
 def test_prices_and_quality_notice_without_api_calls() -> None:
@@ -282,6 +292,35 @@ def test_empty_companies_state() -> None:
     at = run(FakeClient(companies=[]), "Fakten")
     assert not at.exception
     assert "Keine Firmen" in texts(at)
+
+
+def test_client_from_env_invalid_url_stops_with_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RESEARCH_UI_API_URL", "http://example.com:8000")
+    at = AppTest.from_file(str(APP), default_timeout=20)
+    at.run()
+    assert not at.exception
+    assert any("API-Adresse" in e.value for e in at.error)
+    assert "client" not in at.session_state
+
+
+def test_client_from_env_valid_url_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def fake_get(
+        self: ApiClient, path: str, params: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        seen.append(self._base_url + path)
+        if path == "/health":
+            return {"contract_version": "1.0.0", "software_version": "1.2.3"}
+        return {"approved": True, "changed_at": None}
+
+    monkeypatch.setattr(ApiClient, "_get", fake_get)
+    monkeypatch.setenv("RESEARCH_UI_API_URL", "http://localhost:9123")
+    at = AppTest.from_file(str(APP), default_timeout=20)
+    at.run()
+    assert not at.exception
+    assert seen[0] == "http://localhost:9123/health"
+    assert "1.2.3" in texts(at)
 
 
 def test_no_write_actions() -> None:

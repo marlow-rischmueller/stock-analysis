@@ -132,6 +132,61 @@ def test_facts_without_optionals_sends_no_params() -> None:
     assert seen[0].url.query == b""
 
 
+def test_redirects_not_followed() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return httpx.Response(307, headers={"location": "http://evil.example/x", **CONTRACT})
+
+    with pytest.raises(ApiClientError):
+        make(handler).health()
+    assert len(calls) == 1
+
+
+def test_proxy_environment_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.example:3128")
+    client = ApiClient("http://127.0.0.1:8000")
+    assert client._http.trust_env is False
+    assert not client._http._mounts
+
+
+@pytest.mark.parametrize("bad_id", ["a/b", "a?b=1", "a#b", "../x"])
+def test_company_id_is_percent_encoded(bad_id: str) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return ok("{}")
+
+    client = make(handler)
+    client.facts(bad_id)
+    client.ir_sources(bad_id)
+    for request in seen:
+        path = request.url.raw_path.split(b"?")[0]
+        assert path.startswith(b"/api/v1/companies/") and path.count(b"/") == 5
+        assert b"%2F" in path or b"%3F" in path or b"%23" in path or b"%2E" in path or b".." in path
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:0",
+        " http://127.0.0.1:8000",
+        "http://127.0.0.1:8000 ",
+        "http://127.0.0.1:8000\n",
+        "http://127.0.0.1:8000\t",
+        "http://127.0.0.1: 8000",
+        "http://127.0.0.1:80\x0000",
+        "http://127.0.0.1:8000\x7f",
+    ],
+)
+def test_port_zero_and_whitespace_urls_rejected(url: str) -> None:
+    with pytest.raises(ClientConfigError):
+        ApiClient(url)
+
+
 def test_naive_as_of_rejected() -> None:
     with pytest.raises(ValueError):
         make(lambda r: ok("{}")).facts("C", as_of=datetime(2024, 1, 1))
