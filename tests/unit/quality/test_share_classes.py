@@ -10,7 +10,13 @@ import pytest
 
 from research.normalization import normalize
 from research.quality import QUALITY_VERSION, QualityConfig, evaluate
-from research.shares import EconomicShareCount, ShareClassCount, ShareCountExtraction
+from research.shares import (
+    EconomicShareCount,
+    ShareClassCount,
+    ShareClassMapping,
+    ShareCountExtraction,
+    ShareEvidence,
+)
 from tests.unit.normalization.test_share_classes import (
     AS_OF,
     X_ACCESSION,
@@ -436,3 +442,242 @@ def test_latest_single_class_not_assessable_result_overrides_older_multi_class()
         )
     )
     assert _share_reasons(quality) == []
+
+
+# --- M2.15b2b fix-1: closed single-class definition, lock codes, newest over all results ----
+
+BRK_A = "us-gaap:CommonClassAMember"
+
+
+def _brk_like(
+    *, counted: bool, skip_instant: date, status: str, mapped: bool = True
+) -> EconomicShareCount:
+    """A counted with dimension (480,476) or nothing counted; the B fact is skipped as
+    class-like/unknown (e.g. unbound prefix) and is NOT in class_members."""
+    from research.shares import SkippedFact, economic_share_count
+
+    counts = (
+        (
+            ShareClassCount(
+                concept="dei:EntityCommonStockSharesOutstanding",
+                class_member=BRK_A,
+                instant=date(2026, 10, 28),
+                value=Decimal("480476"),
+                fact_id="F_A",
+                context_id="C_A",
+                hidden=False,
+                raw_text="480,476",
+                format=None,
+                scale=0,
+                decimals="INF",
+            ),
+        )
+        if counted
+        else ()
+    )
+    return economic_share_count(
+        ShareCountExtraction(
+            accession=X_ACCESSION,
+            cik="0000123456",
+            counts=counts,
+            skipped=(
+                SkippedFact(
+                    fact_id="F_B",
+                    concept="dei:EntityCommonStockSharesOutstanding",
+                    context_id="C_B",
+                    reason_code="unresolved_prefix",
+                    reason="Präfix nicht gebunden",
+                    class_status=status,  # type: ignore[arg-type]
+                    instant=skip_instant,
+                ),
+            ),
+            conflicts=(),
+            class_members=(BRK_A,) if counted else (),
+        ),
+        (
+            (
+                ShareClassMapping(
+                    cik="0000123456",
+                    class_member=BRK_A,
+                    security_id="x-0",
+                    valid_from=date(2000, 1, 1),
+                    evidence=ShareEvidence.manual("Mapping A"),
+                ),
+            )
+            if mapped
+            else ()
+        ),
+        (),
+        day=date(2026, 11, 10),
+        base_security_id="x-0",
+    )
+
+
+@pytest.mark.parametrize("status", ["unknown", "class_like"])
+@pytest.mark.parametrize(
+    ("skip_instant", "expected"),
+    [
+        (date(2026, 10, 28), ("not_assessable", "skipped_class_fact")),  # counterexample (1)
+        (date(2026, 9, 30), ("ok", None)),  # skipped class-like fact on another date
+    ],
+)
+def test_skipped_class_like_fact_counts_as_multi_class(  # type: ignore[no-untyped-def]
+    status, skip_instant, expected
+) -> None:
+    economic = _brk_like(counted=True, skip_instant=skip_instant, status=status)
+    assert (economic.status, economic.reason_code) == expected
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(economic,)))
+    reasons = [r for r in _share_reasons(quality) if "share_classes" in r]
+    assert any("2026-11-05" in r for r in reasons)
+    assert quality.valuation_blocked
+
+
+@pytest.mark.parametrize("status", ["unknown", "class_like"])
+def test_all_class_facts_skipped_no_count_with_document_blocks(status) -> None:  # type: ignore[no-untyped-def]
+    """Counterexample (2): no usable count, the class facts are skipped → no_count WITH
+    document (accession, document_instant) is a class result, not \"no class result\"."""
+    economic = _brk_like(counted=False, skip_instant=date(2026, 10, 28), status=status)
+    assert (economic.status, economic.reason_code) == ("not_assessable", "no_count")
+    assert economic.accession == X_ACCESSION
+    assert economic.document_instant == date(2026, 10, 28)
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(economic,)))
+    reasons = _share_reasons(quality)
+    assert any("share_classes no_count" in r and "2026-11-05" in r for r in reasons)
+
+
+@pytest.mark.parametrize("members", [(), ("us-gaap:CommonClassAMember",)])
+def test_ambiguous_with_at_most_one_united_member_blocks(members) -> None:  # type: ignore[no-untyped-def]
+    facts = [*_base_facts(), _shares_fact("1733000000", date(2026, 10, 20))]
+    economic = _ambiguous(class_members=members, document_instant=date(2026, 10, 29))
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(economic,)))
+    assert any("share_classes ambiguous" in r for r in _share_reasons(quality))
+
+
+def test_lock_codes_name_the_cause() -> None:
+    """B2: older ok → multi_class_unconfirmed; older mismatch → shares_class_mismatch;
+    older conflict → conflict (each with both instants)."""
+    newer = _shares_fact("479000", date(2026, 4, 28))
+    brk_case = evaluate(
+        normalize(
+            [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))],
+            AS_OF,
+            share_counts=(brk(),),
+        )
+    )
+    assert any(
+        "share_classes multi_class_unconfirmed" in r and "2026-10-28" in r
+        for r in _share_reasons(brk_case)
+    )
+    mismatch = evaluate(
+        normalize(
+            [*_base_facts(), _shares_fact("480000", date(2026, 2, 10)), newer],
+            AS_OF,
+            share_counts=(classes({"a:A": "600000", "a:B": "400000"}),),
+        )
+    )
+    assert any(
+        "share_classes shares_class_mismatch" in r and "2026-04-28" in r
+        for r in _share_reasons(mismatch)
+    )
+    conflict = evaluate(
+        normalize(
+            [*_base_facts(), newer],
+            AS_OF,
+            share_counts=(
+                classes({"a:A": "600000", "a:B": "400000"}),
+                classes({"a:A": "600000", "a:B": "400001"}),
+            ),
+        )
+    )
+    assert any(
+        "share_classes conflict" in r and "2026-02-10" in r and "2026-04-28" in r
+        for r in _share_reasons(conflict)
+    )
+
+
+def test_newest_result_is_taken_over_all_results_including_duplicates() -> None:
+    """B3: identical two-class ok results (day 2026-11-01 and 2026-11-10) and a single-class
+    result (day 2026-11-05). The newest result is the two-class one of 2026-11-10, so the
+    unconfirmed classless value of 2026-05-15 is locked."""
+    two = classes({"a:A": "600000", "a:B": "400000"})
+    older = two.model_copy(update={"day": date(2026, 11, 1)})
+    single = classes({None: "1000000"}, instant=date(2026, 4, 28)).model_copy(
+        update={"day": date(2026, 11, 5)}
+    )
+    facts = [*_base_facts(), _shares_fact("990000", date(2026, 5, 15))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(older, single, two)))
+    assert any("share_classes" in r and "2026-05-15" in r for r in _share_reasons(quality))
+
+
+def _locked(economic: EconomicShareCount) -> bool:
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(economic,)))
+    return any("share_classes" in r and "2026-11-05" in r for r in _share_reasons(quality))
+
+
+def test_unmapped_class_with_skipped_class_like_fact_on_other_date_blocks() -> None:
+    economic = _brk_like(
+        counted=True, skip_instant=date(2026, 9, 30), status="unknown", mapped=False
+    )
+    assert (economic.status, economic.reason_code) == ("not_assessable", "unknown_member")
+    assert economic.class_members == (BRK_A,)
+    assert _locked(economic)
+
+
+def test_no_count_with_accession_but_without_date_is_a_class_result() -> None:
+    """Only a skipped fact without class axis: no_count, accession set, no document date →
+    still a class result (not \"no class result\"), not explicitly single-class → locked."""
+    economic = _brk_like(counted=False, skip_instant=date(2026, 10, 28), status="no_class")
+    assert (economic.status, economic.reason_code) == ("not_assessable", "no_count")
+    assert economic.accession == X_ACCESSION and economic.document_instant is None
+    assert _locked(economic)
+
+
+def test_ambiguous_document_without_member_is_multi_class() -> None:
+    """Two concepts in one document → ambiguous (accession set, no member) → not explicitly
+    single-class → locked."""
+    from research.shares import economic_share_count
+
+    counts = tuple(
+        ShareClassCount(
+            concept=concept,
+            class_member=None,
+            instant=date(2026, 10, 28),
+            value=Decimal("480476"),
+            fact_id=f"F{i}",
+            context_id=f"C{i}",
+            hidden=False,
+            raw_text="480,476",
+            format=None,
+            scale=0,
+            decimals="INF",
+        )
+        for i, concept in enumerate(
+            ("dei:EntityCommonStockSharesOutstanding", "x:OtherSharesOutstanding")
+        )
+    )
+    economic = economic_share_count(
+        ShareCountExtraction(
+            accession=X_ACCESSION,
+            cik="0000123456",
+            counts=counts,
+            skipped=(),
+            conflicts=(),
+            class_members=(),
+        ),
+        (),
+        (),
+        day=date(2026, 11, 10),
+        base_security_id="x-0",
+    )
+    assert (economic.status, economic.reason_code) == ("not_assessable", "ambiguous")
+    assert economic.accession == X_ACCESSION and economic.class_members == ()
+    assert _locked(economic)
+
+
+def test_legacy_not_assessable_without_document_information_is_multi_class() -> None:
+    legacy = _ambiguous().model_copy(update={"reason_code": "missing_ratio", "reason": "alt"})
+    assert legacy.accession is None and legacy.class_members == ()
+    assert _locked(legacy)
