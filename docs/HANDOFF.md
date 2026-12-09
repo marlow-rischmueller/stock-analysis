@@ -63,6 +63,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 19:0x M2.15b2 R1 KEINE FREIGABE (E115), Tag `sicherung/M2.15b2-vor-fix-1`, fix-1 per Resume (Opus/medium). Aktiv: b2e3 Impl. (Opus/high), M2.15b2 fix-1 (Opus/medium), M2.11b Impl. (Sonnet/medium), Suite 9e68659.
 - 19:1x Suite 9e68659 grün (1877). Zwischenbericht 09 (Agenteneinsatz-Tabelle, Änderungen Auswahlprozess) in Firefox geöffnet. M2.15b2 fix-1 fertig (225 Tsd. kum.), committet e369322/5330283, Tag `sicherung/M2.15b2-vor-review-2`, Review 2 (letztes, Opus/high) läuft. Aktiv: b2e3 Impl. (Opus/high), M2.15b2 R2 (Opus/high), M2.11b Impl. (Sonnet/medium).
 - 19:2x M2.11b Impl. fertig (Sonnet/medium, 100 Tsd., 7,7 min, 6/6 Mutationen), committet ffa0842/e2505ad; Review 1 (Opus/medium, Auftrag geschrieben) startet bei freiem Opus-Platz.
+- 19:3x M2.15b2 R2 KEINE FREIGABE → geparkt (E116, Positivregel), Neuschnitt M2.15b2b (Worktree `.local/worktrees/M2.15b2b`, Auftrag geschrieben) startet bei freiem Opus-Platz. Gestartet: M2.11b R1 (Opus/medium). Aktiv: b2e3 Impl., M2.11b R1. Nutzerwunsch: Berichte immer mit Legende aller Abkürzungen (Bericht 09 ergänzt).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
