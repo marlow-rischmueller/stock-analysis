@@ -37,7 +37,7 @@ def as_of_for(day: date, today: date) -> datetime | None:
     """Selected day -> end of that day (UTC); today means 'now' (None, the API default)."""
     if day == today:
         return None
-    return datetime.combine(day, time(23, 59, 59), tzinfo=UTC)
+    return datetime.combine(day, time(23, 59, 59, 999999), tzinfo=UTC)
 
 
 def _text(value: Any) -> str:
@@ -60,14 +60,20 @@ def fact_rows(items: list[JsonObject]) -> list[dict[str, str]]:
         rows.append(
             {
                 "Konzept": _text(item.get("concept")),
+                "Taxonomie": _text(item.get("taxonomy")),
                 "Wert": shown,
                 "Einheit": _text(item.get("unit")),
+                "Währung": _text(item.get("currency")),
                 "Periode": f"{period} (FY{year} {_text(item.get('fiscal_period'))})",
                 "Formular": _text(item.get("form")),
                 "Accession": _text(item.get("accession")),
                 "Eingereicht": _text(item.get("filed_at")),
                 "Quelle": _text(prov.get("provider")),
                 "Abrufzeit": _text(prov.get("retrieved_at")),
+                "Snapshot": _text(prov.get("snapshot_id")),
+                "Originalfeld": _text(prov.get("original_field")),
+                "Provenienz-Accession": _text(prov.get("accession")),
+                "Provenienz-Einreichung": _text(prov.get("filed_at")),
             }
         )
     return rows
@@ -122,14 +128,20 @@ def page_facts(client: Client, company_id: str) -> None:
         return
     columns = [
         "Konzept",
+        "Taxonomie",
         "Wert",
         "Einheit",
+        "Währung",
         "Periode",
         "Formular",
         "Accession",
         "Eingereicht",
         "Quelle",
         "Abrufzeit",
+        "Snapshot",
+        "Originalfeld",
+        "Provenienz-Accession",
+        "Provenienz-Einreichung",
     ]
     _table(fact_rows(items), columns, right=("Wert",))
 
@@ -157,6 +169,10 @@ def page_ir(client: Client, company_id: str) -> None:
             "Herkunft": _text(i.get("origin")),
             "Gültig von": _text(i.get("valid_from")),
             "Gültig bis": _text(i.get("valid_to")),
+            "Herkunftsreferenz": _text(i.get("origin_reference")),
+            "Verifiziert am": _text(i.get("verified_at")),
+            "Verifiziert von": _text(i.get("verified_by")),
+            "Notiz": _text(i.get("note")),
             "Erfasst": _text(i.get("recorded_at")),
             "Nachträglich": "ja" if i.get("retroactive") else "nein",
         }
@@ -177,6 +193,8 @@ def page_jobs(client: Client) -> None:
             "Schlüssel": _text(j.get("key")),
             "Firma": _text(j.get("company_id")),
             "Anbieter": _text(j.get("provider")),
+            "Priorität": _text(j.get("priority")),
+            "Auslöser": _text(j.get("trigger")),
             "Status": _text(j.get("status")),
             "Versuche": _text(j.get("attempts")),
             "Letzter Versuch": _text(j.get("last_attempt")),

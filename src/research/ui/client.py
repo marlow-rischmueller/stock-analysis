@@ -29,6 +29,8 @@ class ApiClientError(Exception):
 
 def validate_loopback_url(url: str) -> str:
     """Return the normalized base URL (no trailing slash) or raise ClientConfigError."""
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        raise ClientConfigError("Ungültige API-Adresse.")
     try:
         parts = urlsplit(url)
         port = parts.port
@@ -39,6 +41,7 @@ def validate_loopback_url(url: str) -> str:
         parts.scheme == "http"
         and host in LOOPBACK_HOSTS
         and port is not None
+        and port >= 1
         and parts.username is None
         and parts.password is None
         and parts.path in ("", "/")
