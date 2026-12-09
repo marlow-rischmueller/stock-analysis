@@ -69,6 +69,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 23:3x M2.11b R1 KEINE FREIGABE (Importgrenze Aliase, recorded_unknown-Text irreführend; 2 Muss, klein), Tag `sicherung/M2.11b-vor-fix-1`, fix-1 per Resume (Sonnet/medium). Remote-Branch feature/M2.7-jobs gelöscht (in develop enthalten, E118). M2.15b2b Neuschnitt gestartet (Opus/high). Aktiv: b2e3 (Opus/high), M2.15b2b (Opus/high), M2.11b fix-1 (Sonnet).
 - 23:5x M2.11b fix-1 fertig (Sonnet, 122 Tsd. kum., 4,7 min; 333 passed), committet 0aae4ec/08be0df, Tag `sicherung/M2.11b-vor-review-2`; Review 2 (letztes, Opus/high, Auftrag geschrieben) startet beim ersten freien Opus-Platz – Vorrang vor allem anderen (Pfad zu main-Merge alpha).
 - 00:0x M2.14b2e3 Impl. fertig (Opus/high, 155 Tsd.; 714 passed, Korpus unverändert 0 unklar), committet fb6d01a/5be6606, Tag `sicherung/M2.14b2e3-vor-review`; Review 1 (Opus/high, Auftrag geschrieben) wartet auf Opus-Platz. Gestartet: M2.11b R2 (Opus/high). Aktiv: M2.15b2b Impl., M2.11b R2.
+- 00:1x M2.15b2b Impl. fertig (Opus/high, 142 Tsd., 9 min; 480 passed, 16/16 Mutationen), committet 8d25cdb/35e172e, Tag `sicherung/M2.15b2b-vor-review`; Review 1 (Opus/high, Auftrag geschrieben) wartet. Gestartet: M2.14b2e3 R1 (Opus/high). Aktiv: M2.11b R2, M2.14b2e3 R1.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
