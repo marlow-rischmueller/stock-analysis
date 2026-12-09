@@ -155,7 +155,8 @@ def page_ir(client: Client, company_id: str) -> None:
     st.caption(
         f"Tag {_text(data.get('day'))}, Abdeckung: {_text(coverage.get('status'))}, "
         f"Quellen: {_text(coverage.get('source_count'))}, "
-        f"nachträglich: {_text(coverage.get('retroactive_count'))}"
+        f"nachträglich: {_text(coverage.get('retroactive_count'))}, "
+        f"nachträglich entfernt: {_text(coverage.get('retroactively_removed_count'))}"
     )
     items = list(data.get("items") or [])
     if not items:

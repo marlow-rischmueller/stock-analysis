@@ -12,4 +12,4 @@ keine Finanzformeln (E06); Importgrenzen per AST-Test geprüft.
   keine Umleitungen, keine Proxy-Umgebung. Fehler als generischer deutscher Text (ohne URL, Query, Stacktrace, Serverdetails).
 - Decimal-Werte bleiben Strings (nie float). Die Spalte "Wert" ist Text: Klicksortierung ist lexikografisch ("9" > "10"), keine
   numerische Sortierung (Streamlit 1.68 kann Sortierung je Spalte nicht sperren); die UI wandelt bewusst nicht in Zahlen um.
-- Decimal-Werte bleiben Strings (nie float); Vertragsheader `X-API-Contract-Version` Hauptversion 1 Pflicht.
+- Vertragsheader `X-API-Contract-Version` Hauptversion 1 Pflicht.
