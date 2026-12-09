@@ -174,3 +174,33 @@ Bestehende `company`-Zeilen erhalten keine implizite Verknüpfung (keine Rückf�
 Additive Migration `0006_ir_registry.sql` legt `ir_source_event` (nur Einfügungen,
 Statushistorie) an; Zugriff ausschließlich über `research.ir.IrRegistry`, siehe
 `src/research/ir/README.md`. 0001–0005 bleiben unverändert.
+
+## Aktienklassen (M2.15b1, Migration 0008)
+
+Additive Migration `0008_share_classes.sql` (0001–0007 unverändert, Prüfsummen im Test
+fixiert) legt nur Einfügetabellen an: `share_class_mapping`, `share_class_equivalence`
+(Beleg E80 als Spalten Herkunft, Accession, Auszug, Dokument-SHA-256, Notiz; CHECK erzwingt
+die Belegform), `share_count_extraction` je Filing mit `share_class_count` (inkl. `hidden`,
+Fakt-ID, Kontext-ID, Rohtext, format/scale/decimals), `share_count_skipped` und
+`share_count_conflict`. Jede Zeile trägt `recorded_at` (Erfassungszeit aus der Uhr des
+Stores, nie zurückdatiert, E76/E91) und `shares_version`; Decimal als Text (exakt, auch
+Exponent), Zeitpunkte TIMESTAMPTZ (Rückgabe UTC).
+
+`ShareClassStore(writer, clock=...)`: `put`/`write_batch` (eine Transaktion, eine
+Erfassungszeit, jeder Fehler rollt alles zurück) validieren jedes Modell erneut (auch
+`model_construct`; `official_filing` ohne vollständigen Beleg wird abgelehnt). Identität ist
+ein SHA-256-Inhaltsschlüssel (numerisch gleiche Decimals gleich); identische Wiederholung ist
+idempotent und behält die erste Erfassungszeit. Ein abweichendes Parserergebnis zur selben
+Accession ist eine neue Revision. Lesen: `mappings(cik, as_of=)`, `equivalences(as_of=,
+base_security_id=)`, `extractions(cik, as_of=)` (neueste Revision je Accession) – jeweils
+`Recorded(recorded_at, item)`, Filter `recorded_at <= as_of` (inklusiv, `as_of` mit
+Zeitzone Pflicht); die fachliche Gültigkeit `valid_from`/`valid_to` prüft
+`economic_share_count` getrennt.
+
+`stored_economic_share_count(store, cik=, day=, as_of=, base_security_id=)` setzt nur
+vorhandene Funktionen zusammen: Filing mit dem spätesten berichteten Datum (Zahlen,
+Konflikte, übersprungene Fakten) nicht nach `day` – ein neueres Filing mit Konflikt blockiert
+also statt auf ein älteres zurückzufallen; mehrere Filings an diesem Datum müssen dasselbe
+Ergebnis liefern, sonst `ambiguous`; ohne Filing `no_count`. Bekannte Grenze (wie F14):
+Einträge sind nicht beendbar; eine spätere Zuordnung/Rate mit Ende überlappt die offene
+ältere (abweichende Werte → `ambiguous`, konservativ).

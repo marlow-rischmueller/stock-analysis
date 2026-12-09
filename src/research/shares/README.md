@@ -1,9 +1,21 @@
-# Aktienklassen 1.0.0 (M2.15a, E82)
+# Aktienklassen 1.1.0 (M2.15a, E82; M2.15b1)
 
 Reine Funktionen und frozen Verträge (`extra=forbid`) für Aktienzahlen je Aktienklasse aus
-Inline XBRL und deren belegte wirtschaftliche Gleichwertigkeit. Keine Persistenz, kein Netz,
-keine Konfiguration; Anwendung in Normalisierung/Qualität folgt in M2.15b. `SHARES_VERSION`
+Inline XBRL und deren belegte wirtschaftliche Gleichwertigkeit. Kein Netz, keine
+Konfiguration; Persistenz in `research.storage.ShareClassStore` (M2.15b1, Migration 0008,
+siehe Storage-README), Anwendung in Normalisierung/Qualität folgt. `SHARES_VERSION`
 versioniert Parser, Verträge und Rechenregel gemeinsam (SemVer).
+
+1.1.0 (M2.15b1): F22 – `scheme` (xs:anyURI) und `identifier` (xs:token) werden vor dem
+Vergleich leerraum-normalisiert (XML Schema Teil 2, `whiteSpace=collapse`); ein Fakt einer
+anderen Kennung **mit** Klassenachse (oder `class_like`/`unknown`) behält seinen
+`class_status` mit Grund `entity_mismatch` und blockiert damit die Summe
+(`skipped_class_fact`, EFM 6.5.1 verlangt eine Kennung je Instanz); seine Klasse zählt nicht
+zu `class_members`. Ohne Klassenachse bleibt `other_entity` nicht blockierend. Produkte und
+Summe rechnen in einem lokalen Decimal-Kontext mit `DECIMAL_PRECISION` = 50 signifikanten
+Stellen (Parameter `precision`), `Inexact` wird abgefangen → `not_assessable` mit Grund
+`inexact` statt stiller Rundung (Standardkontext hätte nur 28 Stellen). Gelesen werden
+Versionen 1.0.0 und 1.1.0.
 
 Grund: companyfacts verliert die Klassendimension (E59, Sperren BRK-B/V/F). Das iXBRL-Deckblatt
 berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
@@ -40,7 +52,7 @@ berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse
   (auch ältere Registries oder `ixt-sec:*`) wird mit Grund
   `unknown_format` übersprungen – nie geraten. Unpassender Text → `invalid_value`.
 - Übersprungen mit Grundcode (`SkippedFact`): unbekannter Kontext/Einheit, andere CIK
-  (Schema `http://www.sec.gov/CIK`), kein `instant`, Einheit nicht `shares`, `xsi:nil`,
+  (Schema `http://www.sec.gov/CIK`, beides leerraum-normalisiert verglichen), kein `instant`, Einheit nicht `shares`, `xsi:nil`,
   ungültiges `scale`/`sign`, sowie **weitere Dimensionen** außer der Klassenachse
   (explizit oder typisiert) → `extra_dimension`, nicht verwendet.
 - Duplikate: gleicher Konzept/Member/Stichtag (auch über verschiedene Kontext-IDs) mit
