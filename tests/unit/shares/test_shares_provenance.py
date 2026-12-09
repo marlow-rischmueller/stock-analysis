@@ -10,9 +10,12 @@ from decimal import Decimal
 
 from research.shares import (
     SHARES_VERSION,
+    ShareClassCount,
     ShareClassEquivalence,
     ShareClassMapping,
+    ShareCountExtraction,
     ShareEvidence,
+    SkippedFact,
     economic_share_count,
     parse_share_class_counts,
 )
@@ -92,3 +95,100 @@ def test_not_assessable_result_keeps_accession_without_sources() -> None:
     assert result.reason_code == "missing_ratio"
     assert result.accession == BRK_ACCESSION
     assert result.sources == ()
+
+
+# --- M2.15b2b: B2 test gaps -----------------------------------------------------------------
+
+
+def _count(member: str, value: str) -> ShareClassCount:
+    return ShareClassCount(
+        concept="dei:EntityCommonStockSharesOutstanding",
+        class_member=member,
+        instant=date(2026, 10, 28),
+        value=Decimal(value),
+        fact_id=f"F_{member}",
+        context_id=f"C_{member}",
+        hidden=False,
+        raw_text=value,
+        format=None,
+        scale=0,
+        decimals="INF",
+    )
+
+
+def _skipped(status: str, instant: date) -> SkippedFact:
+    return SkippedFact(
+        fact_id=f"S_{status}",
+        concept="dei:EntityCommonStockSharesOutstanding",
+        context_id=f"CS_{status}",
+        reason_code="unknown_format",
+        reason="Format unbekannt",
+        class_status=status,  # type: ignore[arg-type]
+        instant=instant,
+    )
+
+
+def test_document_instant_includes_later_blocking_skipped_class_fact_only() -> None:
+    """Counts on 2026-10-28; a skipped class fact dated 2026-11-05 dates the document (same
+    definition as storage: counts, conflicts, blocking skipped facts); a later skipped fact
+    without class axis (2026-11-07) does not."""
+    extraction = ShareCountExtraction(
+        accession=BRK_ACCESSION,
+        cik=BRK_CIK,
+        counts=(_count(A, "2"), _count(B, "3")),
+        skipped=(_skipped("class", date(2026, 11, 5)), _skipped("no_class", date(2026, 11, 7))),
+        conflicts=(),
+        class_members=(A, B),
+    )
+    result = economic_share_count(
+        extraction,
+        (_mapping(A, "brk-a"), _mapping(B, "brk-b")),
+        (
+            ShareClassEquivalence(
+                security_id="brk-a",
+                base_security_id="brk-b",
+                ratio=Decimal("1500"),
+                valid_from=date(2000, 1, 1),
+                evidence=ShareEvidence.manual("Verhältnis"),
+            ),
+        ),
+        day=DAY,
+        base_security_id="brk-b",
+    )
+    assert result.status == "ok"
+    assert result.value == Decimal("3003")  # 2 × 1500 + 3
+    assert result.document_instant == date(2026, 11, 5)
+    assert result.class_members == (A, B)
+
+
+def test_identical_evidence_objects_are_listed_once() -> None:
+    shared = ShareEvidence.manual("Gemeinsamer Beleg für beide Klassen")
+    mappings = tuple(
+        ShareClassMapping(
+            cik=BRK_CIK,
+            class_member=member,
+            security_id=security,
+            valid_from=date(2000, 1, 1),
+            evidence=shared,
+        )
+        for member, security in ((A, "brk-a"), (B, "brk-b"))
+    )
+    ratio = ShareEvidence.manual("Verhältnis")
+    result = economic_share_count(
+        parse_share_class_counts(
+            fixture_text("brk_class_ab.htm"), accession=BRK_ACCESSION, cik=BRK_CIK
+        ),
+        mappings,
+        (
+            ShareClassEquivalence(
+                security_id="brk-a",
+                base_security_id="brk-b",
+                ratio=Decimal("1500"),
+                valid_from=date(2000, 1, 1),
+                evidence=ratio,
+            ),
+        ),
+        day=DAY,
+        base_security_id="brk-b",
+    )
+    assert result.sources == (shared, ratio)

@@ -6,9 +6,11 @@ B equivalents on 2026-10-28; V without evidenced conversion rates stays blocked)
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from research.normalization import normalize
 from research.quality import QUALITY_VERSION, QualityConfig, evaluate
-from research.shares import ShareClassCount, ShareCountExtraction
+from research.shares import EconomicShareCount, ShareClassCount, ShareCountExtraction
 from tests.unit.normalization.test_share_classes import (
     AS_OF,
     X_ACCESSION,
@@ -229,3 +231,208 @@ def test_conflict_at_instant_of_present_value_blocks() -> None:
     assert any("share_classes conflict" in r for r in reasons)
     # B4: identical reasons are deduplicated.
     assert len(reasons) == len(set(reasons)) == 1
+
+
+# --- M2.15b2b (E116): positive rule for multi-class companies -----------------------------
+# A classless value of a multi-class company is valued only if (a) the selected value is an
+# applied ok class value or (b) an ok class result confirms it within the tolerance at the
+# same instant. Everything else blocks and names both instants.
+
+
+def _ambiguous(**fields) -> EconomicShareCount:  # type: ignore[no-untyped-def]
+    return EconomicShareCount(
+        status="not_assessable",
+        value=None,
+        base_security_id="v-0",
+        day=date(2026, 11, 10),
+        instant=None,
+        formula="",
+        inputs=(),
+        evidence=(),
+        reason_code="ambiguous",
+        reason="Mehrere Filings zum Stichtag mit abweichendem Ergebnis",
+        **fields,
+    )
+
+
+def test_old_blocked_mismatch_blocks_newer_classless_value() -> None:
+    """Counterexample (i): blocked_mismatch on 2026-02-10 (480,000 vs. 1,000,000, no single
+    class) and a newer classless value 479,000 on 2026-04-28 must not be valued."""
+    facts = [
+        *_base_facts(),
+        _shares_fact("480000", date(2026, 2, 10)),
+        _shares_fact("479000", date(2026, 4, 28)),
+    ]
+    quality = evaluate(
+        normalize(facts, AS_OF, share_counts=(classes({"a:A": "600000", "a:B": "400000"}),))
+    )
+    reasons = [r for r in _share_reasons(quality) if "share_classes" in r]
+    assert any("2026-02-10" in r and "2026-04-28" in r for r in reasons)
+    assert quality.valuation_blocked
+
+
+def test_brk_ok_older_class_value_blocks_newer_classless_class_a_count() -> None:
+    """Counterexample (ii): BRK ok on 2026-10-28 (2,124,519,594 B equivalents); a classless dei
+    value 480,476 on 2026-11-05 is the Class A count only (factor ≈ 4400) → blocked."""
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(brk(),)))
+    reasons = [r for r in _share_reasons(quality) if "share_classes" in r]
+    assert any("2026-10-28" in r and "2026-11-05" in r for r in reasons)
+    assert quality.valuation_blocked
+    [blocking] = [
+        f
+        for f in _rules(quality, "shares_from_classes")
+        if f.status == "failed" and f.period.end == date(2026, 11, 5)
+    ]
+    measured = dict(blocking.measured)
+    assert measured["class_document_instant"] == "2026-10-28"
+    assert measured["reported_instant"] == "2026-11-05"
+
+
+def test_brk_ok_without_class_members_field_still_counts_as_multi_class() -> None:
+    """Multi-class is also recognised from the class inputs (A and B)."""
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    legacy = brk().model_copy(update={"class_members": ()})
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(legacy,)))
+    assert any("share_classes" in r for r in _share_reasons(quality))
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},  # no class information at all (unknown) → treated as multi-class
+        {
+            "class_members": ("us-gaap:CommonClassAMember", "v:CommonClassB1Member"),
+            "document_instant": date(2026, 10, 29),
+        },
+    ],
+)
+def test_ambiguous_result_blocks_classless_value(fields) -> None:  # type: ignore[no-untyped-def]
+    """Counterexample (iii): ambiguous (several filings) plus a classless 1,733,000,000."""
+    facts = [*_base_facts(), _shares_fact("1733000000", date(2026, 10, 20))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(_ambiguous(**fields),)))
+    reasons = [r for r in _share_reasons(quality) if "share_classes ambiguous" in r]
+    assert reasons and any("2026-10-20" in r for r in reasons)
+    assert quality.valuation_blocked
+
+
+def test_no_count_without_document_leaves_classless_value_unchanged() -> None:
+    """Gegenprobe: no captured class document (stored no_count) = no class result."""
+    facts = [*_base_facts(), _shares_fact("1000000", date(2026, 2, 10))]
+    no_count = _ambiguous().model_copy(update={"reason_code": "no_count", "reason": "keine"})
+    plain = evaluate(normalize(facts, AS_OF))
+    checked = evaluate(normalize(facts, AS_OF, share_counts=(no_count,)))
+    assert _share_reasons(plain) == _share_reasons(checked) == []
+
+
+def test_one_class_member_is_not_multi_class() -> None:
+    """Gegenprobe: a document with exactly one class member is single-class."""
+    facts = [*_base_facts(), _shares_fact("1000000", date(2026, 4, 28))]
+    single = classes({"a:A": "1000000"})
+    assert single.status == "ok" and single.class_members == ("a:A",)
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(single,)))
+    assert _share_reasons(quality) == []
+
+
+def test_reported_within_tolerance_same_instant_is_valued() -> None:
+    facts = [*_base_facts(), _shares_fact("1004999", date(2026, 2, 10))]
+    quality = evaluate(
+        normalize(facts, AS_OF, share_counts=(classes({"a:A": "600000", "a:B": "400000"}),))
+    )
+    assert _share_reasons(quality) == []
+    [valuation] = [
+        f for f in _rules(quality, "valuation_input") if f.metric == "shares_outstanding"
+    ]
+    assert dict(valuation.measured)["value"] == Decimal("1004999")
+
+
+def test_reported_within_tolerance_other_instant_blocks() -> None:
+    """Confirmed on 2026-02-10 only; the newer classless value on 2026-04-28 is unconfirmed."""
+    facts = [
+        *_base_facts(),
+        _shares_fact("1000000", date(2026, 2, 10)),
+        _shares_fact("1000000", date(2026, 4, 28)),
+    ]
+    quality = evaluate(
+        normalize(facts, AS_OF, share_counts=(classes({"a:A": "600000", "a:B": "400000"}),))
+    )
+    reasons = [r for r in _share_reasons(quality) if "share_classes" in r]
+    assert any("2026-02-10" in r and "2026-04-28" in r for r in reasons)
+
+
+def test_latest_class_result_single_class_unlocks_after_unification() -> None:
+    """Only the latest class result decides: an older two-class document does not lock a
+    value confirmed by a newer single-class document."""
+    facts = [*_base_facts(), _shares_fact("1000000", date(2026, 4, 28))]
+    quality = evaluate(
+        normalize(
+            facts,
+            AS_OF,
+            share_counts=(
+                classes({"a:A": "600000", "a:B": "400000"}, instant=date(2026, 2, 10)),
+                classes({None: "1000000"}, instant=date(2026, 4, 28)),
+            ),
+        )
+    )
+    assert _share_reasons(quality) == []
+
+
+def test_conflict_at_balance_instant_without_value_names_conflict() -> None:
+    """B2: conflict exactly at the instant of the missing selected slot explains the lock."""
+    quality = evaluate(
+        normalize(
+            _base_facts(),
+            AS_OF,
+            share_counts=(
+                classes({None: "1000000"}, instant=date(2025, 12, 31)),
+                classes({None: "1000001"}, instant=date(2025, 12, 31)),
+            ),
+        )
+    )
+    reasons = _share_reasons(quality)
+    assert any("share_classes conflict" in r for r in reasons)
+
+
+def test_latest_single_class_not_assessable_result_overrides_older_multi_class() -> None:
+    """Latest class document (2026-04-28) has no class dimension (not assessable: no mapping);
+    the older two-class document (2026-02-10) no longer decides → unchanged, no lock."""
+    from research.shares import economic_share_count
+
+    latest = economic_share_count(
+        ShareCountExtraction(
+            accession=X_ACCESSION,
+            cik="0000123456",
+            counts=(
+                ShareClassCount(
+                    concept="dei:EntityCommonStockSharesOutstanding",
+                    class_member=None,
+                    instant=date(2026, 4, 28),
+                    value=Decimal("1000000"),
+                    fact_id="F0",
+                    context_id="C0",
+                    hidden=False,
+                    raw_text="1000000",
+                    format=None,
+                    scale=0,
+                    decimals="INF",
+                ),
+            ),
+            skipped=(),
+            conflicts=(),
+            class_members=(),
+        ),
+        (),
+        (),
+        day=date(2026, 11, 10),
+        base_security_id="x-0",
+    )
+    assert (latest.status, latest.reason_code) == ("not_assessable", "mapping_mismatch")
+    facts = [*_base_facts(), _shares_fact("1000000", date(2026, 4, 28))]
+    quality = evaluate(
+        normalize(
+            facts,
+            AS_OF,
+            share_counts=(classes({"a:A": "600000", "a:B": "400000"}), latest),
+        )
+    )
+    assert _share_reasons(quality) == []

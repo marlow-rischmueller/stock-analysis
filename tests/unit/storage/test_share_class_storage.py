@@ -722,6 +722,26 @@ def test_two_filings_same_instant_different_values_are_ambiguous(store):
     assert result.reason is not None and "0001067983-26-000002" in result.reason
 
 
+def test_ambiguous_result_carries_united_class_members_and_instant(store):
+    """M2.15b2b (E116): ambiguous must not hide the class dimension; the quality lock reads
+    the united class members of all filings on that date (accession order)."""
+    _brk_reference(store)
+    other = _extraction(
+        accession="0001067983-26-000002",
+        cik=BRK_CIK,
+        counts=(_count(A, "fa", "2"),),
+        class_members=(A, "x:CommonClassCMember"),
+    )
+    store.write_batch([_two_class("0001067983-26-000001", date(2026, 10, 28), "2", "3"), other])
+    result = stored_economic_share_count(
+        store, cik=BRK_CIK, day=DAY, as_of=AFTER, base_security_id="brk-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "ambiguous")
+    assert result.class_members == (A, B, "x:CommonClassCMember")
+    assert result.document_instant == date(2026, 10, 28)
+    assert result.accession is None
+
+
 def test_two_filings_same_instant_same_result_are_ok(store):
     _brk_reference(store)
     store.write_batch(

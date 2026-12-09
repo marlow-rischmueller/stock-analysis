@@ -332,7 +332,8 @@ def test_reported_value_equal_to_one_class_is_replaced_by_class_value() -> None:
 
 
 def test_reported_value_equal_to_two_equal_classes_is_not_identifiable() -> None:
-    facts = [*_base_facts(), _shares_fact("500000", date(2026, 2, 10))]
+    # Same filing (B2, M2.15b2b): only the ambiguity of the class match may block.
+    facts = [*_base_facts(), _shares_fact("500000", date(2026, 2, 10), X_ACCESSION)]
     result = normalize(facts, AS_OF, share_counts=(classes({A: "500000", B: "500000"}),))
     assert at(result, date(2026, 2, 10)).value == Decimal("500000")
     assert result.share_class_checks[0].outcome == "blocked_mismatch"
@@ -407,3 +408,69 @@ def test_empty_slot_at_class_instant_is_not_a_reported_value() -> None:
     assert at(result, date(2026, 2, 10)).value == Decimal("1000000")
     [check] = result.share_class_checks
     assert check.outcome == "applied" and check.reported is None
+
+
+# --- M2.15b2b: B2 test gaps -----------------------------------------------------------------
+
+
+def test_single_class_with_ratio_is_never_a_single_class_replacement() -> None:
+    """One class (no dimension) x-a = 10 x-b: economic 1000 × 10 = 10,000. The classless
+    1000 of the same filing equals the only input count, but replacement needs several
+    classes → blocked_mismatch, value kept."""
+    extraction = ShareCountExtraction(
+        accession=X_ACCESSION,
+        cik=X_CIK,
+        counts=(
+            ShareClassCount(
+                concept=CONCEPT,
+                class_member=None,
+                instant=date(2026, 2, 10),
+                value=Decimal("1000"),
+                fact_id="F0",
+                context_id="C0",
+                hidden=False,
+                raw_text="1000",
+                format=None,
+                scale=0,
+                decimals="INF",
+            ),
+        ),
+        skipped=(),
+        conflicts=(),
+        class_members=(),
+    )
+    economic = economic_share_count(
+        extraction,
+        (_mapping(X_CIK, None, "x-a"),),
+        (_ratio("x-a", "x-b", "10"),),
+        day=DAY,
+        base_security_id="x-b",
+    )
+    assert economic.value == Decimal("10000")
+    facts = [*_base_facts(), _shares_fact("1000", date(2026, 2, 10), X_ACCESSION)]
+    result = normalize(facts, AS_OF, share_counts=(economic,))
+    assert at(result, date(2026, 2, 10)).value == Decimal("1000")
+    assert result.share_class_checks[0].outcome == "blocked_mismatch"
+
+
+def test_class_based_value_contract_requires_accession_and_instant() -> None:
+    from research.normalization import NormalizedValue, Period
+
+    ok = brk()
+    base = dict(
+        metric="shares_outstanding",
+        period=Period(kind="instant", end=date(2026, 10, 28)),
+        unit="shares",
+        status="derived",
+        method="economic_share_classes",
+        value=Decimal("2124519594"),
+        formula=ok.formula,
+        selected_tags=(CONCEPT,),
+    )
+    with pytest.raises(ValueError):
+        NormalizedValue(**base, share_classes=ok.model_copy(update={"accession": None}))
+    with pytest.raises(ValueError):
+        NormalizedValue(
+            **{**base, "period": Period(kind="instant", end=date(2026, 10, 27))},
+            share_classes=ok,
+        )
