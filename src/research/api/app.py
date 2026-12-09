@@ -16,20 +16,42 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from research.domain import Company, FinancialFact, MissingValue
+from research.domain import (
+    Company,
+    FinancialFact,
+    MissingValue,
+    PriceBar,
+    PriceBasis,
+    Provenance,
+    Security,
+)
 from research.ir import IrCoverage, IrQueryMode, IrSourceOnDay
 from research.jobs import Job, JobStatus, JobType, MassIntakeStatus
+from research.normalization import Period
+from research.quality import QualityResult
+from research.services import CompanyNotFound as ServiceCompanyNotFound
+from research.services import (
+    CompanyOverview,
+    IdentityConflict,
+    SecurityNotFound,
+    company_overview,
+    find_security,
+    security_prices,
+)
 from research.storage import Repository
 
 from .models import (
     API_CONTRACT_VERSION,
     CompaniesResponse,
     CompanyResponse,
+    ComponentResponse,
     ErrorDetail,
     ErrorResponse,
     FactResponse,
     FactsResponse,
+    FindingResponse,
     HealthResponse,
+    IdentityRefResponse,
     IrCoverageResponse,
     IrSourceResponse,
     IrSourcesResponse,
@@ -37,7 +59,18 @@ from .models import (
     JobsResponse,
     JobStatusResponse,
     MassIntakeResponse,
+    MeasurementResponse,
+    PeriodResponse,
+    PriceResponse,
+    PricesResponse,
     ProvenanceResponse,
+    QualityAssessmentResponse,
+    QualityResponse,
+    SecuritiesResponse,
+    SecurityResponse,
+    SegmentResponse,
+    SeriesResponse,
+    VersionsResponse,
 )
 
 PREFIX = "/api/v1"
@@ -128,8 +161,22 @@ def _decimal(value: Decimal) -> str:
     return format(value, "f")  # fixed notation, never float or exponent form
 
 
+def _optional_decimal(value: Decimal | None) -> str | None:
+    return None if value is None else _decimal(value)
+
+
+def _provenance(p: Provenance) -> ProvenanceResponse:
+    return ProvenanceResponse(
+        snapshot_id=p.snapshot_id,
+        provider=str(p.provider),
+        original_field=p.original_field,
+        retrieved_at=p.retrieved_at,
+        accession=p.accession,
+        filed_at=p.filed_at,
+    )
+
+
 def _fact(fact: FinancialFact) -> FactResponse:
-    p = fact.provenance
     return FactResponse(
         company_id=fact.company_id,
         taxonomy=fact.taxonomy,
@@ -145,14 +192,125 @@ def _fact(fact: FinancialFact) -> FactResponse:
         form=fact.form,
         accession=fact.accession,
         filed_at=fact.filed_at,
-        provenance=ProvenanceResponse(
-            snapshot_id=p.snapshot_id,
-            provider=str(p.provider),
-            original_field=p.original_field,
-            retrieved_at=p.retrieved_at,
-            accession=p.accession,
-            filed_at=p.filed_at,
-        ),
+        provenance=_provenance(fact.provenance),
+    )
+
+
+def _security(security: Security) -> SecurityResponse:
+    return SecurityResponse(
+        id=security.id,
+        company_id=security.company_id,
+        share_class=security.share_class,
+        trading_currency=security.trading_currency,
+        isin=security.isin,
+        mic=security.mic,
+    )
+
+
+def _price(bar: PriceBar) -> PriceResponse:
+    return PriceResponse(
+        security_id=bar.security_id,
+        trading_day=bar.trading_day,
+        open=_optional_decimal(bar.open),
+        high=_optional_decimal(bar.high),
+        low=_optional_decimal(bar.low),
+        close=_optional_decimal(bar.close),
+        volume=bar.volume,
+        price_basis=str(bar.price_basis),
+        currency=bar.currency,
+        delayed=bar.delayed,
+        provenance=_provenance(bar.provenance),
+    )
+
+
+def _period(period: Period) -> PeriodResponse:
+    return PeriodResponse(
+        kind=period.kind,
+        start=period.start,
+        end=period.end,
+        fiscal_year=period.fiscal_year,
+        quarter=period.quarter,
+        calendar_issue=period.calendar_issue,
+    )
+
+
+def _measurements(
+    values: tuple[tuple[str, Decimal | str | None], ...],
+) -> list[MeasurementResponse]:
+    return [
+        MeasurementResponse(key=key, value=_decimal(v) if isinstance(v, Decimal) else v)
+        for key, v in values
+    ]
+
+
+def _assessment(result: QualityResult) -> QualityAssessmentResponse:
+    return QualityAssessmentResponse(
+        quality_version=result.quality_version,
+        score=_optional_decimal(result.score),
+        coverage=_decimal(result.coverage),
+        weights_validated=result.weights_validated,
+        valuation_blocked=result.valuation_blocked,
+        blocking_reasons=list(result.blocking_reasons),
+        components=[
+            ComponentResponse(
+                name=c.name,
+                score=_optional_decimal(c.score),
+                weight=c.weight,
+                effective_weight=_decimal(c.effective_weight),
+                formula=c.formula,
+                inputs=_measurements(c.inputs),
+                reason=c.reason,
+            )
+            for c in result.components
+        ],
+        findings=[
+            FindingResponse(
+                rule_id=f.rule_id,
+                severity=f.severity,
+                status=f.status,
+                metric=f.metric,
+                period=_period(f.period),
+                measured=_measurements(f.measured),
+                tolerance=_optional_decimal(f.tolerance),
+                reason=f.reason,
+                provenance=[_provenance(p) for p in f.provenance],
+                affected_periods=[_period(p) for p in f.affected_periods],
+            )
+            for f in result.findings
+        ],
+    )
+
+
+def _quality(overview: CompanyOverview) -> QualityResponse:
+    return QualityResponse(
+        company_id=overview.company_id,
+        as_of=overview.as_of,
+        versions=VersionsResponse(**overview.versions.model_dump()),
+        identity_basis=overview.identity_basis,
+        lookback_risk=overview.lookback_risk,
+        recorded_unknown=[
+            IdentityRefResponse(kind=r.kind, key=list(r.key)) for r in overview.recorded_unknown
+        ],
+        series=[
+            SeriesResponse(
+                series=s.series,
+                series_id=s.series_id,
+                current=s.current,
+                ciks=list(s.ciks),
+                fact_count=s.fact_count,
+                segments=[SegmentResponse(**g.model_dump()) for g in s.segments],
+            )
+            for s in overview.series
+        ],
+        unassigned_fact_count=overview.unassigned_fact_count,
+        security_id=overview.security_id,
+        security_note=overview.security_note,
+        price_basis=str(overview.price_basis),
+        price_count=overview.price_count,
+        action_count=overview.action_count,
+        schedule_note=overview.schedule_note,
+        quality=None if overview.quality is None else _assessment(overview.quality),
+        quality_note=overview.quality_note,
     )
 
 
@@ -224,8 +382,32 @@ class CompanyNotFound(Exception):
     """Mapped to a generic 404; carries no identifier."""
 
 
+class InvalidParameter(Exception):
+    """Mapped to the generic 422; carries no input."""
+
+
+def _clock_now(services: Services) -> datetime:
+    """Injected clock; a naive value is an error (never silently local time, F20)."""
+    now = services.clock()
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("Clock must return timezone-aware datetimes")
+    return now
+
+
 def _utc_now(services: Services) -> datetime:
-    return services.clock().astimezone(UTC)
+    return _clock_now(services).astimezone(UTC)
+
+
+def _utc(value: datetime) -> datetime:
+    """An aware as_of whose UTC instant lies outside years 1..9999 is invalid (F20)."""
+    try:
+        return value.astimezone(UTC)
+    except OverflowError:
+        raise InvalidParameter from None
+
+
+def _as_of(services: Services, value: datetime | None) -> datetime:
+    return _utc_now(services) if value is None else _utc(value)
 
 
 def _router(services: Services) -> APIRouter:
@@ -261,8 +443,8 @@ def _router(services: Services) -> APIRouter:
         as_of: AwareDatetime | None = None,
     ) -> FactsResponse:
         known(company_id)
-        # Contract 1.0.0 has no revision history: always the point-in-time view (default: now, UTC).
-        chosen = as_of if as_of is not None else _utc_now(services)
+        # No revision history in the contract: always the point-in-time view (default: now, UTC).
+        chosen = _as_of(services, as_of)
         rows = services.repository.facts_as_of(
             company_id, chosen, None if concept is None else [concept]
         )
@@ -276,6 +458,8 @@ def _router(services: Services) -> APIRouter:
         include_unverified: bool = False,
     ) -> IrSourcesResponse:
         known(company_id)
+        if day == date.max:  # E91: the day ends at the following day 00:00 UTC
+            raise InvalidParameter
         chosen = day or _utc_now(services).date()
         items = services.ir.active_sources(
             company_id, chosen, include_unverified=include_unverified, mode=mode
@@ -287,6 +471,42 @@ def _router(services: Services) -> APIRouter:
             mode=str(mode),
             coverage=_coverage(coverage),
             items=[_ir_source(s) for s in items],
+        )
+
+    @router.get("/companies/{company_id}/securities", responses={404: {"model": ErrorResponse}})
+    def securities(company_id: str) -> SecuritiesResponse:
+        known(company_id)
+        items = services.repository.securities(company_id)
+        return SecuritiesResponse(company_id=company_id, items=[_security(s) for s in items])
+
+    @router.get("/companies/{company_id}/quality", responses={404: {"model": ErrorResponse}})
+    def quality(company_id: str, as_of: AwareDatetime | None = None) -> QualityResponse:
+        known(company_id)
+        overview = company_overview(services.repository, company_id, _as_of(services, as_of))
+        return _quality(overview)
+
+    @router.get("/securities/{security_id}/prices", responses={404: {"model": ErrorResponse}})
+    def prices(
+        security_id: str,
+        basis: Annotated[PriceBasis, Query()],
+        as_of: AwareDatetime | None = None,
+        from_day: Annotated[date | None, Query(alias="from")] = None,
+        to_day: Annotated[date | None, Query(alias="to")] = None,
+    ) -> PricesResponse:
+        if from_day is not None and to_day is not None and from_day > to_day:
+            raise InvalidParameter
+        chosen = _as_of(services, as_of)
+        find_security(services.repository, security_id)
+        bars = security_prices(
+            services.repository, security_id, chosen, basis=basis, start=from_day, end=to_day
+        )
+        return PricesResponse(
+            security_id=security_id,
+            basis=str(basis),
+            as_of=chosen,
+            from_day=from_day,
+            to_day=to_day,
+            items=[_price(b) for b in bars],
         )
 
     @router.get("/jobs")
@@ -314,12 +534,12 @@ def _router(services: Services) -> APIRouter:
 
     @router.post("/mass-intake/approve")
     def approve() -> MassIntakeResponse:
-        services.jobs.approve_mass_intake(services.clock())
+        services.jobs.approve_mass_intake(_clock_now(services))
         return _mass_intake(services.jobs.mass_intake())
 
     @router.post("/mass-intake/revoke")
     def revoke() -> MassIntakeResponse:
-        services.jobs.revoke_mass_intake(services.clock())
+        services.jobs.revoke_mass_intake(_clock_now(services))
         return _mass_intake(services.jobs.mass_intake())
 
     return router
@@ -354,6 +574,24 @@ def create_app(services: Services) -> FastAPI:
     @app.exception_handler(CompanyNotFound)
     async def company_not_found(request: Request, exc: CompanyNotFound) -> JSONResponse:
         return _error(404, "company_not_found", "Company not found.")
+
+    @app.exception_handler(ServiceCompanyNotFound)
+    async def service_company_not_found(
+        request: Request, exc: ServiceCompanyNotFound
+    ) -> JSONResponse:
+        return _error(404, "company_not_found", "Company not found.")
+
+    @app.exception_handler(SecurityNotFound)
+    async def security_not_found(request: Request, exc: SecurityNotFound) -> JSONResponse:
+        return _error(404, "security_not_found", "Security not found.")
+
+    @app.exception_handler(IdentityConflict)
+    async def identity_conflict(request: Request, exc: IdentityConflict) -> JSONResponse:
+        return _error(409, "data_conflict", "Stored data is contradictory.")
+
+    @app.exception_handler(InvalidParameter)
+    async def invalid_parameter(request: Request, exc: InvalidParameter) -> JSONResponse:
+        return _error(422, "invalid_request", "Invalid request parameters.")
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
