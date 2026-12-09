@@ -1,6 +1,7 @@
 """M2.11a: import boundaries (E06) and launch arguments (pure function, no server start)."""
 
 import ast
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -10,12 +11,14 @@ from research.ui.launcher import LaunchError, build_launch
 
 UI_DIR = Path(__file__).resolve().parents[3] / "src" / "research" / "ui"
 THIRD_PARTY = frozenset({"httpx", "streamlit"})
-FORBIDDEN_STDLIB = frozenset({"importlib", "sqlite3", "pkgutil", "runpy"})
+FORBIDDEN_STDLIB = frozenset({"importlib", "sqlite3", "pkgutil", "runpy", "builtins"})
 FORBIDDEN_CALLS = frozenset({"__import__", "exec", "eval", "float"})
 
 
-def violations(source: str) -> list[str]:
-    """Allowlist: stdlib, httpx, streamlit, research.ui.*; no dynamic imports/exec/eval/float()."""
+def violations(source: str, package: str = "research.ui") -> list[str]:
+    """Allowlist: stdlib, httpx, streamlit, research.ui.*; relative imports are resolved against
+    `package`; no builtins import (it would allow aliased __import__/eval/exec/float), no dynamic
+    imports/exec/eval/float()."""
     found: list[str] = []
     stdlib = sys.stdlib_module_names
     for node in ast.walk(ast.parse(source)):
@@ -23,15 +26,24 @@ def violations(source: str) -> list[str]:
             modules = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom):
             if node.level:
-                continue  # relative: stays inside research.ui
-            modules = [node.module or ""]
+                relative = "." * node.level + (node.module or "")
+                try:
+                    modules = [importlib.util.resolve_name(relative, package)]
+                except ImportError:  # above the top-level package
+                    found.append(f"import {relative}")
+                    continue
+            else:
+                modules = [node.module or ""]
         else:
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id in FORBIDDEN_CALLS
-            ):
-                found.append(f"call {node.func.id}")
+            name = None
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                name = node.func.id if node.func.id in FORBIDDEN_CALLS else None
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                name = node.func.attr if node.func.attr in FORBIDDEN_CALLS else None
+            elif isinstance(node, ast.Name) and node.id in {"__import__", "eval", "exec"}:
+                name = node.id
+            if name:
+                found.append(f"call {name}")
             continue
         for module in modules:
             top = module.split(".")[0]
@@ -68,10 +80,29 @@ def test_import_allowlist_and_forbidden_calls(path: Path) -> None:
         ("exec('x')", "call exec"),
         ("eval('1')", "call eval"),
         ("float('1')", "call float"),
+        ("from ..storage import Database", "import research.storage"),
+        ("from .. import domain", "import research"),
+        ("from ...research import x", "import ...research"),
+        ("import builtins\nbuiltins.__import__('os')", "import builtins"),
+        ("from builtins import __import__ as imp", "import builtins"),
+        ("import builtins\nbuiltins.float('1')", "import builtins"),
+        ("import builtins as b\nb.eval('1')", "import builtins"),
+        ("x.eval('1')", "call eval"),
+        ("x.__import__('os')", "call __import__"),
+        ("imp = __import__", "call __import__"),
     ],
 )
 def test_violations_detected(source: str, expected: str) -> None:
     assert expected in violations(source)
+
+
+def test_relative_imports_resolved_against_package() -> None:
+    assert violations("from .client import Y\nfrom . import client") == []
+    assert violations("from .sub import Z", package="research.ui.pages") == []
+    assert violations("from ..client import Z", package="research.ui.pages") == []
+    assert "import research.storage" in violations(
+        "from ...storage import Z", package="research.ui.pages"
+    )
 
 
 def test_allowed_imports_pass() -> None:

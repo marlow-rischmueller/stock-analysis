@@ -120,7 +120,12 @@ class FakeClient:
             "company_id": company_id,
             "day": (day or date(2026, 12, 9)).isoformat(),
             "mode": mode,
-            "coverage": {"status": "covered", "source_count": 2, "retroactive_count": 1},
+            "coverage": {
+                "status": "covered",
+                "source_count": 2,
+                "retroactive_count": 1,
+                "retroactively_removed_count": 4,
+            },
             "items": [ir("https://ir.example/a", False), ir("https://ir.example/b", True)],
         }
 
@@ -250,6 +255,7 @@ def test_ir_sources_modes_and_retroactive_flag() -> None:
     flags = dict(zip(frame["URL"], frame["Nachträglich"], strict=True))
     assert flags["https://ir.example/a"] == "nein"
     assert flags["https://ir.example/b"] == "ja"
+    assert "nachträglich entfernt: 4" in texts(at)
     for column in ("Herkunftsreferenz", "Verifiziert am", "Verifiziert von", "Notiz"):
         assert column in frame.columns
     assert [c for c in client.calls if c[0] == "ir_sources"][-1][2]["mode"] == "as_known_at"
