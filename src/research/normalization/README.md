@@ -211,3 +211,31 @@ Eigenkapitaltag selbst), übernimmt v1.1 den Gesamtwert mit `derived`, Formel un
 in falscher Einheit sperrt die Annahme. Der bestehende umgekehrte Fallback bleibt
 unverändert. Handfixture `mapping_supplements.json`: 120−7=113, fehlende NCI 2023,
 berichteter Gewinn 125 vor 140−9, Eigenkapital 80−3=77 sowie Annahmen 90/100.
+
+## M2.15b2 – Aktienzahl je Klasse (Normalisierung 1.1.0)
+
+`normalize(..., share_counts=...)` (optional, additiv) nimmt Ergebnisse von
+`research.shares.economic_share_count` entgegen; der Aufrufer liest sie (z. B.
+`stored_economic_share_count`), der Kern bleibt ohne I/O. `day` nach dem Stichtag → `ValueError`.
+Je Stichtag (`instant`) eines `ok`-Ergebnisses:
+
+- kein klassenloser companyfacts-Wert → `shares_outstanding` = belegter Wert, `status`
+  `derived`, `method` `economic_share_classes`, Einheit shares, Formel aus `economic`,
+  `selected_tags` = Konzept, `inputs` leer, Provenienz in `share_classes` (Accession, Fakt-IDs,
+  Verhältnisse, Belege mit Dokument-Hash, `shares_version`). Ausgang `applied`.
+- klassenloser Wert vorhanden: **nie addiert**. `|reported − economic| <= economic ×
+  share_class_tolerance` (inklusiv, Standard 0,005) → berichteter Wert bleibt
+  (`reported_within_tolerance`). Darüber: entspricht der berichtete Wert exakt der Stückzahl
+  genau einer von mehreren Klassen (erkennbar nur eine Klasse), ersetzt der Klassenwert ihn
+  (`applied_single_class_reported`); sonst bleibt er sichtbar und die Qualität sperrt
+  (`blocked_mismatch`).
+- verschiedene Klassenwerte zum selben Stichtag → `conflict`, nichts angewandt; identische
+  Ergebnisse zählen einmal. `not_assessable` ändert keine Werte und wird mit Statuscode erklärt.
+
+Jede Anwendung steht als `ShareClassCheck` (Ausgang, `economic`, berichteter Wert, relative
+Abweichung, Toleranz, Grund) in `NormalizationResult.share_class_checks`. Ohne `share_counts`
+ist das Ergebnis bis auf die Versionsnummer unverändert. Toleranz 0,5 %: gleiche vorläufige
+Rundungs-/Abgrenzungstoleranz wie `balance_tolerance`/`quarter_tolerance` der Qualität (M2.6,
+03 Qualität); konfigurierbar 0–1. Versionssprung 1.0.0 → 1.1.0 (Minor): neue optionale Felder
+und Methode; 1.0.0 bleibt lesbar. Grenze: die CIK des Klassenergebnisses wird nicht gegen die
+Firma geprüft (Aufrufer verantwortet die Zuordnung).

@@ -79,11 +79,16 @@ def economic_share_count(
                 "nicht gerundet",
                 day,
                 base_security_id,
+                counts.accession,
             )
 
 
 def _not_assessable(
-    code: NotAssessableReason, reason: str, day: date, base_security_id: str
+    code: NotAssessableReason,
+    reason: str,
+    day: date,
+    base_security_id: str,
+    accession: str | None = None,
 ) -> EconomicShareCount:
     return EconomicShareCount(
         status="not_assessable",
@@ -96,6 +101,7 @@ def _not_assessable(
         evidence=(),
         reason_code=code,
         reason=reason,
+        accession=accession,
     )
 
 
@@ -124,14 +130,21 @@ def _economic(
             raise _NotAssessable("ambiguous", "Gleiches Member in verschiedenen Namensräumen")
         inputs: list[EconomicInput] = []
         evidence: list[str] = []
+        sources: list[ShareEvidence] = []
         for count in selected:
             if single:
                 security = valid[0].security_id
                 mapping_note = f"Einklassig → {security}: {_describe(valid[0].evidence)}"
+                mapping_source = valid[0].evidence
             else:
-                security, mapping_note = _security(counts, count, mapping_list, instant, day)
-            ratio, ratio_note = _ratio(security, base_security_id, equivalence_list, instant, day)
+                security, mapping_note, mapping_source = _security(
+                    counts, count, mapping_list, instant, day
+                )
+            ratio, ratio_note, ratio_source = _ratio(
+                security, base_security_id, equivalence_list, instant, day
+            )
             evidence += [mapping_note, ratio_note]
+            sources += [mapping_source] if ratio_source is None else [mapping_source, ratio_source]
             evidence.append(f"Zahl {count.fact_id} ({counts.accession}): {count.raw_text!r}")
             inputs.append(
                 EconomicInput(
@@ -156,7 +169,7 @@ def _economic(
                     "Gültig zugeordnete Klassen fehlen im Dokument: " + ", ".join(unmatched),
                 )
     except _NotAssessable as error:
-        return _not_assessable(error.code, error.reason, day, base_security_id)
+        return _not_assessable(error.code, error.reason, day, base_security_id, counts.accession)
     total = sum((item.product for item in inputs), Decimal(0))
     terms = " + ".join(f"{item.count} × {item.ratio}" for item in inputs)
     if single:
@@ -174,6 +187,9 @@ def _economic(
         inputs=tuple(inputs),
         evidence=tuple(dict.fromkeys(evidence)),
         warnings=_total_warnings(counts, selected, instant),
+        accession=counts.accession,
+        concept=selected[0].concept,
+        sources=tuple({source.model_dump_json(): source for source in sources}.values()),
     )
 
 
@@ -248,7 +264,7 @@ def _security(
     mappings: tuple[ShareClassMapping, ...],
     instant: date,
     day: date,
-) -> tuple[str, str]:
+) -> tuple[str, str, ShareEvidence]:
     member = count.class_member
     found = [
         mapping
@@ -264,8 +280,10 @@ def _security(
     if len(securities) > 1:
         raise _NotAssessable("ambiguous", f"Mehrdeutige Zuordnung für {member}")
     chosen = ShareClassMapping.model_validate_json(_stable(found)[0])
-    return chosen.security_id, (
-        f"Zuordnung {member} → {chosen.security_id}: {_describe(chosen.evidence)}"
+    return (
+        chosen.security_id,
+        f"Zuordnung {member} → {chosen.security_id}: {_describe(chosen.evidence)}",
+        chosen.evidence,
     )
 
 
@@ -275,9 +293,9 @@ def _ratio(
     equivalences: tuple[ShareClassEquivalence, ...],
     instant: date,
     day: date,
-) -> tuple[Decimal, str]:
+) -> tuple[Decimal, str, ShareEvidence | None]:
     if security == base:
-        return Decimal(1), f"Basis {base}: Verhältnis 1"
+        return Decimal(1), f"Basis {base}: Verhältnis 1", None
     found = [
         item
         for item in equivalences
@@ -296,6 +314,8 @@ def _ratio(
     if len(ratios) > 1:
         raise _NotAssessable("ambiguous", f"Mehrdeutiges Verhältnis {security} → {base}")
     chosen = ShareClassEquivalence.model_validate_json(_stable(found)[0])
-    return chosen.ratio, (
-        f"Verhältnis {security} = {chosen.ratio} {base}: {_describe(chosen.evidence)}"
+    return (
+        chosen.ratio,
+        f"Verhältnis {security} = {chosen.ratio} {base}: {_describe(chosen.evidence)}",
+        chosen.evidence,
     )

@@ -12,6 +12,7 @@ from .models import (
     Period,
     PeriodWindows,
     SectorProfile,
+    ShareClassCheck,
 )
 from .periods import classify_period
 
@@ -26,6 +27,7 @@ __all__ = [
     "Period",
     "PeriodWindows",
     "SectorProfile",
+    "ShareClassCheck",
     "classify_period",
     "load_mapping",
     "normalize",

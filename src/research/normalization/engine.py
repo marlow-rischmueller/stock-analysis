@@ -6,6 +6,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 
 from research.domain import FinancialFact, MissingValue, facts_as_of
+from research.shares import EconomicShareCount
 
 from .models import (
     Mapping,
@@ -15,6 +16,7 @@ from .models import (
     NormalizationResult,
     NormalizedValue,
     Period,
+    ShareClassCheck,
     Status,
 )
 from .periods import FiscalYear, fiscal_calendar, make_period
@@ -572,11 +574,16 @@ def normalize(
     sic: int | None = None,
     config: NormalizationConfig | None = None,
     mapping: Mapping | None = None,
+    share_counts: Iterable[EconomicShareCount] = (),
 ) -> NormalizationResult:
     """Normalize one company. Date cutoffs include the entire UTC day.
 
     Inputs may already be filtered; filtering again protects all calendar inference and
     derivations from future revisions. Exact ties follow domain.facts_as_of semantics.
+
+    ``share_counts`` (M2.15b2): results of ``research.shares.economic_share_count`` supplied by
+    the caller (no I/O here); an evidenced ``ok`` value becomes ``shares_outstanding`` with
+    method ``economic_share_classes`` (see README), never added to a classless total.
     """
     config = config or NormalizationConfig()
     mapping = mapping or load_mapping()
@@ -622,6 +629,22 @@ def normalize(
         )
         for d in mapping.metrics
     }
+    economics = tuple(share_counts)
+    if any(e.day > cutoff.date() for e in economics):
+        raise ValueError("Share class counts must not be dated after the as-of cutoff")
+    if economics and "shares_outstanding" not in definitions:
+        raise ValueError("Share class counts require the shares_outstanding mapping")
+    checks = (
+        _share_classes(
+            definitions["shares_outstanding"],
+            series["shares_outstanding"],
+            economics,
+            calendar_,
+            config,
+        )
+        if economics
+        else ()
+    )
     if config.derive_equity:
         _equity(
             series,
@@ -696,4 +719,140 @@ def normalize(
         sic=sic,
         sector_profile=profile.name if profile else None,
         metrics=tuple(results),
+        share_class_checks=checks,
     )
+
+
+def _deviation(reported: Decimal, economic: Decimal) -> Decimal | None:
+    """Relative deviation |reported - economic| / economic (display only; None for base 0)."""
+    if economic == 0:
+        return Decimal(0) if reported == 0 else None
+    with localcontext() as context:
+        context.prec = 28
+        return abs(reported - economic) / economic
+
+
+def _share_classes(
+    definition: MetricMapping,
+    current: Series,
+    economics: tuple[EconomicShareCount, ...],
+    calendar_: tuple[FiscalYear, ...],
+    config: NormalizationConfig,
+) -> tuple[ShareClassCheck, ...]:
+    """Apply evidenced economic share counts per instant (conservative, never additive).
+
+    No classless value at the instant -> class value applied. A classless value within the
+    tolerance stays (reported has precedence); beyond it the class value replaces it only if
+    the classless value equals exactly one class count (it recognisably covers one class),
+    otherwise nothing is replaced and the check blocks. Different class values for one
+    instant -> conflict, nothing applied. Not assessable results only explain."""
+    tolerance = config.share_class_tolerance
+    checks: list[ShareClassCheck] = []
+    by_instant: dict[date, list[EconomicShareCount]] = {}
+    for economic in economics:
+        if economic.status != "ok" or economic.instant is None or economic.value is None:
+            checks.append(
+                ShareClassCheck(
+                    outcome="not_assessable",
+                    economic=economic,
+                    tolerance=tolerance,
+                    reason=f"{economic.reason_code}: {economic.reason}",
+                )
+            )
+            continue
+        by_instant.setdefault(economic.instant, []).append(economic)
+    for instant, group in sorted(by_instant.items()):
+        if len({e.value for e in group}) > 1:
+            values = ", ".join(sorted(str(e.value) for e in group))
+            checks.extend(
+                ShareClassCheck(
+                    outcome="conflict",
+                    economic=e,
+                    tolerance=tolerance,
+                    reason=f"Abweichende Klassenwerte zum Stichtag {instant}: {values}",
+                )
+                for e in group
+            )
+            continue
+        economic = min(group, key=lambda e: e.model_dump_json())
+        value = economic.value
+        assert value is not None
+        present = [
+            v
+            for v in current.values()
+            if v.period.kind == "instant" and v.period.end == instant and _present(v)
+        ]
+        period = (
+            present[0].period if present else make_period(None, instant, calendar_, config.windows)
+        )
+        derived = NormalizedValue(
+            metric=definition.metric,
+            period=period,
+            unit=definition.unit,
+            status="derived",
+            method="economic_share_classes",
+            value=value,
+            formula=economic.formula,
+            selected_tags=(economic.concept or "share_classes",),
+            share_classes=economic,
+        )
+        if not present:
+            current[period] = derived
+            checks.append(
+                ShareClassCheck(
+                    outcome="applied",
+                    economic=economic,
+                    tolerance=tolerance,
+                    reason="Kein klassenloser Wert zum Stichtag; belegter Klassenwert verwendet",
+                )
+            )
+            continue
+        reported = present[0]
+        assert reported.value is not None
+        deviation = _deviation(reported.value, value)
+        with localcontext() as context:
+            context.prec = 80  # exact for any realistic share count and tolerance
+            within = abs(reported.value - value) <= value * tolerance
+        if within:
+            checks.append(
+                ShareClassCheck(
+                    outcome="reported_within_tolerance",
+                    economic=economic,
+                    reported=reported,
+                    deviation=deviation,
+                    tolerance=tolerance,
+                    reason="Klassenloser Wert innerhalb der Toleranz; nicht addiert, bleibt",
+                )
+            )
+            continue
+        matching = [i for i in economic.inputs if i.count == reported.value]
+        if len(economic.inputs) > 1 and len(matching) == 1:
+            current[period] = derived
+            checks.append(
+                ShareClassCheck(
+                    outcome="applied_single_class_reported",
+                    economic=economic,
+                    reported=reported,
+                    deviation=deviation,
+                    tolerance=tolerance,
+                    reason=(
+                        f"Klassenloser Wert entspricht nur Klasse {matching[0].class_member}; "
+                        "belegter Klassenwert verwendet"
+                    ),
+                )
+            )
+            continue
+        checks.append(
+            ShareClassCheck(
+                outcome="blocked_mismatch",
+                economic=economic,
+                reported=reported,
+                deviation=deviation,
+                tolerance=tolerance,
+                reason=(
+                    "Klassenloser Wert weicht über die Toleranz ab und deckt nicht erkennbar "
+                    "nur eine Klasse ab; Bewertung gesperrt"
+                ),
+            )
+        )
+    return tuple(checks)

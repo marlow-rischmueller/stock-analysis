@@ -13,7 +13,12 @@ from research.domain import (
     Provenance,
     facts_as_of,
 )
-from research.normalization.models import NormalizationResult, NormalizedValue, Period
+from research.normalization.models import (
+    NormalizationResult,
+    NormalizedValue,
+    Period,
+    ShareClassCheck,
+)
 from research.providers.yahoo.parsers import plausibility, weekday
 
 from .diagnostics import balance_context, unit_evidence
@@ -723,6 +728,7 @@ def evaluate(
             *_changes(values, active_actions, security_id, config),
             *_secondary(values, other_values, config),
             *_history(tuple(history)),
+            *_share_class_findings(result.share_class_checks, values),
         ]
         for v in values:
             if v.value is None:
@@ -887,6 +893,11 @@ def evaluate(
                 continue
             if latest is None or latest.status == "not_reported":
                 blocking.append(f"{module}: {metric} not_reported [{period.model_dump_json()}]")
+            if metric == SHARES_METRIC:
+                blocking.extend(
+                    f"{module}: {metric} {text}"
+                    for text in _share_class_blocking(result.share_class_checks, latest, period)
+                )
             if any(
                 f.severity == "critical"
                 and f.status == "failed"
@@ -959,9 +970,9 @@ def _indicator(
     sources = [v for v in latest if v is not None and v.value is not None]
     scores = dict(config.provider_scores)
     source_scores = [
-        min(Decimal(scores[str(f.provenance.provider)]) for f in v.inputs)
+        min(Decimal(scores[provider]) for provider in _providers(v))
         for v in sources
-        if all(str(f.provenance.provider) in scores for f in v.inputs)
+        if all(provider in scores for provider in _providers(v))
     ]
     parts.append(
         (
@@ -975,7 +986,7 @@ def _indicator(
             + tuple(
                 (
                     f"{v.metric}.providers",
-                    ",".join(sorted({str(f.provenance.provider) for f in v.inputs})),
+                    ",".join(_providers(v)),
                 )
                 for v in sources
             ),
@@ -1120,3 +1131,151 @@ def _indicator(
         total = sum((c.score * c.weight for c in components if c.score is not None), Decimal(0))
         score = total / coverage if coverage else None
     return components, score, coverage
+
+
+SHARES_METRIC = "shares_outstanding"
+
+
+def _providers(value: NormalizedValue) -> tuple[str, ...]:
+    """Providers of a value. Class-based share counts come from the SEC filing (iXBRL); manually
+    confirmed mapping/ratio evidence (E80) adds ``manual``."""
+    if value.share_classes is not None:
+        manual = any(s.origin == "manual_confirmed" for s in value.share_classes.sources)
+        return ("manual", "sec") if manual else ("sec",)
+    return tuple(sorted({str(f.provenance.provider) for f in value.inputs}))
+
+
+def _class_period(check: ShareClassCheck) -> Period:
+    if check.reported is not None:
+        return check.reported.period
+    instant = check.economic.instant
+    return Period(kind="instant", end=instant) if instant else Period(kind="other")
+
+
+def _share_class_findings(
+    checks: tuple[ShareClassCheck, ...], values: tuple[NormalizedValue, ...]
+) -> list[Finding]:
+    """M2.15b2: ``shares_from_classes`` (classes, ratios, evidence) and
+    ``shares_class_mismatch`` (classless companyfacts value vs. evidenced class value)."""
+    findings: list[Finding] = []
+    for check in checks:
+        economic = check.economic
+        if check.outcome in {"applied", "applied_single_class_reported"}:
+            applied = next(
+                (
+                    v
+                    for v in values
+                    if v.share_classes == economic and v.period.end == economic.instant
+                ),
+                None,
+            )
+            measured: Measurements = (
+                ("value", economic.value),
+                ("base_security_id", economic.base_security_id),
+                ("instant", economic.instant.isoformat() if economic.instant else None),
+                ("accession", economic.accession),
+                ("concept", economic.concept),
+                ("shares_version", economic.version),
+                ("formula", economic.formula),
+            )
+            for i, item in enumerate(economic.inputs):
+                measured += (
+                    (f"class_{i}.member", item.class_member),
+                    (f"class_{i}.security_id", item.security_id),
+                    (f"class_{i}.fact_id", item.fact_id),
+                    (f"class_{i}.count", item.count),
+                    (f"class_{i}.ratio", item.ratio),
+                    (f"class_{i}.product", item.product),
+                )
+            for j, source in enumerate(economic.sources):
+                measured += (
+                    (f"evidence_{j}.origin", source.origin),
+                    (f"evidence_{j}.accession", source.accession),
+                    (f"evidence_{j}.document_sha256", source.document_sha256),
+                )
+            findings.append(
+                _finding(
+                    "shares_from_classes",
+                    (),
+                    "Aktienzahl aus belegten Aktienklassen (wirtschaftliche Basisaktien): "
+                    + "; ".join(economic.evidence),
+                    metric=SHARES_METRIC,
+                    period=applied.period if applied else _class_period(check),
+                    severity="info",
+                    status="passed",
+                    measured=measured,
+                )
+            )
+        elif check.outcome in {"conflict", "not_assessable"}:
+            findings.append(
+                _finding(
+                    "shares_from_classes",
+                    (),
+                    "Aktienzahl je Klasse nicht verwendbar: " + check.reason,
+                    metric=SHARES_METRIC,
+                    period=_class_period(check),
+                    severity="warning",
+                    status="failed" if check.outcome == "conflict" else "not_assessable",
+                    measured=(
+                        ("outcome", check.outcome),
+                        ("reason_code", economic.reason_code),
+                        ("value", economic.value),
+                        ("accession", economic.accession),
+                    ),
+                )
+            )
+        if check.reported is not None:
+            failed = check.outcome != "reported_within_tolerance"
+            findings.append(
+                _finding(
+                    "shares_class_mismatch",
+                    (check.reported,),
+                    check.reason,
+                    metric=SHARES_METRIC,
+                    period=check.reported.period,
+                    severity="warning" if failed else "info",
+                    status="failed" if failed else "passed",
+                    measured=(
+                        ("outcome", check.outcome),
+                        ("reported", check.reported.value),
+                        ("economic", economic.value),
+                        ("deviation", check.deviation),
+                        ("accession", economic.accession),
+                    ),
+                    tolerance=check.tolerance,
+                )
+            )
+    return findings
+
+
+def _share_class_blocking(
+    checks: tuple[ShareClassCheck, ...], latest: NormalizedValue | None, period: Period
+) -> list[str]:
+    """Lock reasons: an unusable class result explains a missing share count; a mismatch or
+    conflict at the instant of the selected share count blocks it."""
+    missing = latest is None or latest.value is None
+    reasons = []
+    for check in checks:
+        instant = check.economic.instant
+        relevant = (
+            check.outcome == "not_assessable"
+            and missing
+            or check.outcome == "conflict"
+            and (
+                (missing and (period.end is None or instant is None or instant >= period.end))
+                or (not missing and instant == period.end)
+            )
+            or check.outcome == "blocked_mismatch"
+            and not missing
+            and instant == period.end
+        )
+        if relevant:
+            code = (
+                "shares_class_mismatch"
+                if check.outcome == "blocked_mismatch"
+                else check.economic.reason_code or check.outcome
+            )
+            reasons.append(
+                f"share_classes {code} [{_class_period(check).model_dump_json()}]: {check.reason}"
+            )
+    return reasons

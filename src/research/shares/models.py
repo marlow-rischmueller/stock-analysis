@@ -10,8 +10,8 @@ from research.domain.models import Accession, Cik, ExactDecimal, Sha256, Text
 
 from .text import MIN_EXCERPT_CHARS, check_excerpt, decode_document
 
-SHARES_VERSION: Final = "1.1.0"
-SharesVersion = Literal["1.0.0", "1.1.0"]
+SHARES_VERSION: Final = "1.2.0"
+SharesVersion = Literal["1.0.0", "1.1.0", "1.2.0"]
 DEFAULT_CONCEPTS: tuple[str, ...] = ("dei:EntityCommonStockSharesOutstanding",)
 CLASS_AXIS = "us-gaap:StatementClassOfStockAxis"
 
@@ -218,6 +218,10 @@ class EconomicWarning(SharesModel):
 
 
 class EconomicShareCount(SharesModel):
+    """Economic share count in base shares. Structured provenance (M2.15b2, 1.2.0):
+    ``accession`` of the counted document, ``concept`` of the counts and ``sources`` = the
+    evidence objects of the mappings and ratios used (deduplicated, in input order)."""
+
     version: SharesVersion = SHARES_VERSION
     status: Literal["ok", "not_assessable"]
     value: ExactDecimal | None
@@ -230,12 +234,17 @@ class EconomicShareCount(SharesModel):
     reason_code: NotAssessableReason | None = None
     reason: Text | None = None
     warnings: tuple[EconomicWarning, ...] = ()
+    accession: Accession | None = None
+    concept: Text | None = None
+    sources: tuple[ShareEvidence, ...] = ()
 
     @model_validator(mode="after")
     def validate_status(self) -> Self:
         ok = self.status == "ok"
         if ok != (self.value is not None) or ok == (self.reason_code is not None):
             raise ValueError("ok braucht einen Wert, not_assessable einen Grund")
+        if not ok and self.sources:
+            raise ValueError("not_assessable verwendet keine Belege")
         if (self.reason_code is None) != (self.reason is None):
             raise ValueError("Grundcode und Grund gehören zusammen")
         return self

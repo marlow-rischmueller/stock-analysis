@@ -1,6 +1,6 @@
 # M2.6 – Datenqualität v1
 
-`QUALITY_VERSION = "1.1.0"` (Reviewkorrekturen: Periodenauswahl, Sperrumfang,
+`QUALITY_VERSION` (aktuell 1.5.0, siehe unten; 1.1.0: Reviewkorrekturen: Periodenauswahl, Sperrumfang,
 Quartalshistorie und Originalbelege). Reine, deterministische Prüfungen; frozen
 Pydantic-Verträge mit `extra="forbid"`. Keine Korrektur, Speicherung, Settings,
 `.env`, Netzwerkzugriffe oder neuen Abhängigkeiten. M2.4/M2.5 und die
@@ -296,3 +296,23 @@ Randfällen ändern; Datenverträge und Engine unverändert.
 `boundary`/`reason`), Lücke innerhalb einer belegt vergleichbaren Reihe → `history_gap`
 (info). Keine Wirkung auf Score-Komponenten oder Sperre; ohne `history` ist das Ergebnis
 unverändert. Versionssprung 1.3.1 → 1.4.0 (Minor): neue Befundarten und optionaler Eingang.
+
+## M2.15b2 – Aktienzahl je Klasse (1.5.0)
+
+Liest `NormalizationResult.share_class_checks` (keine neue `evaluate`-Signatur). Befunde:
+`shares_from_classes` info/passed bei angewandtem Klassenwert (Wert, Basis-Security,
+Stichtag, Accession, Konzept, je Klasse Member/Security/Fakt-ID/Anzahl/Verhältnis/Produkt,
+je Beleg Herkunft/Accession/Dokument-SHA-256; Begründung mit Belegtexten);
+`shares_from_classes` warning bei `conflict` (failed) oder `not_assessable` (mit `reason_code`);
+`shares_class_mismatch` je Vergleich mit klassenlosem companyfacts-Wert (info/passed innerhalb
+Toleranz, sonst warning/failed mit berichtetem Wert, Klassenwert, Abweichung, Toleranz).
+
+Bewertungssperre (F4): aufgehoben nur, wenn der maßgebliche `shares_outstanding`-Input ein
+belegter Wert ist. Fehlt er, ergänzen `not_assessable`-Ergebnisse (und Konflikte ab dem
+maßgeblichen Stichtag) eigene Sperrgründe `share_classes <statuscode> [...]: <Grund>`. Ein
+`blocked_mismatch` oder Konflikt am Stichtag des maßgeblichen Inputs sperrt
+(`share_classes shares_class_mismatch`); ältere Abweichungen sperren aktuelle Werte nicht.
+Quellenkomponente: Klassenwerte zählen als `sec` (Filing-iXBRL), manuell bestätigte
+Zuordnung/Verhältnisse (E80) ergänzen `manual`. Grenze: liegt ein aktueller klassenloser
+companyfacts-Wert vor und ist das Klassenergebnis `not_assessable` (ohne Stichtag), sperrt das
+nicht. Versionssprung 1.4.0 → 1.5.0 (Minor): neue Befundarten und Sperrgründe.
