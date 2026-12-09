@@ -72,6 +72,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 23:4x M2.15b2b Impl. fertig (Opus/high, 142 Tsd., 9 min; 480 passed, 16/16 Mutationen), committet 8d25cdb/35e172e, Tag `sicherung/M2.15b2b-vor-review`; Review 1 (Opus/high, Auftrag geschrieben) wartet. Gestartet: M2.14b2e3 R1 (Opus/high). Aktiv: M2.11b R2, M2.14b2e3 R1.
 - 23:5x M2.11b R2 FREIGABE → Merge 5cc53b5 (E119, F29); Suite 1980 grün inkl. Historien-Leak-Scan (`.local/verify-5cc53b5`). **main-Merge 02c8445 + Tag `v0.2.0-alpha.1`** (E118), gepusht mit develop. Remote aufgeräumt: nur develop, main, Tags v0.1 und v0.2.0-alpha.1 (alter Remote-Tag sicherung/M2.7-vor-review gelöscht; Sicherungstags bleiben lokal). Aktiv: M2.14b2e3 R1, M2.15b2b R1 (beide Opus/high).
 - 23:5x M2.15b2b R1 und M2.14b2e3 R1 KEINE FREIGABE (E120); Tags `sicherung/M2.15b2b-vor-fix-1`, `sicherung/M2.14b2e3-vor-fix-1`; beide fix-1 per Resume (Opus/high) laufen. Danach je R2 (letztes, Opus/high); bei Scheitern parken (E26) und im Abschlussbericht als offen führen.
+- 00:0x M2.15b2b fix-1 fertig (Opus/high, 170 Tsd. kum.; 494 passed, 12/12 Mutationen), committet 27b50fc/99bc341, Tag `sicherung/M2.15b2b-vor-review-2`; Review 2 (letztes, Opus/high) läuft. Aktiv: M2.14b2e3 fix-1, M2.15b2b R2.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
