@@ -1,4 +1,4 @@
-"""Pure, offline XBRL normalization; domain contracts stay at 1.0.0."""
+"""Pure, offline XBRL normalization; domain contracts see ``research.domain.CONTRACT_VERSION``."""
 
 from .engine import load_mapping, normalize
 from .models import (

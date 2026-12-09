@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "description": "Zeitlich begrenzte CIK eines Emittenten (issuer_id = Company.id), [von, bis).",
+  "properties": {
+    "cik": {
+      "pattern": "^[0-9]{10}$",
+      "title": "Cik",
+      "type": "string"
+    },
+    "evidence": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Evidence",
+      "type": "string"
+    },
+    "issuer_id": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Issuer Id",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "official_filing",
+        "manual_confirmed"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "valid_from": {
+      "format": "date",
+      "title": "Valid From",
+      "type": "string"
+    },
+    "valid_to": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid To"
+    }
+  },
+  "required": [
+    "issuer_id",
+    "cik",
+    "valid_from",
+    "origin",
+    "evidence"
+  ],
+  "title": "IssuerCikLink",
+  "type": "object",
+  "x-contract-version": "1.2.0"
+}

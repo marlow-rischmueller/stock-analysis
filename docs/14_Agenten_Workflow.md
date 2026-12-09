@@ -63,7 +63,7 @@ nur kostenfreie Open-Source-Pakete, gepinnt; neue Abhängigkeiten im Auftrag ben
 ## Git (E22)
 Initialer Stand auf `main`, Integrationsbranch `develop`. Manager und Codex dürfen auf `develop` und Paketbranches committen,
 der Manager merged nach `develop`. Nach `main` nur an Meilensteinen mit Nutzerfreigabe und grüner voller Suite, Tag `v0.x`.
-Kein Push, keine History-Rewrites, keine erzwungenen Löschungen. Keine Secrets, `.env`, Rohdaten, Datenbanken, `var/` in Git.
+Push nur durch den Nutzer; vor jedem Bericht Prüfung und Push-Empfehlung durch den Manager (E67). Keine History-Rewrites, keine erzwungenen Löschungen. Keine Secrets, `.env`, Rohdaten, Datenbanken, `var/` in Git.
 
 ## Steuerdateien
 `docs/PLAN.md` (einziger gültiger Plan), `docs/HANDOFF.md` (aktueller Stand, Protokoll), `docs/08_Entscheidungen.md` (einziges

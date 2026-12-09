@@ -38,6 +38,9 @@ Vor Produktionscode Akzeptanzkriterien und unabhängige erwartete Werte festlege
 
 E27: Volle Testsuite spätestens bei Abschluss jedes Meilensteins und vor jedem Merge nach `main` erfolgreich; übrige Testläufe nach Ermessen des Managers. Ablauf und Reviewregeln siehe 14.
 
+## Kombinatorische und eigenschaftsbasierte Prüfung (Erfahrung M2.14b2d, 08.12.2026)
+Für kritische Regelkomponenten (Klasse K: Identität/Historien, Stichtagslogik, Normalisierung, Score-Aggregation, Belegprüfung) wird bei jedem Auftrag geprüft, ob zusätzlich zu Handbeispielen eine Invariantenprüfung sinnvoll ist: Invarianten direkt aus der Entscheidung (08) formulieren, ohne die Implementierungslogik zu übernehmen; Fallraum erschöpfend für kleine Größen, darüber Zufallsstichprobe mit festem Seed (reproduzierbar); Gegenprobe gegen einen bekannt fehlerhaften Stand, dass der Prüfer Verstöße findet; Reviewer schreibt einen eigenen unabhängigen Prüfer. Ohne neue Abhängigkeit (Standardbibliothek); Laufzeit im Normallauf begrenzen (Sekunden), größere Läufe opt-in.
+
 ## Spätere Erweiterung: Unternehmenschat (D17)
 Nach stabiler Dokumentensuche und strukturierten Datenabfragen: interaktiver Chat mit Quellen, Firmen- und Stichtagsfilter, sicheren Backend-Funktionen. Separates kleines Modell auf App-PC oder optional Desktop-Client prüfen. Tests für korrekte Belege, Zahlen, Enthaltung und Betrieb ohne dedizierten Ollama-PC. Kein MVP-Bestandteil.
 

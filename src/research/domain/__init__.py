@@ -1,4 +1,4 @@
-"""Öffentliche Domänenverträge M2.1, unabhängig von DB, HTTP und UI."""
+"""Öffentliche Domänenverträge (M2.1, Identität M2.14a), unabhängig von DB, HTTP und UI."""
 
 from .models import (
     CONTRACT_VERSION,
@@ -7,6 +7,8 @@ from .models import (
     CorporateAction,
     Filing,
     FinancialFact,
+    HistoryContinuity,
+    IssuerCikLink,
     MissingValue,
     PriceBar,
     PriceBasis,
@@ -17,7 +19,20 @@ from .models import (
     SourceSnapshot,
     TickerAssignment,
 )
-from .queries import FactKey, fact_key, facts_as_of, revisions, validate_ticker_assignments
+from .queries import (
+    FactKey,
+    HistorySegment,
+    cik_at,
+    fact_key,
+    facts_as_of,
+    history_segments,
+    issuer_for_cik,
+    revisions,
+    security_for_ticker,
+    ticker_at,
+    validate_issuer_cik_links,
+    validate_ticker_assignments,
+)
 
 __all__ = [
     "CONTRACT_VERSION",
@@ -27,6 +42,9 @@ __all__ = [
     "FactKey",
     "Filing",
     "FinancialFact",
+    "HistoryContinuity",
+    "HistorySegment",
+    "IssuerCikLink",
     "MissingValue",
     "PriceBar",
     "PriceBasis",
@@ -36,8 +54,14 @@ __all__ = [
     "SnapshotStatus",
     "SourceSnapshot",
     "TickerAssignment",
+    "cik_at",
     "fact_key",
     "facts_as_of",
+    "history_segments",
+    "issuer_for_cik",
     "revisions",
+    "security_for_ticker",
+    "ticker_at",
+    "validate_issuer_cik_links",
     "validate_ticker_assignments",
 ]

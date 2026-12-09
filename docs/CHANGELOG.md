@@ -1,5 +1,26 @@
 # Änderungsprotokoll
 
+## 0.9.0 – 2026-12-09 (Software-Vorabversion v0.2.0-alpha.1 auf main)
+- **Ausnahme E97 fortgesetzt** nach unerwartetem PC-Neustart (Wiederaufnahme E106): Claude-Subagenten statt Codex mit Modell-/Effort-Wahl (Haiku/Sonnet/Opus, `.claude/agents/`, `docs/workflow/modellstrategie-e97.md`); zwei 5-Stunden-Limits ohne Datenverlust (Resume).
+- Software (develop, gemergt): M2.14b2f Erfassungszeit Identität (Migration 0009, F21/F23); M2.11a/a2 Streamlit-Datenansicht als reiner API-Client (Streamlit 1.68.0, Extra `ui`, E107); M2.19 Lesedienst `research.services` + API-Vertrag 1.1.0 (Wertpapiere, Kurse, Datenqualität zum Stichtag; F20; as_of-Obergrenze); M2.11b Oberfläche Kurse/Datenqualität (F26). 
+- Geparkt/Neuschnitt (nicht gemergt): M2.14b2e2 → M2.14b2e3 Belegsichtbarkeit; M2.15b2 → M2.15b2b Aktienzahl je Klasse (Positivregel E116).
+- Git: Manager darf `develop` pushen (E117); einmaliger Merge nach `main` als Vorabversion `v0.2.0-alpha.1` (E118); README-Statushinweis „in Entwicklung“. Entscheidungen E106–E119.
+
+## 0.8.0 – 2026-12-08
+- **Befristete Ausnahmen E79 (08.12. 12:19–ca. 18:50, Wochenlimit) und E97 (bis 10.12.2026 07:00):** Implementierung und Reviews durch **Claude-Subagenten statt Codex** (alle bisher Opus 5.5); E97 erlaubt bis drei parallele Subagenten und Modellwahl (E98).
+- Software (develop): M2.18a/a2 Erkennung vertraulicher URL-Parameter; M2.14b2d Strukturereignisse am CompanyLink (Vertrag 1.2.0, Migration 0007) und Positivregel für Historienreihen; M2.14b2a2 SEC-Nachfolge belegt ableiten/bestätigen (XOM-Echtdaten); M2.18b IR-Stichtagsabfragen as_known_at/as_valid_on; M2.18c IR-URL-Härtung (Pfad, Host, Port, IDN, Steuerzeichen, Sonderhosts). 1435 Tests, Coverage 94 %.
+- Abhängigkeiten fastapi/uvicorn (Laufzeit) und httpx (dev) gepinnt, `tools/requirements-lock.txt` (E90). Doku: Sichtbarkeit/Prompt Injection (04), Invariantenprüfung (07). Entscheidungen E79–E98.
+
+## 0.7.0 – 2026-12-07
+- **Befristete Ausnahme E68 (07.12.2026, bis 23:00):** Implementierung und Reviews durch **Claude-Subagenten statt Codex** (Codex-Limit). Betroffen: M2.7 (nur Review; Implementierung Codex), M2.13, M2.16, M2.17, M2.14a, M2.9, M2.14b1 (Implementierung und Review), M2.18 (Implementierung, zwei Reviews ohne Freigabe – geparkt, nicht gemergt). Kennzeichnung in PLAN, 08 (E68–E76), Commit-/Merge-Nachrichten, HANDOFF und Zwischenbericht 5.
+- Software (develop): Jobs und Freigaben (M2.7) mit Folgejob, indizierter Historie und widerrufbarer Massenaufnahme-Freigabe (M2.16, Migrationen 0003/0004); Einreichungsplan bei 52/53-Wochen- und Nicht-Monatsend-Kalendern (M2.13/M2.17, QUALITY_VERSION 1.3.1); Identitätsmodell Teil 1 (M2.14a, Vertragsversion 1.1.0, Migration 0005) und getrennte Reihen bei Fusion/Abspaltung (M2.14b1); IR-Registry (M2.9, Migration 0006); Nachträge M2.18 nur als Sicherungsbranch.
+- Neue Nachtragspakete M2.16–M2.18, M2.14 geteilt (a/b1/b2). Danach vollständige Pause bis zur erneuten Freigabe (E65 gilt wieder).
+
+## 0.6.0 – 2026-12-06
+- Software: v0.1 auf `main` (Tag `v0.1`, E56); v0.2 auf `develop`: M2.1–M2.6 und M2.12 gemergt (606 Tests), M2.7 umgesetzt, aber ungeprüft (E60).
+- Nutzerentscheidungen zu Zwischenbericht 4: Speicherstrategie (E61), Planfreigabe v0.2 ff. (E62), allgemeines Identitätsmodell für CIK/Ticker/Aktienklassen und abweichende GJ-Enden (E63, Pakete M2.13–M2.15), Zeitbegriffe Analystendaten (E64), Codex-Option A und vollständige Entwicklungspause bis zur erneuten Startfreigabe (E65), Referenzprojekt daily_stock_analysis (E66).
+- Neu: `15_Referenzprojekte.md`, `workflow/SECRET_SCHUTZ.md` (aus Projekt-README verschoben). Projekt-README neu als Nutzerübersicht. PLAN: Status vereinheitlicht, Liste bekannter Fehler/Einschränkungen, Reihenfolge nach Freigabe, Backlog ergänzt. 06, 09, 11 ergänzt.
+
 ## 0.5.0 – 2026-12-05
 - Erprobten Entwicklungsworkflow übernommen und angepasst (E21–E31): Review für alle Codepakete, Git mit `develop`, Live-Zugriffe in P0 durch Manager (SEC erst nach Kontaktadresse und Freigabe), eigenständige fachliche Detailentscheidungen (E25), Eskalation ohne ungeprüfte Restkorrekturen (E26), volle Suite je Meilenstein/vor `main` (E27), Qualitätskriterien der KI-Spikes (E28), `.env.example` (E29).
 - 14 neu gefasst; 07, 13, README angepasst. Steuerdateien PLAN, HANDOFF, STATUS, BEREINIGUNG, archiv angelegt. Workflow nach `docs/workflow/`, Skripte nach `tools/workflow/`.

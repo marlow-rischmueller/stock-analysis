@@ -6,7 +6,10 @@ Klasse: K = kritisch, N = normal (beide mit E19-Review), S = Spike (Manager prü
 Meilensteine gemäß E20 (Softwareversionen). Pakete ab v0.2 sind vorläufig geschnitten und werden vor Beginn des Meilensteins
 präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung in 08).
 
-**Startfreigabe:** erteilt am 05.12.2026 (E35). Blockierte Pakete werden geparkt, unabhängige Pakete mit erfüllten Voraussetzungen laufen weiter.
+**Startfreigabe:** **Ausnahmefenster E97: 08.12.2026 ca. 19:50 bis längstens 10.12.2026 07:00 (Claude-Subagenten statt Codex, bis 3 parallel, Modellwahl; Abschluss ab 06:00); danach AUSGESETZT (E65)** – Wiederaufnahme nur nach erneuter ausdrücklicher Freigabe, auch nach Weekly-Reset nicht automatisch.
+**Reihenfolge (v0.2, Stand 09.12. 14:xx, E107):** Reviews M2.14b2e2 ∥ M2.14b2f ∥ Impl. M2.11a → M2.15b2 (nach b2e2) → M2.19 (nach b2f) → M2.11b → M2.10 → Abschluss v0.2 (Codex-Gesamtreview, main nur mit Freigabe). Erledigt: M2.7, M2.8, M2.9, M2.13, M2.14a/b1/b2a2/b2b/b2d, M2.15a2, M2.15b1, M2.16, M2.17, M2.18a–c.
+**Speicher (E61):** Originale und nicht wiederbeschaffbare Daten bleiben erhalten; nur reproduzierbare Zwischenergebnisse, Temp-Dateien und identische Duplikate werden eingespart.
+**Referenz (E66):** Bei jedem Paket `docs/15_Referenzprojekte.md` auf passende Ansätze prüfen; nichts ungeprüft übernehmen.
 **Meilenstein-Kickoff:** Vor Beginn jedes Meilensteins präzisiert der Manager Pakete und Abnahmekriterien in diesem Plan (E35).
 **Modellwahl:** KI- und Embedding-Modelle nach gemessener Qualität, Zuverlässigkeit und Ressourcen, nicht nach Größe oder Geschwindigkeit allein (E35).
 
@@ -30,7 +33,7 @@ präzisiert; der Zuschnitt darf sich nach Spike-Ergebnissen ändern (Begründung
 | M1.4 | MarkItDown-Spike (E28) | Konvertierung echter 10-K/10-Q (HTML) und IR-PDFs vs. pypdf/PyMuPDF/pdfplumber: Textqualität, Tabellen, Seiten-/Abschnittsanker, Laufzeit, Speicher, Stabilität | S | M1.2 (SEC-Dokumente), W0.2 | Skripte FERTIG 4f331fe; Livelauf 05.12.2026 |
 | M1.5 | Ollama-Spike (E28) | Strukturierte JSON-Ausgabe (mit/ohne Thinking) und identisches Aufgabenset (Extraktion, belegte Qualitativanalyse mit Gegenbelegen, Klassifikation, Zusammenfassung) für die Kandidaten unten: Ergebnisqualität, Quellenzuordnung, Enthaltung, Latenz/Tokens/s, Fehler bei Wiederholung, VRAM/CPU-Auslagerung je Kontextlänge (`/api/ps`) | S | W0.2 | fertig: Lauf 1 ausgewertet (E54) |
 | M1.6 | RAG-Spike (E28) | Embedding-Kandidaten vergleichen (DE/EN, Finanztexte), Chunking mit Quellenankern, BM25 + Ollama-Embeddings, kleines Testset mit bekannten Belegen/fehlenden Fakten/Widersprüchen: Retrieval-Recall, Zitattreue, Enthaltung, Laufzeit, Indexgröße | S | M1.4, M1.5 | fertig: BM25 + Embeddings DE/EN (E51, E55) |
-| M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | Bericht fertig (Zwischenbericht 3), Merge nach `main` wartet auf Freigabe |
+| M1.7 | Spike-Bericht v0.1 | Ergebnisse in STATUS, Entscheidungen D07/D08/D14/Provider/Modellwahl in 08, erste Ressourcenhochrechnung Testliste, Zwischenbericht HTML; volle Suite; Merge nach `main` nach Freigabe | D | M1.1–M1.6 | fertig, Merge `main` `8c53a62` Tag `v0.1` (E56) |
 
 ### Ollama-Modellkandidaten (vorläufig, E33 – Einschätzung, nicht gemessen)
 Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (nach Freigabe geladen). GPU 24 GB VRAM: Modelle ab ca. 19 GB lassen wenig Platz für Kontext.
@@ -49,16 +52,72 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | ID | Paket | Ziel (ein Satz) | Klasse | Abhängig | Status |
 |---|---|---|---|---|---|
 | M2.1 | Datenverträge | Typisierte Domänenmodelle (Company, Security, Filing, Fact, Price, CorporateAction, SourceSnapshot, Provenienz) | K | M1.7 | FERTIG e5a8dc4 |
-| M2.2 | Speicher | DuckDB-Schema mit Migrationen, ein koordinierter Writer-Service, Rohdatenarchiv mit Hash, Revisionen, As-of-Abfrage | K | M2.1 | fertig (55d9534) |
-| M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | fertig (06d2b92) |
-| M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | fertig (E52) |
-| M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | läuft (E53) |
-| M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | offen |
-| M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | offen |
-| M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | offen |
-| M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | offen |
+| M2.2 | Speicher | DuckDB-Schema mit Migrationen, ein koordinierter Writer-Service, Rohdatenarchiv mit Hash, Revisionen, As-of-Abfrage | K | M2.1 | FERTIG 55d9534 |
+| M2.3 | SEC-Adapter | Provider-Interface, CIK-Mapping, Submissions/Companyfacts, Ratenbegrenzung, Cache, Backoff – offline mit Fixtures | K | M2.2 | FERTIG 06d2b92 |
+| M2.4 | XBRL-Normalisierung | Tag→Metrik-Mapping v1, Einheiten, Perioden, Quartal/YTD, Q4-Ableitung, TTM, Restatements | K | M2.3 | FERTIG aec263e (E52) |
+| M2.5 | Kursdaten-Adapter | yfinance-Kurse, Splits, Dividenden mit expliziter Preisbasis und Metadaten | K | M2.2 | FERTIG (E53); Nachtrag yfinance-Logging in M2.12 erledigt |
+| M2.6 | Datenqualität | Prüfregeln (Bilanzgleichung, Einheiten, Duplikate, Quellenabweichung), Qualitätsindikator, fehlend ≠ 0 | K | M2.4, M2.5 | FERTIG 7a7e15a (E58) |
+| M2.7 | Jobs und Freigaben | Persistente deduplizierte Jobs, Retry, Status, Scheduler nur bei laufender App, Catch-up, Testlisten-/E09-Freigabesperren | K | M2.2 | FERTIG de59b00 (Impl. Codex 01a24922; **Review Claude-Subagent statt Codex, E68**: FREIGABE, Nachträge → M2.16) |
+| M2.8 | API-Grundgerüst | FastAPI auf Loopback, versionierter Vertrag (Health, Firmen, Fakten, Jobs), Vertragstests | K | M2.2 | **FERTIG** 709c2c7 (Impl. **Sonnet**, Reviews Opus, **Claude-Subagent statt Codex, E97**; Review 2 FREIGABE, E100) |
+| M2.9 | IR-Registry | Verifizierte IR-URLs je Firma, manuelle Pflege, Status | N | M2.2 | FERTIG 1a43c08 (**Impl. und Review Claude-Subagent statt Codex, E68**; Migration 0006; Nachträge → M2.18) |
 | M2.11 | Frühe Datenansicht | Einfache Streamlit-Ansicht als reiner API-Client: Firmen der Testliste, Fakten mit Periode/Einheit/Quelle/Abrufzeit, Kurse, Datenqualität, Jobstatus – für frühes Nutzerfeedback (E36) | N | M2.8 | offen |
-| M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.8 | offen |
+| M2.11a | Streamlit-Client (nur Lesen) | Status, Firmen, Fakten mit Stichtag/Provenienz, IR-Quellen, Jobs über API v1; Kurse/Qualität als Hinweis (E107) | N | M2.8 | **FERTIG** 44b6b01 mit M2.11a2 (Impl. Sonnet/medium, Reviews Sonnet/high, Opus/medium, Sonnet/high; E110/E111; Reste F26) |
+| M2.19 | Lesedienst Datenbasis | DB → Reihen (as_of) → Normalisierung → Qualität zum Stichtag als Service; API-Endpunkte Wertpapiere/Kurse/Qualität; F20; F25(3,4) | K | M2.14b2f | **FERTIG** 9e68659 (R1 KEINE, R2 FREIGABE; E112, E114; Rest F28) |
+| M2.11b | UI Kurse/Qualität | Ergänzung M2.11a um Kurse und Qualitätsbefunde aus M2.19 (+F26) | N | M2.19, M2.11a | **FERTIG** 5cc53b5 (R1 KEINE, R2 FREIGABE; E119; Rest F29) |
+| M2.12 | Nachträge Datenbasis | Mapping v1.1 (CAT/F net_income aus ProfitLoss − NCI, V equity inkl. NCI; Befund M2.6-Echtdaten), yfinance-Logging bereinigen (M2.5-Review 2), M2.6-Review-Punkte Split-Richtung/Rumpfjahr | K | M2.6 | FERTIG 032c98e (E59) |
+| M2.13 | Abweichende Geschäftsjahres-/Quartalsenden | M2.6-Aktualität ordnet Einreichungen per exaktem Monatsende zu → Fehlalarm bei KO (Quartalsende z. B. 03.04.); allgemein für 52/53-Wochen-Jahre, Nicht-Monatsenden und GJ-Wechsel über Periodenfenster wie M2.4 (E52, E63) | K | M2.6 | FERTIG d737d25 (**Impl. und Review Claude-Subagent statt Codex, E68**; QUALITY_VERSION 1.3.0; geringe Befunde → M2.17) |
+| M2.14 | Identitätsmodell | Allgemein statt firmenspezifisch (E63): Emittent mit interner ID, zeitlich begrenzte CIK-Verknüpfungen (Vorgänger/Nachfolger mit Beleg oder manueller Bestätigung), Ticker-Historie je Wertpapier, Aktienklassen als eigene Wertpapiere; Historien nur bei nachgewiesener Vergleichbarkeit zusammenführen, sonst getrennt mit sichtbarer Lücke (Fall XOM CIK 2115436) | K | M2.2, M2.3 | teilweise: **M2.14a** FERTIG 77fe66b, **M2.14b1** (Fusion/Abspaltung getrennte Reihen) FERTIG af0fced – beide Impl. und Review Claude-Subagent statt Codex (E68). Offen **M2.14b2**: Ableitung aus SEC submissions `formerNames`/8-K12B mit Beleg, Anwendung auf Faktenreihen (Normalisierung/Qualität, XOM), Aufnahme-Kennung statt spin_off bei Aufnahme in bestehenden Nachfolger, Vorgänger mit mehreren Nachfolgern (Aufspaltung) als Bruch, READMEs normalization/providers Vertragsversion |
+| M2.14b2a | SEC-Nachfolge ableiten/bestätigen + Segmentregeln | (E80) | K | M2.14b1 | geparkt: 2 Reviews ohne Freigabe (E26, E83), Branch `feature/M2.14b2a-succession`, Tag `sicherung/M2.14b2a-nach-review-2` (**Impl. und Reviews Claude-Subagent statt Codex, E79**); neu geschnitten in M2.14b2a2/M2.14b2c |
+| M2.14b2a2 | SEC-Nachfolge (neu geschnitten) | Nur Ableitung/Bestätigung aus geparktem Branch + N3/N4 (E83), history_segments unverändert | K | M2.14b1 | FERTIG fcb3e25 (**Impl. und Review Claude-Subagent statt Codex, E79**; geringe Befunde → F16) |
+| M2.14b2e | Belegsichtbarkeit härten (F16) | Belegauszug nur aus sicher sichtbarem Text: adversariale CSS-Formen (`! important`, Kommentare in CSS, selbstschließende verborgene Elemente, `visibility:hidden`, Klassen mit verbergenden Regeln aus `<style>`), konservative Ablehnung bei unklarer Sichtbarkeit, Testlücken N2 schließen; Erkenntnisse 04 | K | M2.14b2a2 | läuft (**Claude-Subagent statt Codex, E79**; Pflicht vor M2.10, E90; nach 2 Reviews geparkt, Tag `sicherung/M2.14b2e-nach-review-2`; **Neuschnitt M2.14b2e2** geschlossene Welt: R1/R2 KEINE FREIGABE → geparkt (E109, E113); Neuschnitt **M2.14b2e3** Malschichten/vertical-align) |
+| M2.14b2c | Strukturereignisse am CompanyLink | (E83) | K | M2.14b1 | geparkt: 2 Reviews ohne Freigabe (E26, E84), Tag `sicherung/M2.14b2c-nach-review-2` (**Impl. und Reviews Claude-Subagent statt Codex, E79**) |
+| M2.14b2d | Strukturereignisse, Positivregel | Vertrag 1.2.0/Migration 0007 übernommen, `history_segments` nach Positivregel E84, erschöpfende Orakelprüfung | K | M2.14b1 | FERTIG 375f119 (**Impl. und Reviews Claude-Subagent statt Codex, E79**; Review 1 KEINE, Review 2 FREIGABE; E84–E87) |
+| M2.14b2b | Identität in Faktenreihen | Normalisierung/Qualität je Historienreihe über CIK-Wechsel, sichtbare Lücke ohne Vergleichbarkeit, XOM-Fall (E80) | K | M2.14b2a | **FERTIG** 8475808 (**Claude-Subagent statt Codex, E97, Opus**; Review 2 FREIGABE, E102/E104; Resthinweise F23) |
+| M2.15a | Aktienzahl je Klasse (Kern) | iXBRL-Parser dei-Aktienzahl je ClassOfStockAxis, Verträge Klassenzuordnung/belegte wirtschaftliche Gleichwertigkeit, reine Summenfunktion (E82) | K | M2.14a | **FERTIG** als M2.15a2 e19e052 (**Claude-Subagent statt Codex, E97, Opus**; M2.15a geparkt nach 2 Reviews, E101/E103; Restbefund F22) |
+| M2.15b | Aktienzahl je Klasse (Integration) | Persistenz, Anwendung in Normalisierung/Qualität, Bewertungssperre aufheben nur mit Beleg (E82) | K | M2.15a, M2.14b2b | geteilt (E104): **M2.15b1** Persistenz + F22 **FERTIG** 99a9ea6 (Opus, Migration 0008, E105); **M2.15b2** Anwendung Normalisierung/Qualität: R1/R2 KEINE → geparkt (E115, E116); Neuschnitt **M2.15b2b** (Positivregel, Opus/high); **M2.15b3** F19 nach Merge M2.14b2e2 |
+| M2.15 | Aktienzahl je Aktienklasse | Aktienzahl je Klasse aus Filing-iXBRL (`ClassOfStockAxis`), wirtschaftlich gleichwertige Gesamtzahl nur bei belegtem Umtauschverhältnis (BRK-A/B, V A/B/C, F B) → hebt Bewertungssperren auf (E59, E63) | K | M2.14 | offen |
+| M2.16 | Nachträge Jobs | M2.7-Review: Einreihen (data_change) während laufendem Job darf nicht verloren gehen (Folgelauf/Flag, E11); Jobhistorie indizieren/abschließen statt Vollscan; Massenaufnahme-Freigabe als widerrufbare Backend-Aktion (mit M2.8) | K | M2.7 | FERTIG 223ce8a (**Impl. und Review Claude-Subagent statt Codex, E68**; Migration 0004) |
+| M2.17 | Nachträge Einreichungsplan | M2.13-Review (gering): Monatsend-Kalender nach Nicht-Monatsende-Quartal vom Monatsende projizieren; `_anniversary` öffentlich machen; Instant-Rückfall nur mit Dauerwerten; Fenster 14 Tage an M2.10-Echtdaten validieren | N | M2.13 | FERTIG 3ddcc18 (**Impl. und Review Claude-Subagent statt Codex, E68**; QUALITY_VERSION 1.3.1; Fenster-Validierung offen → M2.10) |
+| M2.18 | Nachträge IR-Registry | M2.9-Review: Stichtagsabfragen (`active_sources`/`coverage`) aus der Statushistorie statt aktuellem Status; erneutes add darf alten Zeitraum nicht überschreiben; Pfad-Normalisierung (`/a/../b`, abschließender Slash nach Regel); Secret-Query-Heuristik präzisieren (author fälschlich abgelehnt, code/access_key durchgelassen); Port 0/IP-Literale ablehnen; FK-Prüfung gegen company | N | M2.9 | geparkt: 2 Reviews ohne Freigabe (E26, E76). Branch `feature/M2.18-ir-followup` (Tag `sicherung/M2.18-nach-review-2`, **Impl. und Reviews Claude-Subagent statt Codex, E68**), NICHT gemergt. Neu schneiden: Secret-Query-Erkennung als eigenes kleines Paket mit Tabelle positiver/negativer Namen; Stichtag/URL-Härtung separat; erneut mit Review |
+| M2.18a | Vertrauliche URL-Parameter | Neu geschnitten (E77/E78): zuverlässige Erkennung vertraulicher Query-/Matrix-/Fragment-Parameter inkl. Kodierungen, Schreibweisen, Komposita, Unicode; tabellengetriebene Tests mit Mutationsnachweis | K | M2.9 | FERTIG e648987 mit M2.18a2 (**Impl. und Reviews Claude-Subagent statt Codex, E68/E77/E79**; E81) |
+| M2.18a2 | Restpunkte vertrauliche URL-Parameter | Neu geschnitten nach 2. Review M2.18a: CDN-Signaturen (Akamai), OAuth assertion/code_verifier, Fragment-Dekodierung, Fehlablehnungsliste, sicheres Laden gespeicherter Zeilen | K | M2.18a | FERTIG e648987 (**Impl. Claude-Subagent statt Codex E77, Review 2 Claude-Subagent statt Codex E79**: FREIGABE; geringe Restpunkte → F13) |
+| M2.18b | IR-Stichtag aus Historie | Stichtagsabfragen aus Ereignishistorie, Zeitpunkte recorded_at/valid/verified_at getrennt (E76), Modi as_known_at/as_valid_on | N | M2.9 | FERTIG f6413ff (**Impl. und Reviews Claude-Subagent statt Codex, E79**; Review 1 KEINE, Review 2 FREIGABE; E91/E92; keine Migration; Hinweis → F17) |
+| M2.18c | IR-URL-Härtung | Pfad-Normalisierung RFC 3986, IP-Literale/Port/IDN, Firmenprüfung | N | M2.18a | FERTIG a4ff296 (**Impl. und Reviews Claude-Subagent statt Codex, E79**; Review 1 KEINE, Review 2 FREIGABE; E94/E95; F17 erledigt) |
+| M2.10 | Testlisten-Import | Live-Import der Testliste durch Manager, Speichermessung je Datenart (E61), manuelle Stichprobe gegen Originalberichte, Abschluss v0.2 | D | M2.3–M2.9, M2.13–M2.15 | offen |
+
+## Bekannte Fehler und Einschränkungen (Stand 06.12.2026)
+| # | Thema | Wirkung | Erledigung |
+|---|---|---|---|
+| F1 | Jobs: Folgejob übernimmt Retry mit attempts=0 – dauerndes Einreihen während Läufen verlängert Retry-Kette ohne globale Obergrenze (M2.16-Review, gering); Backfill-Test prüft Reihenfolge nur über id | theoretisch erhöhte Providerlast | vor Produktivnutzung Scheduler (M2.8/M3) |
+| F2 | ~~Aktualität KO Fehlalarm~~ behoben durch M2.13 (KO 25→100; AAPL/COST/JNJ/NVDA jetzt bewertbar); Fenster 14 Tage nur an 16 Titeln geprüft | – | M2.17/M2.10 |
+| F12 | Aktualität: ersetzt ein 10-Q/A alle Werte des Originals, zählt das Einreichungsdatum des Amendments (`facts_as_of`, Altverhalten; M2.13-Review) | Einreichung kann verspätet erscheinen | Backlog Datenqualität |
+| F3 | XOM: neue Holding CIK 2115436 ohne Historie (Indikator 75,5, Sperre) | Bewertung gesperrt | M2.14 |
+| F4 | Aktienzahl bei mehreren Aktienklassen (BRK-B, V, F) nur je Klasse | Bewertung gesperrt | M2.15 |
+| F5 | Banken/REITs/Versicherer (JPM, O, BRK) ohne passende Kennzahlen | not_applicable, bewusst | Sektormodelle M3.4 |
+| F6 | XBRL: 8-K-Recasts übersprungen (Fakten ohne fy), Dimensionen, Fremdwährung (E52) | einzelne Werte fehlen | M3.1/M3.2 prüfen |
+| F7 | Qualitätsgewichte 30/25/20/15/10 nicht validiert (E58) | Indikator vorläufig | nach M2.10-Stichprobe |
+| F8 | yfinance-Spike: Lauf an Handelstag nach Börsenschluss fehlt (E57); Analystenwerte ohne Veröffentlichungsdatum (E64) | Änderungsverhalten unbekannt | vor/in v0.5 |
+| F9 | Ollama: Benchmark gesättigt, VRAM-Messung unplausibel (E54); RAG-Testset klein, Enthaltung nicht trennbar, Tabellen-Chunks (E55, E46) | Modellwahl vorläufig | v0.5/v0.6 |
+| F10 | Ollama-PC derzeit nicht erreichbar (E56) | KI-Läufe nicht möglich | Nutzer stellt bereit |
+| F13 | IR-URL: Ablaufregel nicht für Matrix-Parameter (`/x;h=abc;e=1`), Name `expiration` fehlt; Komposita mit Token `e` (z. B. `eDocs`) werden abgelehnt, README nennt das nicht ausdrücklich (M2.18a2-Review 2, gering) | Lücke nur in Namensliste, CDNs signieren über Query; Fehlablehnung für Registry-Arten vertretbar | Nachtrag mit nächster IR-Änderung (M2.18c-Folgepaket) |
+| F14 | Identität: offene `IssuerCikLink` lässt sich append-only nicht beenden (Bestätigung einer späteren Nachfolge scheitert mit Fehler); `absorption` nicht von „Abspaltung, später beendet“ unterscheidbar; Signal (b) ohne Höchstgrenze (M2.14b2a-Bericht) | sicherer Fehler, keine Falschverknüpfung | Korrekturverfahren mit M2.14b2b/M2.10 |
+| F15 | README Identitätsmodell: Zusatzregel „undatierter Link aus p“ verweist auf E85(3) statt E86 (M2.14b2d-Review 2, gering) | nur Doku | mit nächster Domänenänderung (M2.14b2a2/b2b) |
+| F16 | SEC-Nachfolge-Beleg: adversariale CSS-Formen (`display:none ! important`, `display:/**/none`, selbstschließendes verborgenes div, CSS-Klassen, visibility:hidden) gelten als sichtbar; Testlücken (hidden-Attribut, template, !important, Quartalsfenster-Grenze) (M2.14b2a2-Review, gering) | Auszug kann theoretisch aus verborgenem Text stammen; Bestätigung bleibt ausdrücklich manuell | **Pflicht vor automatisierter Nutzung** (E90), eigenes Paket M2.14b2e vor M2.10 |
+| F17 | IR as_valid_on: Quelle, die durch später erfasstes retire mit früherem valid_to entfällt, erscheint ohne Kennzeichen gar nicht (Coverage retroactive_count 0, ≈2,4 % Zufallsabfragen); Coverage-Zähler „nachträglich entfallen“ ergänzen, README:146 präzisieren (M2.18b-Review 2, mittel, kein Hindernis) | Abdeckungsanzeige im as_valid_on-Modus unterschätzt nachträgliche Änderungen | mit M2.18c |
+| F18 | IR-URL: kodierte Homoglyph-Secrets in Matrix/Fragment ohne eigenen Test (Verhalten korrekt); `*.nip.io`-artige Namen mit eingebetteter IP angenommen → IP-Prüfung im Abrufer (E95 Pflicht) (M2.18c-Review 2, gering) | keine, solange Abrufer E95 umsetzt | M2.10/M2.11 Abrufer |
+| M2.14b2f | Erfassungszeit Identität | F21 (Migration 0009 recorded_at für Identitätstabellen, Stichtagslesen) + F23 | K | M2.14b2b, M2.15b1 | **FERTIG** 66fa3ba (**Claude-Subagent statt Codex, E97, Opus/medium**; Review 1 FREIGABE, E108; Reste F25) |
+| F26 | M2.11a2-Restbefunde (gering) | Importgrenzen-Test: `__builtins__`/getattr/sys.modules/compile-Formen; Paketauflösung für Unterpakete, Test-IDs | nur absichtliche Umgehung | mit M2.11b |
+| F25 | M2.14b2f-Restbefunde (gering) | 00:00:00-UTC-Annahme als Mitternachtsausnahme; tzdata nicht gepinnt (Ersatz-DST ungetestet); lookback_risk nicht an Qualität/API; Prüfsumme 0009 nicht fest | Randfall/Testlücke | tzdata-Pin Manager; Rest M2.19 |
+| F29 | M2.11b-Restbefunde (E119) | Importgrenze: Annotationsausnahme nur `float`; Reflexionsformen (_getframe, inspect, pickle/marshal, __subclasses__, type(0.0)) verbieten; quality_version-Anzeige testen | niedrig (nur absichtliche Umgehung) | nächstes UI-Paket | offen |
+| F28 | M2.19-Restbefunde (E114) | Altzeilen ohne Erfassungszeit: Traversal/CIK-Auswahl zusätzlich nach fachlicher Gültigkeit oder in recorded_unknown; Company/Security ohne Erfassungszeit (Migration) | niedrig | vor historischer Analyse | offen |
+| F27 | Folgepunkt M2.14b2e2 (E113) | Kontrastregel überfiltert: Hintergrundmenge dokumentweit statt je Vorfahrenkette/abschneidender Box; XOM −11,8 % (weiß auf #0c479d verborgen). Risiko: dunkle Fläche verbirgt allen schwarzen Text → Pflichtauszug fehlt → manuelle Bestätigung (E109). Vor RAG prüfen. | N | M2.14b2e3 | offen |
+| F24 | Folgepunkt M2.14b2e2 | Enge Zulassung `display:flex` (row/column, ohne order/wrap/reverse) in der Sichtbarkeits-Positivliste; MSFT-10-Q verliert sonst ~11 % Text (Aufzählungen/Fußcontainer). Fail-closed bis dahin. | K | M2.14b2e2 | offen, eigenes Paket mit Review, vor RAG-Ausbau |
+| F23 | M2.14b2b-Hinweise: Reihen-ID auch bei gleicher (nicht CIK-basierter) company_id in mehreren Reihen; Grenztag effective_on == Stichtag ungetestet; Zuordnung nach UTC-Datum von filed_at (Annahmezeit abends ET) | Ergebnis-ID/Grenzfall | vor Speicherung M2.10 |
+| F22 | M2.15a2-Restbefund: Klassenfakt mit abweichender `scheme`-Schreibweise oder fremder CIK wird als `other_entity` weder erfasst noch blockierend → Teilsumme bei unvollständigen Zuordnungen; Hinweise Member-Präfixvergleich, Decimal-Exaktheit bei Verhältnissen | Teilsumme (selten) | **Pflicht M2.15b** |
+| F21 | Identitätstabellen (IssuerCikLink, CompanyLink, HistoryContinuity) ohne Erfassungszeitpunkt → historische Reihenbildung nutzt fachliche Gültigkeit als Näherung (Rückschaurisiko) (M2.14b2b) | Reproduzierbarkeit historischer Analysen | Migration vor M2.10-Rückblick |
+| F20 | M2.8-Hinweise: Fixtures mit gleichen Werten (6 Mutationen überleben: Host lower(), currency/unit, valid_to, note, Item-mode, coverage.day), extremes as_of → 500 statt 422, naive Clock still lokal, HEAD → 405 | Testlücke/Randfall | mit M2.11 |
+| F19 | M2.15a nutzt eigene Sichtbarkeitsfunktion (`shares/text.py`) statt `research.documents` (M2.14b2e) – nach Merge beider vereinheitlichen | uneinheitliche Belegprüfung | M2.15b |
+| F11 | Restordner alter Worktrees (BEREINIGUNG) | nur Speicher | manuell nach Neustart |
 
 ## v0.3 – Fundamentalanalyse
 | ID | Paket | Ziel | Klasse | Abhängig | Status |
@@ -87,9 +146,9 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 ## v0.5–v2.0 (grob, Zuschnitt vor Beginn)
 | Meilenstein | Inhalt |
 |---|---|
-| v0.5 Analysten | Ereignisschema, Konsens/Ratings/Ziele nach M1.3-Feldmatrix, Analystenszenario, eigener Reiter |
-| v0.6 Dokumente/RAG | IR-/SEC-Dokumentarchiv, Konvertierung mit Seitenankern, Hybridindex (Technik nach M1.6) |
-| v0.7 Qualitative KI | Standardmodule mit Belegpflicht, Gegenanalyse, Belegprüfung, Modellvergleich |
+| v0.5 Analysten | Ereignisschema, Konsens/Ratings/Ziele nach M1.3-Feldmatrix, eigene Snapshot-Historie (E57) mit getrenntem Abruf-/Veröffentlichungszeitpunkt bzw. „Aktualität unbekannt“ (E64), Analystenszenario, eigener Reiter; härterer Ollama-Benchmark v2 (E54) |
+| v0.6 Dokumente/RAG | IR-/SEC-Dokumentarchiv (IR-PDFs selektiv, Standard 3 Jahre, nie automatisch löschen – E61 D), Konvertierung mit Seitenankern, Volltext erhalten, Hybridindex mit einem Embedding-Modell float32 nach Benchmark, Standard relevante Abschnitte/optional voll (E61 E/F), Tabellen-Chunks (E46) |
+| v0.7 Qualitative KI | Standardmodule mit Belegpflicht, Gegenanalyse, Belegprüfung, Modellvergleich; Vorschlag: versionierter Analysekontext mit Datenstatus/-limits und strukturierte These mit Belegen und Ungültigkeitsbedingungen (Referenz 15, E66); Prompts/Antworten/Modellversionen archiviert (E61 G) |
 | v0.8 Screener/Watchlists | E14, Peer-Vergleich, Export |
 | v0.9 Automatisierung/QA | Intervalle/Catch-up E10, Benachrichtigungen E16, Nachrichten E15, Backup-Ausbau E18; Auslegung „Browser geschlossen“ zur Bestätigung |
 | v1.0 US-Plattform | Ressourcenmessung, Entscheidungsvorlage S&P 500 (Nutzerfreigabe), US-Abnahme 07 |
@@ -109,6 +168,8 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | Weitere Nachrichtenmedien über offizielle Quellen hinaus | E15 |
 | Alternative Web-Oberfläche (React/Vue) auf derselben API | E06 |
 | Europa (v2.0) | E20 |
+| Thesen-Überwachung: Ungültigkeitsbedingungen gespeicherter Investmentthesen automatisch gegen neue Daten prüfen und melden (Vorschlag, neue Funktion) | E66, Referenz 15 |
+| SEC-Originale auslagern/Cache-Grenze, stärkere Kompression, Parquet-Archiv – nur bei Bedarf und neuer Entscheidung | E61 B/I |
 
 ## Nutzertests / Freigaben
 | Wann | Inhalt | Vorbedingung | Status |
@@ -117,7 +178,10 @@ Bestand 05.12.2026: Ollama 0.40.13, 13 Sprachmodelle plus 3 Embedding-Modelle (n
 | vor M1.2 | SEC-Kontakt (`SEC_CONTACT_EMAIL`) in `.env` | – | erledigt 05.12.2026 (E39) |
 | vor M1.6 | Freigabe: Embedding-Modelle per Ollama-API auf den Ollama-PC laden | – | erledigt 05.12.2026 (3 Modelle geladen) |
 | vor M1.5 | Ollama-PC bereit (eingeschaltet, Dienst läuft, LAN-Zugriff) | – | erledigt 05.12.2026 (Windows-App, Nutzer angemeldet; LAN-Erreichbarkeit laut Nutzer früher getestet) |
+| nach Pause (E65) | Erneute ausdrückliche Startfreigabe Entwicklung/Codex | Codex-Limit zurückgesetzt (10.12.2026 12:43) | offen |
+| vor Erweiterung Universum | Speichermessung und Hochrechnung vorlegen (E09, E61) | M2.10 | offen |
 | nach M2.11 | Frühe Datenansicht ansehen, Rückmeldung (optional, blockiert nicht) | Testlisten-Daten importiert | offen |
 | nach M3.7 | Kennzahlenansicht ansehen, Rückmeldung (optional) | – | offen |
-| M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | offen |
+| Bericht 4 | Speicherstrategie, Planfreigabe, Codex-Option | – | erteilt 06.12.2026 (E61–E66) |
+| M1.7 | Spike-Bericht prüfen, Merge v0.1 nach `main` | volle Suite grün | erteilt 06.12.2026, `main` `8c53a62`, Tag `v0.1` (E56) |
 | M4.9 | Klickbares MVP auf Laptop/Handy testen | volle Suite grün, Checkliste | offen |

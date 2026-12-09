@@ -26,8 +26,13 @@ Gültig ab 05.12.2026. Neuere ausdrückliche Nutzeranweisungen haben Vorrang.
 - TDD gemäß AGENTS.md und 07 verbindlich; Red/Green-Nachweis im Bericht. Volle Suite allein, Ausgabe nach `.local/verify-<stand>/`,
   spätestens bei Meilensteinabschluss und vor Merge nach `main` grün (E27).
 - Git: Integrationsbranch `develop`, je Paket ein Worktree `.local/worktrees/<ID>`, Merge `--no-ff` mit Herkunft; `main` nur an
-  Meilensteinen mit Nutzerfreigabe und Tag. Kein Push, keine erzwungenen Löschungen, keine Secrets/`.env`/`var/` in Git.
+  Meilensteinen mit Nutzerfreigabe und Tag. Push nur durch den Nutzer (Remote `origin`, privates GitHub-Repo), keine
+  erzwungenen Löschungen, keine Secrets/`.env`/`var/` in Git.
 - HANDOFF nach jedem Paket, Review, Blocker, Grundsatzentscheidung; Entscheidungen sofort in 08; Überholtes nach `docs/archiv/`.
 - Sessionwechsel nur per `/handoff` durch den Nutzer. Nach Kompaktierung: HANDOFF und Git abgleichen, laufende Prozesse prüfen,
   fehlende Entscheidungen nachtragen.
 - Berichte als HTML in `.local/berichte/`, im Browser mit Firefox öffnen. Browserautomatisierung nur Firefox.
+- **Vor jedem Bericht (E67):** `git status` aller Worktrees, `git fetch` + Abgleich lokal/`origin` (Branches, Tags),
+  `bash tools/check.sh` auf dem berichteten Stand (volle Suite + Leak-Scan der Historie, Ausgabe `.local/verify-<stand>/`).
+  Jeder Bericht enthält einen Abschnitt „Git und Push“: Stand, Prüfergebnis und Empfehlung, ob ein Push angebracht ist
+  (mit Befehlen); ungeprüfte Pakete nur als Sicherungsbranch, nie als `develop`/`main`.

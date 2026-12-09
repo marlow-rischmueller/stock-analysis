@@ -2,9 +2,9 @@
 
 import hashlib
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -18,12 +18,15 @@ from research.domain import (
     FactKey,
     Filing,
     FinancialFact,
+    HistoryContinuity,
+    IssuerCikLink,
     MissingValue,
     PriceBar,
     PriceBasis,
     Security,
     SourceSnapshot,
     TickerAssignment,
+    validate_issuer_cik_links,
     validate_ticker_assignments,
 )
 
@@ -40,7 +43,12 @@ type StorageModel = (
     | FinancialFact
     | PriceBar
     | CorporateAction
+    | IssuerCikLink
+    | HistoryContinuity
 )
+# Identity entries carry recorded_at (migration 0009); NULL = legacy row, unknown.
+type IdentityModel = TickerAssignment | CompanyLink | IssuerCikLink | HistoryContinuity
+_IDENTITY = (TickerAssignment, CompanyLink, IssuerCikLink, HistoryContinuity)
 
 
 class Repository(Protocol):
@@ -50,8 +58,24 @@ class Repository(Protocol):
     def write_batch(self, models: Iterable[StorageModel]) -> None: ...
     def companies(self) -> tuple[Company, ...]: ...
     def securities(self, company_id: str) -> tuple[Security, ...]: ...
-    def ticker_assignments(self, ticker: str, exchange: str) -> tuple[TickerAssignment, ...]: ...
-    def company_links(self, company_id: str) -> tuple[CompanyLink, ...]: ...
+    def ticker_assignments(
+        self, ticker: str, exchange: str, *, as_of: datetime | None = None
+    ) -> tuple[TickerAssignment, ...]: ...
+    def company_links(
+        self, company_id: str, *, as_of: datetime | None = None
+    ) -> tuple[CompanyLink, ...]: ...
+    def issuer_cik_links(
+        self, issuer_id: str, *, as_of: datetime | None = None
+    ) -> tuple[IssuerCikLink, ...]: ...
+    def issuer_cik_links_for_cik(
+        self, cik: str, *, as_of: datetime | None = None
+    ) -> tuple[IssuerCikLink, ...]: ...
+    def history_continuity(
+        self, issuer_id: str, *, as_of: datetime | None = None
+    ) -> tuple[HistoryContinuity, ...]: ...
+    def identity_recorded_at(
+        self, models: Iterable[IdentityModel]
+    ) -> dict[IdentityModel, datetime | None]: ...
     def snapshots(self) -> tuple[SourceSnapshot, ...]: ...
     def filings(self, cik: str) -> tuple[Filing, ...]: ...
     def facts(self, company_id: str) -> tuple[FinancialFact, ...]: ...
@@ -63,7 +87,19 @@ class Repository(Protocol):
     ) -> tuple[FinancialFact, ...]: ...
     def revisions(self, key: FactKey) -> tuple[FinancialFact, ...]: ...
     def prices(self, security_id: str, *, basis: PriceBasis) -> tuple[PriceBar, ...]: ...
+    def prices_as_of(
+        self, security_id: str, as_of: datetime, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]: ...
+    def price_revisions(
+        self, security_id: str, trading_day: date, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]: ...
     def corporate_actions(self, security_id: str) -> tuple[CorporateAction, ...]: ...
+    def corporate_actions_as_of(
+        self, security_id: str, as_of: datetime
+    ) -> tuple[CorporateAction, ...]: ...
+    def corporate_action_revisions(
+        self, security_id: str, ex_date: date, *, kind: str
+    ) -> tuple[CorporateAction, ...]: ...
 
 
 @dataclass(frozen=True)
@@ -78,11 +114,19 @@ _SPECS: dict[type[BaseModel], _Spec] = {
     Security: _Spec("security", ("id",)),
     TickerAssignment: _Spec("ticker_assignment", ("ticker", "exchange", "valid_from")),
     CompanyLink: _Spec("company_link", ("predecessor_id", "successor_id")),
+    IssuerCikLink: _Spec("issuer_cik_link", ("issuer_id", "valid_from")),
+    HistoryContinuity: _Spec(
+        "history_continuity", ("from_issuer_id", "from_cik", "to_issuer_id", "to_cik")
+    ),
     SourceSnapshot: _Spec("source_snapshot", ("id",)),
     Filing: _Spec("filing", ("accession",)),
     FinancialFact: _Spec("financial_fact", ("record_id",), True),
-    PriceBar: _Spec("price_bar", ("record_id",), True),
-    CorporateAction: _Spec("corporate_action", ("record_id",), True),
+    PriceBar: _Spec(
+        "price_bar", ("security_id", "trading_day", "price_basis", "snapshot_id"), True
+    ),
+    CorporateAction: _Spec(
+        "corporate_action", ("security_id", "kind", "ex_date", "snapshot_id"), True
+    ),
 }
 _TEXT_INTEGERS = {"fiscal_year", "volume", "byte_count", "split_numerator", "split_denominator"}
 
@@ -113,6 +157,9 @@ def _encode(model: StorageModel) -> dict[str, Any]:
             values[column] = value
     if isinstance(model, FinancialFact):
         values.setdefault("missing_reason", None)
+    if isinstance(model, (PriceBar, CorporateAction)):
+        values["snapshot_id"] = model.provenance.snapshot_id
+        values["retrieved_at"] = model.provenance.retrieved_at
     return values
 
 
@@ -129,6 +176,12 @@ def _decode[T: BaseModel](model: type[T], row: tuple[Any, ...]) -> T:
         if values[column] is not None:
             values[column] = int(values[column])
     return model.model_validate(values)
+
+
+def _aware(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("as_of must be timezone-aware")
+    return value.astimezone(UTC)
 
 
 def _decimal_key(value: Decimal) -> str:
@@ -167,7 +220,7 @@ def _content_id(model: StorageModel) -> str:
             "original_field": model.provenance.original_field,
         }
     provenance = payload.get("provenance")
-    if isinstance(provenance, dict):
+    if isinstance(provenance, dict) and not isinstance(model, (PriceBar, CorporateAction)):
         # A new download is evidence for the same fact, not a financial revision.
         provenance.pop("snapshot_id", None)
         provenance.pop("retrieved_at", None)
@@ -185,21 +238,29 @@ def _content_id(model: StorageModel) -> str:
 class DuckDBRepository:
     """Append-only model persistence; no connection or raw query API is exposed."""
 
-    def __init__(self, writer: WriterService) -> None:
+    def __init__(
+        self, writer: WriterService, *, clock: Callable[[], datetime] | None = None
+    ) -> None:
         self._writer = writer
+        self._clock = clock if clock is not None else (lambda: datetime.now(UTC))
 
     def put(self, model: StorageModel) -> None:
         self.write_batch([model])
 
     def write_batch(self, models: Iterable[StorageModel]) -> None:
+        """One transaction; identity entries share one capture time (``recorded_at``)."""
+
         def persist(connection: duckdb.DuckDBPyConnection) -> None:
+            recorded_at = _aware(self._clock())
             for model in models:
-                self._put(connection, model)
+                self._put(connection, model, recorded_at)
 
         self._writer._write(persist)
 
     @staticmethod
-    def _put(connection: duckdb.DuckDBPyConnection, model: StorageModel) -> None:
+    def _put(
+        connection: duckdb.DuckDBPyConnection, model: StorageModel, recorded_at: datetime
+    ) -> None:
         model_type = type(model)
         if model_type not in _SPECS:
             raise StorageError("unsupported storage model")
@@ -215,7 +276,7 @@ class DuckDBRepository:
             [values[column] for column in spec.primary],
         ).fetchone()
         if existing is not None:
-            if spec.content_key or _decode(model_type, existing) == model:
+            if isinstance(model, FinancialFact) or _decode(model_type, existing) == model:
                 return
             raise StorageError("conflicting primary key; existing record is immutable")
         if isinstance(model, TickerAssignment):
@@ -225,6 +286,15 @@ class DuckDBRepository:
                 [model.ticker, model.exchange],
             ).fetchall()
             validate_ticker_assignments([*(_decode(TickerAssignment, row) for row in rows), model])
+        if isinstance(model, IssuerCikLink):
+            rows = connection.execute(
+                f"SELECT {_projection(IssuerCikLink)} FROM issuer_cik_link "
+                "WHERE issuer_id = ? OR cik = ?",
+                [model.issuer_id, model.cik],
+            ).fetchall()
+            validate_issuer_cik_links([*(_decode(IssuerCikLink, row) for row in rows), model])
+        if isinstance(model, _IDENTITY):
+            values["recorded_at"] = recorded_at
         names = ", ".join(f'"{column}"' for column in values)
         placeholders = ", ".join("?" for _ in values)
         connection.execute(
@@ -267,13 +337,90 @@ class DuckDBRepository:
     def securities(self, company_id: str) -> tuple[Security, ...]:
         return self._read(Security, "company_id = ?", [company_id])
 
-    def ticker_assignments(self, ticker: str, exchange: str) -> tuple[TickerAssignment, ...]:
-        return self._read(TickerAssignment, "ticker = ? AND exchange = ?", [ticker, exchange])
-
-    def company_links(self, company_id: str) -> tuple[CompanyLink, ...]:
+    def _read_identity[T: BaseModel](
+        self,
+        model: type[T],
+        where: str,
+        parameters: Sequence[Any],
+        as_of: datetime | None,
+        order: str = "seq",
+    ) -> tuple[T, ...]:
+        """As-of: only rows recorded up to ``as_of`` (inclusive); NULL (legacy) is unknown."""
+        if as_of is None:
+            return self._read(model, where, parameters, order)
         return self._read(
-            CompanyLink, "predecessor_id = ? OR successor_id = ?", [company_id, company_id]
+            model, f"({where}) AND recorded_at <= ?", [*parameters, _aware(as_of)], order
         )
+
+    def ticker_assignments(
+        self, ticker: str, exchange: str, *, as_of: datetime | None = None
+    ) -> tuple[TickerAssignment, ...]:
+        return self._read_identity(
+            TickerAssignment, "ticker = ? AND exchange = ?", [ticker, exchange], as_of
+        )
+
+    def company_links(
+        self, company_id: str, *, as_of: datetime | None = None
+    ) -> tuple[CompanyLink, ...]:
+        return self._read_identity(
+            CompanyLink, "predecessor_id = ? OR successor_id = ?", [company_id, company_id], as_of
+        )
+
+    def issuer_cik_links(
+        self, issuer_id: str, *, as_of: datetime | None = None
+    ) -> tuple[IssuerCikLink, ...]:
+        return self._read_identity(
+            IssuerCikLink, "issuer_id = ?", [issuer_id], as_of, "valid_from, seq"
+        )
+
+    def issuer_cik_links_for_cik(
+        self, cik: str, *, as_of: datetime | None = None
+    ) -> tuple[IssuerCikLink, ...]:
+        # Same zero padding as the Cik contract type; no other normalization.
+        return self._read_identity(
+            IssuerCikLink, "cik = ?", [str(cik).zfill(10)], as_of, "valid_from, issuer_id, seq"
+        )
+
+    def history_continuity(
+        self, issuer_id: str, *, as_of: datetime | None = None
+    ) -> tuple[HistoryContinuity, ...]:
+        return self._read_identity(
+            HistoryContinuity,
+            "from_issuer_id = ? OR to_issuer_id = ?",
+            [issuer_id, issuer_id],
+            as_of,
+        )
+
+    def identity_recorded_at(
+        self, models: Iterable[IdentityModel]
+    ) -> dict[IdentityModel, datetime | None]:
+        """Capture time (UTC) per stored entry; None = legacy row (unknown).
+
+        Entries not stored with exactly this content are omitted (unknown to the store).
+        """
+        result: dict[IdentityModel, datetime | None] = {}
+        try:
+            with self._writer._cursor() as cursor:
+                for model in models:
+                    if not isinstance(model, _IDENTITY):
+                        raise StorageError("unsupported identity model")
+                    spec = _SPECS[type(model)]
+                    values = _encode(model)
+                    where = " AND ".join(f'"{column}" = ?' for column in spec.primary)
+                    row = cursor.execute(
+                        f"SELECT recorded_at, {_projection(type(model))} FROM {spec.table} "
+                        f"WHERE {where}",
+                        [values[column] for column in spec.primary],
+                    ).fetchone()
+                    if row is not None and _decode(type(model), row[1:]) == model:
+                        result[model] = None if row[0] is None else row[0].astimezone(UTC)
+        except StorageError:
+            raise
+        except Exception:
+            pass
+        else:
+            return result
+        raise StorageError("storage read failed")
 
     def snapshots(self) -> tuple[SourceSnapshot, ...]:
         return self._read(SourceSnapshot)
@@ -327,8 +474,74 @@ class DuckDBRepository:
         )
 
     def prices(self, security_id: str, *, basis: PriceBasis) -> tuple[PriceBar, ...]:
-        basis = PriceBasis(basis)
-        return self._read(PriceBar, "security_id = ? AND price_basis = ?", [security_id, basis])
+        return self._latest_observations(PriceBar, security_id, basis=PriceBasis(basis))
+
+    def prices_as_of(
+        self, security_id: str, as_of: datetime, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]:
+        return self._latest_observations(
+            PriceBar, security_id, basis=PriceBasis(basis), as_of=as_of
+        )
+
+    def price_revisions(
+        self, security_id: str, trading_day: date, *, basis: PriceBasis
+    ) -> tuple[PriceBar, ...]:
+        return self._read(
+            PriceBar,
+            "security_id = ? AND trading_day = ? AND price_basis = ?",
+            [security_id, trading_day, PriceBasis(basis)],
+            "retrieved_at, seq",
+        )
 
     def corporate_actions(self, security_id: str) -> tuple[CorporateAction, ...]:
-        return self._read(CorporateAction, "security_id = ?", [security_id])
+        return self._latest_observations(CorporateAction, security_id)
+
+    def corporate_actions_as_of(
+        self, security_id: str, as_of: datetime
+    ) -> tuple[CorporateAction, ...]:
+        return self._latest_observations(CorporateAction, security_id, as_of=as_of)
+
+    def corporate_action_revisions(
+        self, security_id: str, ex_date: date, *, kind: str
+    ) -> tuple[CorporateAction, ...]:
+        return self._read(
+            CorporateAction,
+            "security_id = ? AND ex_date = ? AND kind = ?",
+            [security_id, ex_date, kind],
+            "retrieved_at, seq",
+        )
+
+    def _latest_observations[T: (PriceBar, CorporateAction)](
+        self,
+        model: type[T],
+        security_id: str,
+        *,
+        basis: PriceBasis | None = None,
+        as_of: datetime | None = None,
+    ) -> tuple[T, ...]:
+        parameters: list[Any] = [security_id]
+        where = "security_id = ?"
+        partition = "security_id, kind, ex_date"
+        if model is PriceBar:
+            partition = "security_id, trading_day, price_basis"
+            where += " AND price_basis = ?"
+            parameters.append(basis)
+        if as_of is not None:
+            if as_of.tzinfo is None or as_of.utcoffset() is None:
+                raise ValueError("as_of must be timezone-aware")
+            where += " AND retrieved_at <= ?"
+            parameters.append(as_of.astimezone(UTC))
+        return self._query(
+            model,
+            f"""
+            WITH visible AS (
+                SELECT *, MIN(seq) OVER (PARTITION BY {partition}) AS first_visible,
+                    ROW_NUMBER() OVER (PARTITION BY {partition}
+                        ORDER BY retrieved_at DESC, seq DESC) AS winner
+                FROM {_SPECS[model].table} WHERE {where}
+            )
+            SELECT {_projection(model)} FROM visible
+            WHERE winner = 1 ORDER BY first_visible
+            """,
+            parameters,
+        )

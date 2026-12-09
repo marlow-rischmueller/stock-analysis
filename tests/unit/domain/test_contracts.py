@@ -468,14 +468,14 @@ def test_all_models_frozen_forbid_extra_and_round_trip():
 
 
 def test_schema_snapshots_and_cli(tmp_path):
-    assert CONTRACT_VERSION == "1.0.0"
+    assert CONTRACT_VERSION == "1.2.0"
     checked_in = Path(__file__).resolve().parents[3] / "src/research/domain/schemas"
     export_schemas(tmp_path)
     assert {p.stem for p in tmp_path.glob("*.json")} == {model.__name__ for model in MODELS}
     for model in MODELS:
         actual = json.loads((tmp_path / f"{model.__name__}.json").read_text(encoding="utf-8"))
         assert actual == json.loads((checked_in / f"{model.__name__}.json").read_text("utf-8"))
-        assert actual["x-contract-version"] == "1.0.0"
+        assert actual["x-contract-version"] == "1.2.0"
         assert actual["additionalProperties"] is False
     result = subprocess.run(
         [sys.executable, "-m", "research.domain.schema", "--out", str(tmp_path / "cli")],

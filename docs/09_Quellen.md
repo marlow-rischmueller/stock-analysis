@@ -28,3 +28,6 @@ Weitere Kandidaten (noch praktisch zu prüfen): https://filings.xbrl.org/ ; http
 - https://fastapi.tiangolo.com/tutorial/
 - https://docs.streamlit.io/get-started
 - https://docs.streamlit.io/develop/concepts/architecture/architecture
+
+## Referenzprojekte (E66)
+- https://github.com/ZhuLinsen/daily_stock_analysis – MIT, gesichtet Commit `c70a4a5` (06.12.2026); Auswertung und Übernahmeregister in `15_Referenzprojekte.md`.

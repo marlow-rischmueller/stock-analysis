@@ -6,8 +6,24 @@ Nur verifizierte Werte. Status je Zahl: `NOT_RUN` · `SIMULIERT` (Fixtures/Mocks
 ## Tests
 | Prüfung | Stand | Ergebnis | Status | Beleg |
 |---|---|---|---|---|
-| volle Suite (`tools/check.sh`) | develop 56e9fc0 | 219 passed, 1 skipped (Symlink-Recht), Ruff/mypy grün, Historien-Scan 0 | SIMULIERT (Fixtures) | Manager-Lauf außerhalb Sandbox 05.12.2026 |
-| Hook-Tests `.claude/hooks/tests` | develop 2fcc4b2 | 40 OK | SIMULIERT | Manager-Lauf 05.12.2026 |
+| volle Suite (`tools/check.sh`) | develop 032c98e | 606 passed, 1 skipped (Symlink-Recht), 1 abgewählt (Live), Ruff/mypy grün | SIMULIERT (Fixtures) | Manager-Lauf außerhalb Sandbox 06.12.2026, `.local/verify-032c98e` |
+| volle Suite nach Ausnahmefenster E68 (Pakete durch Claude-Subagenten statt Codex) | develop 0eaa1c6 | 749 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Coverage 94 %, Historien-Leak-Scan (echte `.env`) ohne Fund, 111 s | SIMULIERT (Fixtures) | Manager-Lauf 07.12.2026, `.local/verify-0eaa1c6` |
+| volle Suite nach Merge M2.18a/a2 (Fenster E79, Claude-Subagenten statt Codex) | develop 22b9d28 | 1123 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Coverage 94 %, 114 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-22b9d28` |
+| volle Suite nach Merge M2.14b2d (Fenster E79) | develop 375f119 | 1187 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Coverage 94 %, 140 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-375f119` |
+| volle Suite nach Merge M2.14b2a2 (Fenster E79) | develop fcb3e25 | 1264 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 144 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-fcb3e25` |
+| volle Suite nach Merge M2.18b (Fenster E79) | develop f6413ff | 1288 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 154 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-f6413ff` |
+| volle Suite nach Merge M2.18c (Fenster E79) | develop a4ff296 | 1435 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 160 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-a4ff296` |
+| volle Suite nach Merge M2.8 (Fenster E97) | develop 709c2c7 | 1503 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 175 s | SIMULIERT (Fixtures) | Manager-Lauf 08.12.2026, `.local/verify-709c2c7` |
+| volle Suite nach Merge M2.15a2 (Fenster E97) | develop e19e052 | 1593 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 178 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-e19e052` |
+| volle Suite nach Merge M2.14b2b (Fenster E97) | develop 8475808 | 1624 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 182 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-8475808` |
+| volle Suite nach Merge M2.15b1 (Fenster E97) | develop 99a9ea6 | 1674 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 196 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-99a9ea6` |
+| volle Suite nach PC-Neustart (Fenster E97) | develop dbf04dc | 1674 passed (1. Lauf durch Windows-Anwendungssteuerung blockiert, E106), Leak-Scan ohne Fund | SIMULIERT (Fixtures) | `.local/verify-dbf04dc` |
+| volle Suite nach Merge M2.14b2f (Fenster E97) | develop 66fa3ba | 1693 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Coverage 95 %, 226 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-66fa3ba` |
+| volle Suite nach Merge M2.11a/a2 (Fenster E97) | develop 44b6b01 | 1812 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, 204 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-44b6b01` |
+| volle Suite nach Merge M2.19 (Fenster E97) | develop 9e68659 | 1877 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Abdeckung 93 %, 286 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-9e68659` |
+| volle Suite nach Merge M2.11b (Fenster E97), Basis main-Merge v0.2.0-alpha.1 | develop 5cc53b5 | 1980 passed, 1 skipped, 1 abgewählt, Ruff/mypy grün, Abdeckung 92 %, Historien-Leak-Scan ohne Fund, 280 s | SIMULIERT (Fixtures) | Manager-Lauf 09.12.2026, `.local/verify-5cc53b5` |
+| M2.18 (geparkt, nicht gemergt) | `feature/M2.18-ir-followup` 2b013f2 | 826 passed laut Implementierungsbericht; 2 Reviews ohne Freigabe (E76) | SIMULIERT, ungeprüft | `.local/reviews/M2.18-*.out` |
+| Hook-Tests `.claude/hooks/tests` | W0.6 (05.12.2026) | 41 OK | SIMULIERT | Manager-Lauf 05.12.2026 (HANDOFF) |
 | Leak-Scan mit echter `.env` | develop 2fcc4b2 | Git-Historie 0, `.local/reviews|prompts|berichte` 0; Gegenprobe `.local/claude-handoffs` 1 erwarteter Fund | LIVE | `tools/secret-guard.sh scan`, Wert nie ausgegeben |
 
 ## Spikes v0.1

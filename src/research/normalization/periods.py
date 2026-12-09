@@ -50,7 +50,9 @@ def _year_label(end: date, config: NormalizationConfig) -> int:
     return end.year - (end.month == 1 and end.day <= config.fiscal_year_january_cutoff_day)
 
 
-def _anniversary(day: date, year: int, weekly: bool) -> date:
+def anniversary(day: date, year: int, weekly: bool) -> date:
+    """Same fiscal date in ``year``: month end stays month end; 52/53-week years use the
+    nearest same weekday (within +-3 days)."""
     last = calendar.monthrange(year, day.month)[1]
     month_end = day.day == calendar.monthrange(day.year, day.month)[1]
     target = date(year, day.month, last if month_end and not weekly else min(day.day, last))
@@ -58,6 +60,9 @@ def _anniversary(day: date, year: int, weekly: bool) -> date:
         delta = (day.weekday() - target.weekday() + 3) % 7 - 3
         target += timedelta(days=delta)
     return target
+
+
+_anniversary = anniversary  # pre-M2.17 private name, kept for compatibility
 
 
 def fiscal_calendar(
@@ -124,13 +129,13 @@ def fiscal_calendar(
                 continue
             if delta == 1:
                 start = span.end + timedelta(days=1)
-                end = _anniversary(span.end, year, weekly)
+                end = anniversary(span.end, year, weekly)
             elif delta == -1:
                 end = span.start - timedelta(days=1)
-                start = _anniversary(end, year - 1, weekly) + timedelta(days=1)
+                start = anniversary(end, year - 1, weekly) + timedelta(days=1)
             else:
-                end = _anniversary(span.end, year, weekly)
-                start = _anniversary(span.end, year - 1, weekly) + timedelta(days=1)
+                end = anniversary(span.end, year, weekly)
+                start = anniversary(span.end, year - 1, weekly) + timedelta(days=1)
             label = _year_label(end, config)
             if label in known_years or any(
                 other.start <= end and start <= other.end for other in (*observed, *blocked)

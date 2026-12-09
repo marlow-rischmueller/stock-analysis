@@ -33,9 +33,18 @@ def test_fresh_migration_and_reopen_idempotence(tmp_path):
             rows = db.execute(
                 "SELECT version, name, checksum, applied_at FROM schema_migrations"
             ).fetchall()
-            assert len(rows) == 1
+            assert len(rows) == 9
             assert rows[0][0] == 1
             assert rows[0][1].startswith("0001_")
+            assert rows[1][0] == 2
+            assert rows[1][1].startswith("0002_")
+            assert rows[2][0:2] == (3, "0003_jobs.sql")
+            assert rows[3][0:2] == (4, "0004_job_columns.sql")
+            assert rows[4][0:2] == (5, "0005_issuer_identity.sql")
+            assert rows[5][0:2] == (6, "0006_ir_registry.sql")
+            assert rows[6][0:2] == (7, "0007_company_link_events.sql")
+            assert rows[7][0:2] == (8, "0008_share_classes.sql")
+            assert rows[8][0:2] == (9, "0009_identity_recorded_at.sql")
             assert len(rows[0][2]) == 64
             assert rows[0][3].utcoffset().total_seconds() == 0
             tables = {row[0] for row in db.execute("SHOW TABLES").fetchall()}

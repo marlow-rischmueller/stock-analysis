@@ -67,7 +67,7 @@
       ],
       "title": "Provenance",
       "type": "object",
-      "x-contract-version": "1.0.0"
+      "x-contract-version": "1.2.0"
     },
     "Provider": {
       "enum": [
@@ -180,5 +180,5 @@
   ],
   "title": "PriceBar",
   "type": "object",
-  "x-contract-version": "1.0.0"
+  "x-contract-version": "1.2.0"
 }

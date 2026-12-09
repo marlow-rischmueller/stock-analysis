@@ -63,7 +63,7 @@ class MetricMapping(NormalizationModel):
 
 
 class Mapping(NormalizationModel):
-    version: Literal["1.0.0"]
+    version: Literal["1.0.0", "1.1.0"]
     sources: tuple[Text, ...]
     metrics: tuple[MetricMapping, ...]
 

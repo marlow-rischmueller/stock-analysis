@@ -1,0 +1,16 @@
+{
+  "balanced": {"assets": "1000", "liabilities": "600", "equity_including_noncontrolling": "400", "status": "passed"},
+  "below": {"assets": "1000", "liabilities": "604.99", "equity_including_noncontrolling": "400", "status": "passed"},
+  "boundary": {"assets": "1000", "liabilities": "605", "equity_including_noncontrolling": "400", "status": "passed"},
+  "above": {"assets": "1000", "liabilities": "605.01", "equity_including_noncontrolling": "400", "status": "failed"},
+  "annual_quarters": {"quarters": ["10", "20", "30", "40"], "fy": "120", "difference": "20"},
+  "outlier": {"previous": "10", "current": "101"},
+  "shares": {"previous": "100", "current": "200", "split_numerator": 2},
+  "secondary": {"official": "100", "other": "110", "difference": "10"},
+  "negative": {"revenue": "-1", "capex": "-8", "revenue_severity": "critical", "capex_severity": "warning"},
+  "circular": {"assets": "1000", "liabilities": "600", "equity_including_noncontrolling": "400", "formula": "assets - equity_including_noncontrolling", "status": "not_assessable"},
+  "missing_critical": {"metric": "capex", "status": "not_reported", "blocked": true},
+  "bank": {"metric": "capex", "status": "not_applicable", "blocked": false, "hint": "sector_model"},
+  "not_comparable": {"official": "100", "other": "110", "definition": "Net vs gross", "status": "not_comparable"},
+  "indicator": {"completeness": "100", "sources": "100", "freshness": null, "reconciliation": null, "history": "10", "score": "86.15384615384615384615384615", "coverage": "65"}
+}
