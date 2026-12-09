@@ -226,7 +226,8 @@ Je Stichtag (`instant`) eines `ok`-Ergebnisses:
 - klassenloser Wert vorhanden: **nie addiert**. `|reported − economic| <= economic ×
   share_class_tolerance` (inklusiv, Standard 0,005) → berichteter Wert bleibt
   (`reported_within_tolerance`). Darüber: entspricht der berichtete Wert exakt der Stückzahl
-  genau einer von mehreren Klassen (erkennbar nur eine Klasse), ersetzt der Klassenwert ihn
+  genau einer von mehreren Klassen **aus demselben Filing** (Accession des berichteten Fakts =
+`economic.accession`, fix-1; erkennbar nur eine Klasse), ersetzt der Klassenwert ihn
   (`applied_single_class_reported`); sonst bleibt er sichtbar und die Qualität sperrt
   (`blocked_mismatch`).
 - verschiedene Klassenwerte zum selben Stichtag → `conflict`, nichts angewandt; identische
@@ -238,4 +239,6 @@ ist das Ergebnis bis auf die Versionsnummer unverändert. Toleranz 0,5 %: gleich
 Rundungs-/Abgrenzungstoleranz wie `balance_tolerance`/`quarter_tolerance` der Qualität (M2.6,
 03 Qualität); konfigurierbar 0–1. Versionssprung 1.0.0 → 1.1.0 (Minor): neue optionale Felder
 und Methode; 1.0.0 bleibt lesbar. Grenze: die CIK des Klassenergebnisses wird nicht gegen die
-Firma geprüft (Aufrufer verantwortet die Zuordnung).
+Firma geprüft (Aufrufer verantwortet die Zuordnung). Der Extraktionsvertrag enthält keinen
+`document_sha256` des gezählten Dokuments; Belege des Klassenwerts (Accession, Fakt-IDs,
+Belegobjekte mit Hash) stehen in `share_classes`.

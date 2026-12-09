@@ -312,7 +312,16 @@ belegter Wert ist. Fehlt er, ergänzen `not_assessable`-Ergebnisse (und Konflikt
 maßgeblichen Stichtag) eigene Sperrgründe `share_classes <statuscode> [...]: <Grund>`. Ein
 `blocked_mismatch` oder Konflikt am Stichtag des maßgeblichen Inputs sperrt
 (`share_classes shares_class_mismatch`); ältere Abweichungen sperren aktuelle Werte nicht.
+Meldet das Klassendokument mehrere Klassen (`class_members` bzw. Klassen-Inputs) und ist das
+Ergebnis `not_assessable` oder ein Konflikt, sperrt auch ein **vorhandener** klassenloser
+Wert (`share_classes <statuscode>`, fix-1): er deckt bei BRK/V/F nachweislich oft nur eine
+Klasse ab (BRK dei 2010 = nur Klasse A). Das gilt auch, wenn das Klassendokument älter ist;
+Sperrgrund und Befund `shares_from_classes` (warning/failed) nennen beide Stichtage
+(`class_document_instant`, `reported_instant`). Einklassige Ergebnisse (ohne
+Klassendimension) sperren einen vorhandenen Wert nicht. Identische Sperrgründe werden
+dedupliziert.
 Quellenkomponente: Klassenwerte zählen als `sec` (Filing-iXBRL), manuell bestätigte
-Zuordnung/Verhältnisse (E80) ergänzen `manual`. Grenze: liegt ein aktueller klassenloser
-companyfacts-Wert vor und ist das Klassenergebnis `not_assessable` (ohne Stichtag), sperrt das
-nicht. Versionssprung 1.4.0 → 1.5.0 (Minor): neue Befundarten und Sperrgründe.
+Zuordnung/Verhältnisse (E80) ergänzen `manual`. Klassenwerte haben keine `inputs`
+(FinancialFacts), daher keine `provenance` im Befund; ihre Belege stehen in `measured` und
+`share_classes`. Der Extraktionsvertrag hat keinen `document_sha256` des gezählten Dokuments
+(Anker: Accession + Fakt-IDs); Hashes gibt es nur für die Belege von Zuordnung/Verhältnis. Versionssprung 1.4.0 → 1.5.0 (Minor): neue Befundarten und Sperrgründe.

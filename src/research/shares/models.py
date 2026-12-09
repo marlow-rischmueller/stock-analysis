@@ -237,6 +237,10 @@ class EconomicShareCount(SharesModel):
     accession: Accession | None = None
     concept: Text | None = None
     sources: tuple[ShareEvidence, ...] = ()
+    # M2.15b2 fix-1: class members of the counted document (empty = no class dimension) and
+    # its latest reported date; also for not_assessable results (explains a class lock).
+    class_members: tuple[Text, ...] = ()
+    document_instant: date | None = None
 
     @model_validator(mode="after")
     def validate_status(self) -> Self:

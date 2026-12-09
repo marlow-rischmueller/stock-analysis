@@ -894,10 +894,11 @@ def evaluate(
             if latest is None or latest.status == "not_reported":
                 blocking.append(f"{module}: {metric} not_reported [{period.model_dump_json()}]")
             if metric == SHARES_METRIC:
-                blocking.extend(
-                    f"{module}: {metric} {text}"
-                    for text in _share_class_blocking(result.share_class_checks, latest, period)
+                class_reasons, class_findings = _share_class_blocking(
+                    result.share_class_checks, latest, period
                 )
+                blocking.extend(f"{module}: {metric} {text}" for text in class_reasons)
+                findings.extend(class_findings)
             if any(
                 f.severity == "critical"
                 and f.status == "failed"
@@ -1248,15 +1249,35 @@ def _share_class_findings(
     return findings
 
 
+def _multi_class(check: ShareClassCheck) -> bool:
+    """The class document reports a class dimension (not the single-class case)."""
+    economic = check.economic
+    return bool(economic.class_members) or any(
+        item.class_member is not None for item in economic.inputs
+    )
+
+
 def _share_class_blocking(
     checks: tuple[ShareClassCheck, ...], latest: NormalizedValue | None, period: Period
-) -> list[str]:
-    """Lock reasons: an unusable class result explains a missing share count; a mismatch or
-    conflict at the instant of the selected share count blocks it."""
+) -> tuple[list[str], list[Finding]]:
+    """Lock reasons (deduplicated) and the findings explaining class locks.
+
+    An unusable class result explains a missing share count; a mismatch or conflict at the
+    instant of the selected share count blocks it. If the document reports several classes
+    and the class result is unusable (not assessable or conflicting), a present classless
+    value is never valued: it often covers one class only (BRK, V, F; fix-1 B1), even if the
+    class document is older than that value."""
     missing = latest is None or latest.value is None
-    reasons = []
+    classless = latest is not None and latest.value is not None and latest.share_classes is None
+    reasons: list[str] = []
+    findings: list[Finding] = []
     for check in checks:
         instant = check.economic.instant
+        code = (
+            "shares_class_mismatch"
+            if check.outcome == "blocked_mismatch"
+            else check.economic.reason_code or check.outcome
+        )
         relevant = (
             check.outcome == "not_assessable"
             and missing
@@ -1270,12 +1291,39 @@ def _share_class_blocking(
             and instant == period.end
         )
         if relevant:
-            code = (
-                "shares_class_mismatch"
-                if check.outcome == "blocked_mismatch"
-                else check.economic.reason_code or check.outcome
-            )
             reasons.append(
                 f"share_classes {code} [{_class_period(check).model_dump_json()}]: {check.reason}"
             )
-    return reasons
+        elif check.outcome in {"not_assessable", "conflict"} and classless and _multi_class(check):
+            assert latest is not None
+            document = check.economic.document_instant or instant
+            dates = (
+                f"Stichtag Klassendokument {document.isoformat() if document else 'unbekannt'}, "
+                f"klassenloser Wert {period.end.isoformat() if period.end else 'unbekannt'}"
+            )
+            reasons.append(
+                f"share_classes {code} [{period.model_dump_json()}]: mehrere Klassen "
+                f"({', '.join(check.economic.class_members)}) ohne verwendbare Klassensumme; "
+                f"{dates}; klassenloser Wert deckt möglicherweise nur eine Klasse ab"
+            )
+            findings.append(
+                _finding(
+                    "shares_from_classes",
+                    (latest,),
+                    "Klassenloser Aktienwert gesperrt: mehrere Klassen ohne verwendbare "
+                    f"Klassensumme ({check.reason}); {dates}.",
+                    metric=SHARES_METRIC,
+                    period=period,
+                    severity="warning",
+                    status="failed",
+                    measured=(
+                        ("outcome", check.outcome),
+                        ("reason_code", check.economic.reason_code),
+                        ("class_document_instant", document.isoformat() if document else None),
+                        ("reported_instant", period.end.isoformat() if period.end else None),
+                        ("class_members", ", ".join(check.economic.class_members) or None),
+                        ("accession", check.economic.accession),
+                    ),
+                )
+            )
+    return list(dict.fromkeys(reasons)), list({f.model_dump_json(): f for f in findings}.values())

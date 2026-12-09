@@ -743,7 +743,8 @@ def _share_classes(
 
     No classless value at the instant -> class value applied. A classless value within the
     tolerance stays (reported has precedence); beyond it the class value replaces it only if
-    the classless value equals exactly one class count (it recognisably covers one class),
+    the classless value equals exactly one class count of the same filing (accession; it
+    recognisably covers one class),
     otherwise nothing is replaced and the check blocks. Different class values for one
     instant -> conflict, nothing applied. Not assessable results only explain."""
     tolerance = config.share_class_tolerance
@@ -826,7 +827,10 @@ def _share_classes(
             )
             continue
         matching = [i for i in economic.inputs if i.count == reported.value]
-        if len(economic.inputs) > 1 and len(matching) == 1:
+        same_filing = bool(reported.inputs) and all(
+            f.accession == economic.accession for f in reported.inputs
+        )
+        if len(economic.inputs) > 1 and len(matching) == 1 and same_filing:
             current[period] = derived
             checks.append(
                 ShareClassCheck(

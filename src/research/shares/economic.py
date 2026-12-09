@@ -79,7 +79,7 @@ def economic_share_count(
                 "nicht gerundet",
                 day,
                 base_security_id,
-                counts.accession,
+                counts,
             )
 
 
@@ -88,7 +88,7 @@ def _not_assessable(
     reason: str,
     day: date,
     base_security_id: str,
-    accession: str | None = None,
+    counts: ShareCountExtraction | None = None,
 ) -> EconomicShareCount:
     return EconomicShareCount(
         status="not_assessable",
@@ -101,8 +101,22 @@ def _not_assessable(
         evidence=(),
         reason_code=code,
         reason=reason,
-        accession=accession,
+        accession=counts.accession if counts else None,
+        class_members=_class_members(counts) if counts else (),
+        document_instant=_document_instant(counts) if counts else None,
     )
+
+
+def _class_members(counts: ShareCountExtraction) -> tuple[str, ...]:
+    """Class members of the document (dimension present), in document order."""
+    return tuple(dict.fromkeys(m for m in counts.class_members if m is not None))
+
+
+def _document_instant(counts: ShareCountExtraction) -> date | None:
+    """Latest reported date of the document (counts, conflicts, skipped facts)."""
+    dates = [c.instant for c in counts.counts] + [c.instant for c in counts.conflicts]
+    dates += [s.instant for s in counts.skipped if s.instant is not None]
+    return max(dates, default=None)
 
 
 def _economic(
@@ -169,7 +183,7 @@ def _economic(
                     "Gültig zugeordnete Klassen fehlen im Dokument: " + ", ".join(unmatched),
                 )
     except _NotAssessable as error:
-        return _not_assessable(error.code, error.reason, day, base_security_id, counts.accession)
+        return _not_assessable(error.code, error.reason, day, base_security_id, counts)
     total = sum((item.product for item in inputs), Decimal(0))
     terms = " + ".join(f"{item.count} × {item.ratio}" for item in inputs)
     if single:
@@ -189,6 +203,8 @@ def _economic(
         warnings=_total_warnings(counts, selected, instant),
         accession=counts.accession,
         concept=selected[0].concept,
+        class_members=_class_members(counts),
+        document_instant=_document_instant(counts),
         sources=tuple({source.model_dump_json(): source for source in sources}.values()),
     )
 
