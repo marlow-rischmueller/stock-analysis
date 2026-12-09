@@ -21,6 +21,10 @@ spikes = [
     "pymupdf==2.2",
     "pdfplumber==0.11.11",
 ]
+ui = [
+    "httpx==0.29.0",
+    "streamlit==1.68.0",
+]
 dev = [
     "httpx==0.29.0",
     "pytest==9.2.0",
