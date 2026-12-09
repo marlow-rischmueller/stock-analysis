@@ -19,6 +19,13 @@ DEFAULT_API_URL = "http://127.0.0.1:8000"
 PAGES = ("Status", "Firmen", "Fakten", "IR-Quellen", "Kurse", "Datenqualität", "Jobs")
 IR_MODES = ("as_known_at", "as_valid_on")
 MISSING = "–"
+SECURITY_NOTES = {
+    "no_security": "Kein Wertpapier vorhanden",
+    "multiple_securities": "Mehrere Wertpapiere vorhanden, keines eindeutig gewählt",
+}
+QUALITY_NOTES = {
+    "no_cik_section_at_as_of": "Kein CIK-Abschnitt zum Stichtag, keine Qualitätsbewertung möglich",
+}
 
 
 class Client(Protocol):
@@ -299,7 +306,15 @@ def page_prices(client: Client, company_id: str) -> None:
 def _period(period: JsonObject) -> str:
     start, end = _text(period.get("start")), _text(period.get("end"))
     span = f"{start} bis {end}" if start else end
-    return f"{_text(period.get('kind'))} {span}".strip()
+    extras = []
+    if period.get("fiscal_year") is not None:
+        extras.append(f"GJ {_text(period.get('fiscal_year'))}")
+    if period.get("quarter") is not None:
+        extras.append(f"Q{_text(period.get('quarter'))}")
+    if period.get("calendar_issue"):
+        extras.append(f"Kalender: {_text(period.get('calendar_issue'))}")
+    suffix = f" ({', '.join(extras)})" if extras else ""
+    return f"{_text(period.get('kind'))} {span}{suffix}".strip()
 
 
 def _measured(values: list[JsonObject]) -> str:
@@ -322,6 +337,7 @@ def finding_rows(findings: list[JsonObject]) -> list[dict[str, str]]:
             "Status": _text(f.get("status")),
             "Metrik": _text(f.get("metric")),
             "Periode": _period(f.get("period") or {}),
+            "Betroffene Perioden": "; ".join(_period(p) for p in f.get("affected_periods") or []),
             "Messwerte": _measured(list(f.get("measured") or [])),
             "Toleranz": _shown(f.get("tolerance")),
             "Text": _text(f.get("reason")),
@@ -345,8 +361,9 @@ def page_quality(client: Client, company_id: str) -> None:
     st.write(f"Identitätsbasis: {_text(data.get('identity_basis'))}")
     if data.get("lookback_risk"):
         st.warning(
-            "Lookback-Risiko: Die Identitätsdaten sind nicht stichtagsfest; "
-            "spätere Erfassungen können den Stichtag rückwirkend verändern."
+            "Lookback-Risiko: Verwendete Identitätseinträge ohne Erfassungszeit wurden über "
+            "ihre fachliche Gültigkeit genähert; das Ergebnis ist zum Stichtag nicht sicher "
+            "reproduzierbar."
         )
     unknown = list(data.get("recorded_unknown") or [])
     if unknown:
@@ -354,7 +371,10 @@ def page_quality(client: Client, company_id: str) -> None:
             f"{_text(u.get('kind'))}:{'/'.join(str(k) for k in u.get('key') or [])}"
             for u in unknown
         )
-        st.warning(f"Erfasst, aber unbekannt zum Stichtag: {refs}")
+        st.warning(
+            "Verwendet, Erfassungszeit unbekannt (Näherung über fachliche Gültigkeit; "
+            f"evtl. erst nach dem Stichtag erfasst): {refs}"
+        )
     series = list(data.get("series") or [])
     if series:
         _table(
@@ -376,16 +396,26 @@ def page_quality(client: Client, company_id: str) -> None:
         f"Kursbasis {_text(data.get('price_basis'))}, Kurse {_text(data.get('price_count'))}, "
         f"Kursereignisse {_text(data.get('action_count'))}"
     )
-    for note in (data.get("security_note"), data.get("schedule_note")):
-        if note:
-            st.info(_text(note))
+    security_note = data.get("security_note")
+    if security_note:
+        code = _text(security_note)
+        st.info(f"{SECURITY_NOTES.get(code, 'Hinweis zum Wertpapier')} ({code})")
+    schedule_note = data.get("schedule_note")
+    if schedule_note:
+        st.info(f"Einreichungsplan nicht bewertbar ({_text(schedule_note)})")
     quality = data.get("quality")
     if not quality:
-        st.info(_text(data.get("quality_note")) or "Keine Qualitätsbewertung verfügbar.")
+        code = _text(data.get("quality_note"))
+        if code:
+            st.info(f"{QUALITY_NOTES.get(code, 'Keine Qualitätsbewertung verfügbar')} ({code})")
+        else:
+            st.info("Keine Qualitätsbewertung verfügbar.")
         return
     st.subheader("Bewertungssperre")
     if quality.get("valuation_blocked"):
-        reasons = "; ".join(str(r) for r in quality.get("blocking_reasons") or [])
+        reasons = "; ".join(str(r) for r in quality.get("blocking_reasons") or []) or (
+            "keine angegeben"
+        )
         st.error(f"Bewertungssperre aktiv. Gründe: {reasons}")
     else:
         st.success("Keine Bewertungssperre.")
