@@ -1251,20 +1251,29 @@ def _share_class_findings(
 
 
 def _multi_class(economic: EconomicShareCount) -> bool:
-    """The class result belongs to a multi-class company (M2.15b2b, E116).
+    """The class result belongs to a multi-class company (M2.15b2b, E116; closed in fix-1).
 
-    Several class members (document or class inputs) -> multi-class. One member, inputs
-    without dimension or a known document without classes -> single-class. ``no_count``
-    without document = no class result. Missing class information otherwise (e.g. older
-    versions or an ambiguous result without fields) is treated as multi-class."""
+    Single-class only if the result explicitly counts at most one class of a known document
+    (accession) without skipped class-like facts and is not ``no_count``, ``ambiguous`` or
+    ``skipped_class_fact``. ``no_count`` without accession and document date = no class result
+    (also False). Everything else - several members, skipped class-like facts, no_count with
+    document, ambiguous, missing information - is treated as multi-class."""
     members = set(economic.class_members) | {
         item.class_member for item in economic.inputs if item.class_member is not None
     }
-    if len(members) >= 2:
-        return True
-    if members or economic.inputs or economic.reason_code == "no_count":
+    if (
+        economic.reason_code == "no_count"
+        and economic.accession is None
+        and economic.document_instant is None
+    ):
         return False
-    return economic.accession is None and economic.document_instant is None
+    single = (
+        economic.accession is not None
+        and len(members) <= 1
+        and not economic.class_like_skipped
+        and economic.reason_code not in {"no_count", "ambiguous", "skipped_class_fact"}
+    )
+    return not single
 
 
 def _class_date(economic: EconomicShareCount) -> date | None:

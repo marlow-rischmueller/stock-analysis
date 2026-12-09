@@ -314,10 +314,13 @@ maßgeblichen Stichtag) eigene Sperrgründe `share_classes <statuscode> [...]: <
 (`share_classes shares_class_mismatch`); ältere Abweichungen sperren aktuelle Werte nicht.
 **Positivregel für mehrklassige Firmen (M2.15b2b, E116):** Maßgeblich ist das jüngste
 Klassenergebnis (größter `day`, dann Stichtag des Klassendokuments `document_instant` bzw.
-`instant`), gleich welcher Status. Es ist mehrklassig bei ≥ 2 Klassen-Membern (`class_members`
-oder Klassen-Inputs); ein Member, Inputs ohne Dimension oder ein bekanntes Dokument ohne
-Klassen sind einklassig; `no_count` ohne Dokument gilt als „kein Klassenergebnis“; fehlende
-Angaben sonst (ältere Versionen, `ambiguous` ohne Felder) gelten als mehrklassig. Dann ist ein
+`instant`) über alle Ergebnisse, gleich welcher Status (identische `ok`-Ergebnisse vertritt in
+der Normalisierung das jüngste). Einklassig nur, wenn das Ergebnis ein bekanntes Dokument
+(`accession`) mit höchstens einem Klassen-Member (`class_members` bzw. Klassen-Inputs) und ohne
+übersprungene klassenartige Fakten (`class_like_skipped`) hat und nicht `no_count`, `ambiguous`
+oder `skipped_class_fact` ist. `no_count` ohne `accession` und ohne `document_instant` gilt als
+„kein Klassenergebnis“. Alles andere (≥ 2 Member, übersprungene klassenartige Fakten,
+`no_count` mit Dokument, `ambiguous`, fehlende Angaben) gilt als mehrklassig (fix-1). Dann ist ein
 vorhandener `shares_outstanding`-Wert nur zulässig, wenn (a) er ein angewandter `ok`-Klassenwert
 ist (`applied`/`applied_single_class_reported`) oder (b) ein `ok`-Ergebnis ihn am **selben
 Stichtag** innerhalb der Toleranz bestätigt (`reported_within_tolerance`). Alles andere – älteres

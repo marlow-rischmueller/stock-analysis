@@ -25,7 +25,8 @@ ohne Beleg). `not_assessable` trägt keine Belege. Außerdem (auch bei `not_asse
 `class_members` (Klassen-Member des Dokuments, leer = ohne Klassendimension) und
 `document_instant` (spätestes berichtetes Datum des Dokuments: Zahlen, Konflikte, blockierende
 übersprungene Fakten – gleiche Definition wie die Datierung in `stored_economic_share_count`,
-M2.15b2b) – Grundlage der Klassensperre in der Qualität. Die Extraktion hat keinen Dokument-Hash. Rechenregel unverändert; gelesen werden
+M2.15b2b) und `class_like_skipped` (Fakt-IDs übersprungener Fakten mit Status class/class_like/
+unknown, jeder Stichtag; M2.15b2b fix-1) – Grundlage der Klassensperre in der Qualität. Die Extraktion hat keinen Dokument-Hash. Rechenregel unverändert; gelesen werden
 1.0.0–1.2.0.
 
 Grund: companyfacts verliert die Klassendimension (E59, Sperren BRK-B/V/F). Das iXBRL-Deckblatt

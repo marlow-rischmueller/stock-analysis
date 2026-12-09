@@ -104,6 +104,16 @@ def _not_assessable(
         accession=counts.accession if counts else None,
         class_members=_class_members(counts) if counts else (),
         document_instant=_document_instant(counts) if counts else None,
+        class_like_skipped=_class_like_skipped(counts) if counts else (),
+    )
+
+
+def _class_like_skipped(counts: ShareCountExtraction) -> tuple[str, ...]:
+    """Skipped facts that may carry a class (any instant), in document order."""
+    return tuple(
+        skip.fact_id or "?"
+        for skip in counts.skipped
+        if skip.class_status in BLOCKING_CLASS_STATUSES
     )
 
 
@@ -210,6 +220,7 @@ def _economic(
         concept=selected[0].concept,
         class_members=_class_members(counts),
         document_instant=_document_instant(counts),
+        class_like_skipped=_class_like_skipped(counts),
         sources=tuple({source.model_dump_json(): source for source in sources}.values()),
     )
 

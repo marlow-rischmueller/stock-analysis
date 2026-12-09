@@ -241,6 +241,9 @@ class EconomicShareCount(SharesModel):
     # its latest reported date; also for not_assessable results (explains a class lock).
     class_members: tuple[Text, ...] = ()
     document_instant: date | None = None
+    # M2.15b2b fix-1: fact IDs ("?" without ID) of skipped class-like facts of the document
+    # (class, class_like, unknown; any instant) - such a document is never single-class.
+    class_like_skipped: tuple[Text, ...] = ()
 
     @model_validator(mode="after")
     def validate_status(self) -> Self:

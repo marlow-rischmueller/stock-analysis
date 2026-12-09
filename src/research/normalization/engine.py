@@ -775,7 +775,12 @@ def _share_classes(
                 for e in group
             )
             continue
-        economic = min(group, key=lambda e: e.model_dump_json())
+        # Identical results count once; the newest one (day, document date) is kept so that
+        # the quality lock sees the newest class result (M2.15b2b fix-1 B3).
+        economic = max(
+            group,
+            key=lambda e: (e.day, e.document_instant or instant, e.model_dump_json()),
+        )
         value = economic.value
         assert value is not None
         present = [
