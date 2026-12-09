@@ -420,5 +420,10 @@ def stored_economic_share_count(
             + latest.isoformat()
             + " mit abweichendem Ergebnis: "
             + ", ".join(item.accession for item in chosen),
+            # M2.15b2b (E116): keep the class dimension visible for the quality lock.
+            class_members=tuple(
+                dict.fromkeys(member for result in results for member in result.class_members)
+            ),
+            document_instant=latest,
         )
     return results[-1]

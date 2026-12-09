@@ -312,14 +312,22 @@ belegter Wert ist. Fehlt er, ergänzen `not_assessable`-Ergebnisse (und Konflikt
 maßgeblichen Stichtag) eigene Sperrgründe `share_classes <statuscode> [...]: <Grund>`. Ein
 `blocked_mismatch` oder Konflikt am Stichtag des maßgeblichen Inputs sperrt
 (`share_classes shares_class_mismatch`); ältere Abweichungen sperren aktuelle Werte nicht.
-Meldet das Klassendokument mehrere Klassen (`class_members` bzw. Klassen-Inputs) und ist das
-Ergebnis `not_assessable` oder ein Konflikt, sperrt auch ein **vorhandener** klassenloser
-Wert (`share_classes <statuscode>`, fix-1): er deckt bei BRK/V/F nachweislich oft nur eine
-Klasse ab (BRK dei 2010 = nur Klasse A). Das gilt auch, wenn das Klassendokument älter ist;
-Sperrgrund und Befund `shares_from_classes` (warning/failed) nennen beide Stichtage
-(`class_document_instant`, `reported_instant`). Einklassige Ergebnisse (ohne
-Klassendimension) sperren einen vorhandenen Wert nicht. Identische Sperrgründe werden
-dedupliziert.
+**Positivregel für mehrklassige Firmen (M2.15b2b, E116):** Maßgeblich ist das jüngste
+Klassenergebnis (größter `day`, dann Stichtag des Klassendokuments `document_instant` bzw.
+`instant`), gleich welcher Status. Es ist mehrklassig bei ≥ 2 Klassen-Membern (`class_members`
+oder Klassen-Inputs); ein Member, Inputs ohne Dimension oder ein bekanntes Dokument ohne
+Klassen sind einklassig; `no_count` ohne Dokument gilt als „kein Klassenergebnis“; fehlende
+Angaben sonst (ältere Versionen, `ambiguous` ohne Felder) gelten als mehrklassig. Dann ist ein
+vorhandener `shares_outstanding`-Wert nur zulässig, wenn (a) er ein angewandter `ok`-Klassenwert
+ist (`applied`/`applied_single_class_reported`) oder (b) ein `ok`-Ergebnis ihn am **selben
+Stichtag** innerhalb der Toleranz bestätigt (`reported_within_tolerance`). Alles andere – älteres
+`ok`, `blocked_mismatch`, `conflict`, `ambiguous`, `not_assessable`, Bestätigung an anderem
+Stichtag – sperrt mit `share_classes <code>` (`reason_code`, `shares_class_mismatch`,
+`conflict` oder `multi_class_unconfirmed`); Sperrgrund und Befund `shares_from_classes`
+(warning/failed) nennen beide Stichtage (`class_document_instant`, `reported_instant`). Grund:
+ein klassenloser dei-Wert deckt bei BRK/V/F oft nur eine Klasse ab (BRK 480476 = nur A,
+Faktor ≈ 4400). Einklassige Firmen und Firmen ohne Klassenergebnis bleiben unverändert.
+Identische Sperrgründe werden dedupliziert.
 Quellenkomponente: Klassenwerte zählen als `sec` (Filing-iXBRL), manuell bestätigte
 Zuordnung/Verhältnisse (E80) ergänzen `manual`. Klassenwerte haben keine `inputs`
 (FinancialFacts), daher keine `provenance` im Befund; ihre Belege stehen in `measured` und

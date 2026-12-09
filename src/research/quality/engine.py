@@ -20,6 +20,7 @@ from research.normalization.models import (
     ShareClassCheck,
 )
 from research.providers.yahoo.parsers import plausibility, weekday
+from research.shares import EconomicShareCount
 
 from .diagnostics import balance_context, unit_evidence
 from .models import (
@@ -1249,11 +1250,42 @@ def _share_class_findings(
     return findings
 
 
-def _multi_class(check: ShareClassCheck) -> bool:
-    """The class document reports a class dimension (not the single-class case)."""
-    economic = check.economic
-    return bool(economic.class_members) or any(
-        item.class_member is not None for item in economic.inputs
+def _multi_class(economic: EconomicShareCount) -> bool:
+    """The class result belongs to a multi-class company (M2.15b2b, E116).
+
+    Several class members (document or class inputs) -> multi-class. One member, inputs
+    without dimension or a known document without classes -> single-class. ``no_count``
+    without document = no class result. Missing class information otherwise (e.g. older
+    versions or an ambiguous result without fields) is treated as multi-class."""
+    members = set(economic.class_members) | {
+        item.class_member for item in economic.inputs if item.class_member is not None
+    }
+    if len(members) >= 2:
+        return True
+    if members or economic.inputs or economic.reason_code == "no_count":
+        return False
+    return economic.accession is None and economic.document_instant is None
+
+
+def _class_date(economic: EconomicShareCount) -> date | None:
+    return economic.document_instant or economic.instant
+
+
+def _permitted(
+    checks: tuple[ShareClassCheck, ...], latest: NormalizedValue, period: Period
+) -> bool:
+    """(a) the selected value is an applied ok class value (its own instant, unique), or
+    (b) an ok class result confirms the classless value within the tolerance at the same
+    instant."""
+    if latest.share_classes is not None and latest.share_classes.status == "ok":
+        return True
+    return any(
+        check.outcome == "reported_within_tolerance"
+        and check.economic.status == "ok"
+        and check.reported is not None
+        and check.reported.period.end == period.end
+        and check.reported.value == latest.value
+        for check in checks
     )
 
 
@@ -1263,12 +1295,12 @@ def _share_class_blocking(
     """Lock reasons (deduplicated) and the findings explaining class locks.
 
     An unusable class result explains a missing share count; a mismatch or conflict at the
-    instant of the selected share count blocks it. If the document reports several classes
-    and the class result is unusable (not assessable or conflicting), a present classless
-    value is never valued: it often covers one class only (BRK, V, F; fix-1 B1), even if the
-    class document is older than that value."""
+    instant of the selected share count blocks it. Positive rule (M2.15b2b, E116): if the
+    latest class result belongs to a multi-class company, a present share count is valued
+    only if it is an applied ok class value or a classless value confirmed within the
+    tolerance at the same instant; everything else blocks and names both instants (a
+    classless value often covers one class only: BRK, V, F)."""
     missing = latest is None or latest.value is None
-    classless = latest is not None and latest.value is not None and latest.share_classes is None
     reasons: list[str] = []
     findings: list[Finding] = []
     for check in checks:
@@ -1294,36 +1326,58 @@ def _share_class_blocking(
             reasons.append(
                 f"share_classes {code} [{_class_period(check).model_dump_json()}]: {check.reason}"
             )
-        elif check.outcome in {"not_assessable", "conflict"} and classless and _multi_class(check):
-            assert latest is not None
-            document = check.economic.document_instant or instant
-            dates = (
-                f"Stichtag Klassendokument {document.isoformat() if document else 'unbekannt'}, "
-                f"klassenloser Wert {period.end.isoformat() if period.end else 'unbekannt'}"
+    if missing or not checks:
+        return list(dict.fromkeys(reasons)), findings
+    assert latest is not None
+    newest = max((c.economic.day, _class_date(c.economic) or date.min) for c in checks)
+    for check in checks:
+        economic = check.economic
+        if (economic.day, _class_date(economic) or date.min) != newest:
+            continue
+        if not _multi_class(economic) or _permitted(checks, latest, period):
+            continue
+        lock = (
+            "shares_class_mismatch"
+            if check.outcome == "blocked_mismatch"
+            else economic.reason_code
+            or ("conflict" if check.outcome == "conflict" else "multi_class_unconfirmed")
+        )
+        document = _class_date(economic)
+        members = ", ".join(
+            dict.fromkeys(
+                [
+                    *economic.class_members,
+                    *(i.class_member for i in economic.inputs if i.class_member is not None),
+                ]
             )
-            reasons.append(
-                f"share_classes {code} [{period.model_dump_json()}]: mehrere Klassen "
-                f"({', '.join(check.economic.class_members)}) ohne verwendbare Klassensumme; "
-                f"{dates}; klassenloser Wert deckt möglicherweise nur eine Klasse ab"
+        )
+        dates = (
+            f"Stichtag Klassendokument {document.isoformat() if document else 'unbekannt'}, "
+            f"klassenloser Wert {period.end.isoformat() if period.end else 'unbekannt'}"
+        )
+        reasons.append(
+            f"share_classes {lock} [{period.model_dump_json()}]: mehrere Klassen "
+            f"({members or 'unbekannt'}), Wert nicht am selben Stichtag durch die Klassensumme "
+            f"bestätigt; {dates}; klassenloser Wert deckt möglicherweise nur eine Klasse ab"
+        )
+        findings.append(
+            _finding(
+                "shares_from_classes",
+                (latest,),
+                "Klassenloser Aktienwert gesperrt: mehrere Klassen, nicht am selben Stichtag "
+                f"durch die Klassensumme bestätigt ({check.reason}); {dates}.",
+                metric=SHARES_METRIC,
+                period=period,
+                severity="warning",
+                status="failed",
+                measured=(
+                    ("outcome", check.outcome),
+                    ("reason_code", economic.reason_code),
+                    ("class_document_instant", document.isoformat() if document else None),
+                    ("reported_instant", period.end.isoformat() if period.end else None),
+                    ("class_members", members or None),
+                    ("accession", economic.accession),
+                ),
             )
-            findings.append(
-                _finding(
-                    "shares_from_classes",
-                    (latest,),
-                    "Klassenloser Aktienwert gesperrt: mehrere Klassen ohne verwendbare "
-                    f"Klassensumme ({check.reason}); {dates}.",
-                    metric=SHARES_METRIC,
-                    period=period,
-                    severity="warning",
-                    status="failed",
-                    measured=(
-                        ("outcome", check.outcome),
-                        ("reason_code", check.economic.reason_code),
-                        ("class_document_instant", document.isoformat() if document else None),
-                        ("reported_instant", period.end.isoformat() if period.end else None),
-                        ("class_members", ", ".join(check.economic.class_members) or None),
-                        ("accession", check.economic.accession),
-                    ),
-                )
-            )
+        )
     return list(dict.fromkeys(reasons)), list({f.model_dump_json(): f for f in findings}.values())

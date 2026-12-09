@@ -23,8 +23,9 @@ Belegobjekte (`ShareEvidence`, inkl. Accession/Auszug/Dokument-SHA-256) der verw
 Zuordnungen und Verhältnisse (dedupliziert, Eingabereihenfolge; die Basis hat implizit 1
 ohne Beleg). `not_assessable` trägt keine Belege. Außerdem (auch bei `not_assessable`)
 `class_members` (Klassen-Member des Dokuments, leer = ohne Klassendimension) und
-`document_instant` (spätestes berichtetes Datum des Dokuments) – Grundlage der Klassensperre
-in der Qualität. Die Extraktion hat keinen Dokument-Hash. Rechenregel unverändert; gelesen werden
+`document_instant` (spätestes berichtetes Datum des Dokuments: Zahlen, Konflikte, blockierende
+übersprungene Fakten – gleiche Definition wie die Datierung in `stored_economic_share_count`,
+M2.15b2b) – Grundlage der Klassensperre in der Qualität. Die Extraktion hat keinen Dokument-Hash. Rechenregel unverändert; gelesen werden
 1.0.0–1.2.0.
 
 Grund: companyfacts verliert die Klassendimension (E59, Sperren BRK-B/V/F). Das iXBRL-Deckblatt

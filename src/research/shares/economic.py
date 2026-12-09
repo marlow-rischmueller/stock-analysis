@@ -113,9 +113,14 @@ def _class_members(counts: ShareCountExtraction) -> tuple[str, ...]:
 
 
 def _document_instant(counts: ShareCountExtraction) -> date | None:
-    """Latest reported date of the document (counts, conflicts, skipped facts)."""
+    """Latest reported date of the document: counts, conflicts and blocking skipped facts
+    (same definition as the filing date in ``stored_economic_share_count``, M2.15b2b)."""
     dates = [c.instant for c in counts.counts] + [c.instant for c in counts.conflicts]
-    dates += [s.instant for s in counts.skipped if s.instant is not None]
+    dates += [
+        s.instant
+        for s in counts.skipped
+        if s.instant is not None and s.class_status in BLOCKING_CLASS_STATUSES
+    ]
     return max(dates, default=None)
 
 
