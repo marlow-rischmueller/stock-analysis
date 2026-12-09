@@ -59,6 +59,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 18:5x M2.14b2e2 fix-1 fertig (Opus/high, 244 Tsd.), committet 5153d82/8956ccf, Tag `sicherung/M2.14b2e2-vor-review-2`; Korpus −0,62 %, 0 unklar, XOM −11,8 % (Kontrastregel, Pflichtauszug sichtbar). Review 2 (letztes, Opus/high) startet. M2.15b2-Review wartet (Opus ≤2).
 - 18:5x M2.19 fix-1 fertig (Opus/medium, 258 Tsd., 9 min; Orakel 0/350), committet 3411c46/005ab9a, Tag `sicherung/M2.19-vor-review-2`. Gestartet: Review 2 b2e2 (Opus/high) und Review 2 M2.19 (Opus/high, letztes). M2.15b2 Review 1 wartet (Opus ≤2).
 - 19:1x M2.14b2e2 Review 2 KEINE FREIGABE → geparkt (E113), Neuschnitt M2.14b2e3 (Auftrag geschrieben, Worktree `.local/worktrees/M2.14b2e3`), startet nach M2.19 R2 (Opus ≤2). Jetzt gestartet: M2.15b2 Review 1 (Opus/medium).
+- 18:56 M2.19 R2 FREIGABE → Merge 9e68659 (E114, F28); Suite läuft (`.local/verify-9e68659`). Gestartet: M2.14b2e3 Impl. (Opus/high), M2.11b Impl. (Sonnet/medium, Worktree `.local/worktrees/M2.11b`). Läuft: M2.15b2 R1 (Opus/medium).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
