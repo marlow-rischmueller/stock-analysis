@@ -51,7 +51,7 @@ def test_migration_0007_recorded_and_earlier_unchanged(tmp_path):
     with duckdb.connect(str(path), read_only=True) as db:
         rows = db.execute("SELECT version, name, checksum FROM schema_migrations").fetchall()
         columns = {row[0]: row[1] for row in db.execute("DESCRIBE company_link").fetchall()}
-    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7]
+    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8]
     assert rows[6][1] == "0007_company_link_events.sql"
     assert rows[6][2] == _checksum(MIGRATIONS / "0007_company_link_events.sql")
     assert {row[1]: row[2] for row in rows[:6]} == PINNED
