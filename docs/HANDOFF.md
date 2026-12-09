@@ -51,6 +51,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 14:xx M2.11a2 Review 1 FREIGABE → Merge 44b6b01 (E111, F26), Suite 1812 grün. Aktiv: M2.14b2e2 fix-1 (Opus/high), M2.19 Impl. (Opus/medium). Danach: b2e2 Review 2 (letztes), M2.19 Review, M2.15b2 (nach b2e2), M2.11b.
 - ca. 14:xx M2.19 Impl. committet (62d2755 Tests, 1c32de4 Impl.; Opus/medium, 219 Tsd., 14 min; API 1.1.0), Review 1 Opus/medium läuft. Aktiv: M2.14b2e2 fix-1, M2.19 R1. M2.11b wartet auf M2.19-Merge (Vertrag).
 - 14:25 (Systemzeit, MEZ) Korrektur: Zeitangaben 09.12. nachmittags waren geschätzt und zu spät angesetzt; alle Ereignisse seit Wiederaufnahme lagen zwischen 13:43 und 14:25. Ab jetzt Zeiten aus `Get-Date`.
+- 14:3x M2.15b2 (ohne F19 → M2.15b3) Impl. Opus/medium gestartet, Basis 01ab8ca. Aktiv (3): M2.14b2e2 fix-1, M2.19 R1, M2.15b2 Impl.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
