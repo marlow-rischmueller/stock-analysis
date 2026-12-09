@@ -609,3 +609,129 @@ def test_series_sharing_a_cik_get_distinct_series_ids():
     assert {f.company_id for f in last.facts} == {"series:r:2"}
     assert normalize(first.facts, AFTER_Q3).company_id != normalize(last.facts, AFTER_Q3).company_id
     assert first.origin_of(first.facts[0])[0].fact.company_id == f"sec:{REUSED}"
+
+
+# M2.14b2f (F21): Erfassungszeit unbekannt -----------------------------------
+
+
+def test_unknown_capture_time_keeps_approximation_and_is_flagged():
+    recorded = {
+        XOM_SECTIONS[0]: stamp(D(1990, 1, 1)),
+        XOM_SECTIONS[1]: stamp(CHANGE),
+        XOM_CONTINUITY[0]: None,  # Altbestand ohne recorded_at
+    }
+    result = xom(D(2026, 9, 30), recorded_at=recorded)
+    assert result.current.ciks == (OLD, NEW)
+    assert result.recorded_unknown == XOM_CONTINUITY
+    assert result.lookback_risk is True
+
+
+def test_fully_recorded_run_has_no_lookback_flag():
+    recorded = {
+        XOM_SECTIONS[0]: stamp(D(1990, 1, 1)),
+        XOM_SECTIONS[1]: stamp(CHANGE),
+        XOM_CONTINUITY[0]: stamp(D(2026, 11, 3)),
+    }
+    for as_of in (D(2026, 9, 30), D(2026, 11, 3), AFTER_Q3):
+        result = xom(as_of, recorded_at=recorded)
+        assert result.recorded_unknown == ()
+        assert result.lookback_risk is False
+    assert len(xom(D(2026, 9, 30), recorded_at=recorded).series) == 2
+    assert len(xom(D(2026, 11, 3), recorded_at=recorded).series) == 1
+
+
+def test_without_recorded_mapping_every_used_entry_is_flagged():
+    assert xom(AFTER_Q3).recorded_unknown == (*XOM_SECTIONS, *XOM_CONTINUITY)
+    assert xom(AFTER_Q3).lookback_risk is True
+    # Vor dem Wechsel: nur der alte Abschnitt wird genutzt; Vergleichbarkeit ohne
+    # sichtbaren Nachfolgeabschnitt bleibt unberücksichtigt.
+    assert xom(D(2026, 6, 15)).recorded_unknown == (XOM_SECTIONS[0],)
+
+
+def test_unknown_capture_time_of_a_link_is_flagged_only_when_used():
+    a = section("a", "101", D(2020, 1, 1), CHANGE)
+    c = section("c", "301", CHANGE)
+    merger = link("a", "c", "merger", CHANGE)
+    recorded = {a: stamp(D(2020, 1, 1)), c: stamp(CHANGE), merger: None}
+    facts = {"101": old_facts(company_id="a"), "301": new_facts(company_id="c")}
+    used = build_series("c", (a, c), (merger,), (), facts, AFTER_Q3, recorded_at=recorded)
+    assert used.current.boundary == "merger"
+    assert used.recorded_unknown == (merger,)
+    early = build_series("c", (a, c), (merger,), (), facts, D(2026, 6, 30), recorded_at=recorded)
+    assert early.recorded_unknown == ()
+    assert early.lookback_risk is False
+
+
+# M2.14b2f (F23) --------------------------------------------------------------
+
+
+def test_same_company_id_in_several_series_gets_distinct_series_ids():
+    result = build_series(
+        "xom",
+        XOM_SECTIONS,
+        (),
+        (),
+        {OLD: old_facts(company_id="xom"), NEW: new_facts(company_id="xom")},
+        AFTER_Q3,
+    )
+    first, second = result.series
+    assert first.series_id == "series:xom:0"
+    assert second.series_id == "series:xom:1"
+    assert {f.company_id for f in first.facts} == {"series:xom:0"}
+    assert {f.company_id for f in second.facts} == {"series:xom:1"}
+    assert (
+        normalize(first.facts, AFTER_Q3).company_id != normalize(second.facts, AFTER_Q3).company_id
+    )
+    assert {o.fact.company_id for o in (*first.origins, *second.origins)} == {"xom"}
+    # Revisionen derselben Reihe fallen weiterhin zusammen; nichts wechselt die Reihe.
+    assert origin_ciks(first, first.facts) == {OLD}
+    assert origin_ciks(second, second.facts) == {NEW}
+
+
+def test_link_effective_on_the_as_of_day_is_known():
+    a = section("a", "101", D(2020, 1, 1), CHANGE)
+    c = section("c", "301", CHANGE)
+    facts = {"101": old_facts(company_id="a"), "301": new_facts(company_id="c")}
+    on_day = build_series("c", (a, c), (link("a", "c", "merger", CHANGE),), (), facts, CHANGE)
+    assert on_day.current.ciks == ("0000000301",)
+    assert on_day.current.boundary == "merger"
+    assert len(on_day.series) == 2
+    next_day = link("a", "c", "merger", D(2026, 7, 2))
+    early = build_series("c", (a, c), (next_day,), (), facts, CHANGE)
+    assert [s.ciks for s in early.series] == [("0000000301",)]
+    assert early.current.boundary == "start"
+
+
+def test_evening_eastern_acceptance_counts_for_the_eastern_day():
+    # 2024-06-01 01:30 UTC = 2024-05-31 21:30 EDT: Annahme noch am Vortag (ET).
+    evening = reused_fact(D(2024, 5, 31), 6).model_copy(
+        update={"filed_at": datetime(2024, 6, 1, 1, 30, tzinfo=UTC)}
+    )
+    # 2025-09-01 03:59 UTC = 2025-08-31 23:59 EDT: vor dem Neustart des Abschnitts.
+    late = reused_fact(D(2025, 8, 31), 7).model_copy(
+        update={"filed_at": datetime(2025, 9, 1, 3, 59, tzinfo=UTC)}
+    )
+    # 2025-12-01 04:30 UTC = 2025-11-30 23:30 EST (Winterzeit, UTC-5).
+    winter = reused_fact(D(2025, 11, 30), 8).model_copy(
+        update={"filed_at": datetime(2025, 12, 1, 4, 30, tzinfo=UTC)}
+    )
+    result = build_series("r", REUSE_SECTIONS, (), (), {REUSED: (evening, late, winter)}, AFTER_Q3)
+    first, _, last = result.series
+    assert originals(first) == [evening]
+    assert [f for _, f in result.unassigned] == [late]
+    assert originals(last) == [winter]
+
+
+def test_date_only_filing_at_midnight_utc_keeps_its_calendar_day():
+    # Reiner Datumswert (00:00 UTC) = SEC-Einreichungsdatum, keine Umrechnung nach ET.
+    boundary = reused_fact(D(2024, 6, 1), 9).model_copy(
+        update={"filed_at": datetime(2024, 6, 1, tzinfo=UTC)}
+    )
+    restart = reused_fact(D(2025, 9, 1), 10).model_copy(
+        update={"filed_at": datetime(2025, 9, 1, tzinfo=UTC)}
+    )
+    result = build_series("r", REUSE_SECTIONS, (), (), {REUSED: (boundary, restart)}, AFTER_Q3)
+    first, _, last = result.series
+    assert originals(first) == []
+    assert [f for _, f in result.unassigned] == [boundary]
+    assert originals(last) == [restart]
