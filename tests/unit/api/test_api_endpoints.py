@@ -18,9 +18,9 @@ def test_health_has_exactly_status_and_versions_and_header(client):
     body = response.json()
     assert set(body) == {"status", "contract_version", "software_version"}
     assert body["status"] == "ok"
-    assert body["contract_version"] == "1.0.0" == API_CONTRACT_VERSION
+    assert body["contract_version"] == "1.1.0" == API_CONTRACT_VERSION
     assert isinstance(body["software_version"], str) and body["software_version"]
-    assert response.headers["X-API-Contract-Version"] == "1.0.0"
+    assert response.headers["X-API-Contract-Version"] == "1.1.0"
 
 
 def test_companies_list_and_detail(client):
@@ -37,7 +37,7 @@ def test_companies_list_and_detail(client):
     detail = client.get(f"{P}/companies/c-b")
     assert detail.status_code == 200
     assert detail.json()["name"] == "Beta Inc"
-    assert detail.headers["X-API-Contract-Version"] == "1.0.0"
+    assert detail.headers["X-API-Contract-Version"] == "1.1.0"
 
 
 def test_unknown_company_is_404_with_generic_error_on_every_company_route(client):
@@ -47,7 +47,7 @@ def test_unknown_company_is_404_with_generic_error_on_every_company_route(client
         assert response.json() == {
             "error": {"code": "company_not_found", "message": "Company not found."}
         }
-        assert response.headers["X-API-Contract-Version"] == "1.0.0"
+        assert response.headers["X-API-Contract-Version"] == "1.1.0"
 
 
 def test_facts_decimal_as_exact_string_and_utc_timestamps(client):
