@@ -44,6 +44,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **09.12. nachts: unerwarteter PC-Neustart** – Session, M2.14b2e2 R1 und M2.14b2f R1 ohne Ergebnis abgebrochen; Code vollständig committet, kein Verlust.
 - 13:4x Wiederaufnahme (E106): Abgleich sauber, Suite develop dbf04dc 1674 grün (`.local/verify-dbf04dc`; 1. Lauf von Windows-Anwendungssteuerung blockiert). Modell-/Effort-Strategie `docs/workflow/modellstrategie-e97.md`. Aktiv: M2.14b2e2 R1 (Opus/high), M2.14b2f R1 (Opus/medium), Haiku-Metriksammlung. Nächstes: Ergebnisse → Merge/fix; dann M2.15b2 (nach b2e2), F20/M2.11 (Sonnet), M2.10.
 - 14:1x Zwischenbericht 08 + Agentenbericht (Firefox). Streamlit 1.68.0 installiert (E107), M2.11 geteilt (M2.11a/M2.19/M2.11b). M2.11a Impl. läuft (Sonnet/medium, Worktree `.local/worktrees/M2.11a`). Aktiv (3): M2.14b2e2 R1, M2.14b2f R1, M2.11a Impl. Bei Abbruch: Reviews/Impl. neu starten (Aufträge `.local/prompts/`), Worktree vorher auf Reste prüfen.
+- 14:3x M2.11a Impl. committet (43b5c73 Tests, 51b2483 Impl.; Sonnet, 78 Tsd., 84 UI-Tests), Review 1 läuft (Sonnet/high). Aktiv: M2.14b2e2 R1, M2.14b2f R1, M2.11a R1.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 

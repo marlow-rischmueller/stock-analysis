@@ -12,7 +12,7 @@ nur nach Nutzerfreigabe. Entscheidungen: 08 E98, E106 ff. Messwerte: Abschnitt �
 
 Der Manager überschreibt Modell und Effort je Aufruf (`model`, `effort`) nach der Matrix. Neue Definitionsdateien werden erst
 in einer neuen Session geladen (gemessen 09.12.: `paket-helfer` in laufender Session „not found“); bis dahin eingebauter
-Typ `general-purpose` mit gleichem Regeltext im Auftrag und explizitem `model`/`effort`.
+Typ `general-purpose` mit gleichem Regeltext im Auftrag und explizitem `model`/`effort`. Beobachtet 09.12. 14:3x: nach Wechsel des Arbeitsverzeichnisses der Shell wurde `paket-helfer` doch geladen (Nachladen ereignisgesteuert, nicht verlässlich vorhersagbar).
 
 ## Matrix (Ausgangsstrategie 09.12.2026)
 | Aufgabe | Implementierung | Review |
@@ -46,3 +46,4 @@ nur Nutzerbeobachtung oder Limitereignisse. Effizienz = Summe aller Läufe bis z
 | 09.12. 13:50 | Implementierer Sonnet, Reviewer Opus, ohne Effort; kein Hilfsagent | Effort unberücksichtigt; Hilfsarbeiten liefen auf Opus | Effort in Definitionen, `paket-helfer` Haiku/low, Matrix oben | weniger Verbrauch bei Hilfsarbeit/Gerüst ohne Qualitätsverlust | neue Datei in laufender Session nicht geladen → Ersatzweg | beibehalten, nach M2.11 auswerten |
 | 09.12. 14:0x | Hilfsauswertungen durch Manager (Opus) | Messung Haiku | Paketmetriken E79/E97 per Haiku/low (Ersatzweg) | billiger, ausreichend | Modell bestätigt `claude-haiku-5-5`; 111 Tsd. Kontext-Token (große Quelldateien), 1:46 min; Tabelle in Stichprobe korrekt, Unbelegtes als „?“ | beibehalten; Quellen enger angeben (Token treiben Dateigrößen) |
 | 09.12. 14:1x | Agentenberichte nur im Agentenergebnis | Neustart verlor laufende Ergebnisse | Agenten schreiben Bericht zusätzlich nach `.local/reviews/<ID>-*.out` | Wiederaufnahme nach Abbruch | – | beobachten |
+| 09.12. 14:3x | – | Messung Sonnet N-Implementierung | M2.11a Impl. Sonnet/medium | ausreichend für UI | 78 Tsd. Kontext-Token, 5:00 min, 84 UI-Tests, 4/4 Mutationen gefangen, Modell `claude-sonnet-5-5` bestätigt | Review Sonnet/high ausstehend |
