@@ -61,6 +61,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 19:1x M2.14b2e2 Review 2 KEINE FREIGABE → geparkt (E113), Neuschnitt M2.14b2e3 (Auftrag geschrieben, Worktree `.local/worktrees/M2.14b2e3`), startet nach M2.19 R2 (Opus ≤2). Jetzt gestartet: M2.15b2 Review 1 (Opus/medium).
 - 18:56 M2.19 R2 FREIGABE → Merge 9e68659 (E114, F28); Suite läuft (`.local/verify-9e68659`). Gestartet: M2.14b2e3 Impl. (Opus/high), M2.11b Impl. (Sonnet/medium, Worktree `.local/worktrees/M2.11b`). Läuft: M2.15b2 R1 (Opus/medium).
 - 19:0x M2.15b2 R1 KEINE FREIGABE (E115), Tag `sicherung/M2.15b2-vor-fix-1`, fix-1 per Resume (Opus/medium). Aktiv: b2e3 Impl. (Opus/high), M2.15b2 fix-1 (Opus/medium), M2.11b Impl. (Sonnet/medium), Suite 9e68659.
+- 19:1x Suite 9e68659 grün (1877). Zwischenbericht 09 (Agenteneinsatz-Tabelle, Änderungen Auswahlprozess) in Firefox geöffnet. M2.15b2 fix-1 fertig (225 Tsd. kum.), committet e369322/5330283, Tag `sicherung/M2.15b2-vor-review-2`, Review 2 (letztes, Opus/high) läuft. Aktiv: b2e3 Impl. (Opus/high), M2.15b2 R2 (Opus/high), M2.11b Impl. (Sonnet/medium).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
