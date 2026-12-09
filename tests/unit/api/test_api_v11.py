@@ -263,12 +263,21 @@ def test_prices_default_as_of_is_clock_and_day_range_is_inclusive(client):
         {"basis": "unadjusted", "from": "2026-09-30", "to": "2026-09-29"},
         {"basis": "unadjusted", "as_of": "2026-09-30T12:00:00"},
         {"basis": "unadjusted", "as_of": "9999-12-31T23:59:59-00:01"},
+        {"basis": "unadjusted", "as_of": "2026-12-10T09:30:00.000001Z"},
     ],
 )
 def test_invalid_price_parameters_are_422(client, params):
     response = client.get(f"{P}/securities/xom-common/prices", params=params)
     assert response.status_code == 422, params
     assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_prices_as_of_two_days_after_the_clock_is_accepted(client):
+    response = client.get(
+        f"{P}/securities/xom-common/prices",
+        params={"basis": "unadjusted", "as_of": "2026-12-10T09:30:00Z"},
+    )
+    assert response.status_code == 200
 
 
 def test_unknown_security_is_404(client):
@@ -332,16 +341,6 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     measured = {m["key"]: m["value"] for m in finding["measured"]}
     assert measured["boundary"] == "no_continuity" and measured["cik"] == NEW
     assert finding["period"]["end"] == "2026-07-01"
-    for item in quality["findings"]:
-        for evidence in item["provenance"]:
-            assert set(evidence) == {
-                "snapshot_id",
-                "provider",
-                "original_field",
-                "retrieved_at",
-                "accession",
-                "filed_at",
-            }
 
 
 def test_quality_default_as_of_is_clock_one_series(client):
@@ -349,6 +348,21 @@ def test_quality_default_as_of_is_clock_one_series(client):
     assert datetime.fromisoformat(body["as_of"]) == NOW
     assert [(s["ciks"], s["series_id"]) for s in body["series"]] == [([OLD, NEW], "series:xom:0")]
     assert not [f for f in body["quality"]["findings"] if f["rule_id"] == "history_break"]
+    # evidence of findings: unchanged provenance of the stored facts
+    stored = [
+        {
+            "snapshot_id": f.provenance.snapshot_id,
+            "provider": "sec",
+            "original_field": "us-gaap:Revenues/USD",
+            "retrieved_at": f.filed_at.isoformat().replace("+00:00", "Z"),
+            "accession": f.accession,
+            "filed_at": f.filed_at.isoformat().replace("+00:00", "Z"),
+        }
+        for f in FACTS
+    ]
+    evidence = [e for item in body["quality"]["findings"] for e in item["provenance"]]
+    assert evidence
+    assert all(e in stored for e in evidence)
 
 
 def test_quality_shows_lookback_risk_of_legacy_rows(setup):
@@ -371,7 +385,9 @@ def test_quality_shows_lookback_risk_of_legacy_rows(setup):
     [
         ("9999-12-31T23:59:59-00:01", 422),
         ("0001-01-01T00:00:00+00:01", 422),
-        ("9999-12-31T23:59:59Z", 200),
+        ("9999-12-31T23:59:59Z", 422),  # more than two days after the clock
+        ("2026-12-10T09:30:00.000001Z", 422),
+        ("2026-12-10T09:30:00Z", 200),
         ("0001-01-01T00:00:00Z", 200),
     ],
 )

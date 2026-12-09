@@ -477,3 +477,152 @@ def test_facts_of_one_cik_under_two_company_ids_are_a_conflict(xom):
 def test_unknown_company(xom):
     with pytest.raises(CompanyNotFound):
         company_overview(xom, "nope", AFTER)
+
+
+# --- fix-1: only identity known at as_of selects family, CIKs and facts -----------------------
+
+
+def _db(tmp_path, name, batches):
+    """Database with (capture time, models) batches written in this order."""
+    clock = Clock(T_CHANGE)
+    writer = WriterService(tmp_path / f"{name}.duckdb")
+    repo = DuckDBRepository(writer, clock=clock)
+    for when, models in batches:
+        clock.now = when
+        repo.write_batch(models)
+    return writer, repo
+
+
+def _same_as_oracle(tmp_path, batches, company_id, as_of):
+    """Full database vs. oracle holding only batches recorded up to as_of."""
+    cutoff = (
+        as_of
+        if isinstance(as_of, datetime)
+        else datetime(as_of.year, as_of.month, as_of.day, 23, 59, 59, 999999, tzinfo=UTC)
+    )
+    full_writer, full = _db(tmp_path, "full", batches)
+    oracle_writer, oracle = _db(tmp_path, "oracle", [b for b in batches if b[0] <= cutoff])
+    try:
+        result = company_overview(full, company_id, as_of)
+        assert (
+            result.model_dump_json()
+            == company_overview(oracle, company_id, as_of).model_dump_json()
+        )
+        return result
+    finally:
+        full_writer.close()
+        oracle_writer.close()
+
+
+def test_predecessor_section_recorded_after_as_of_selects_no_facts(tmp_path):
+    batches = [
+        (T_CHANGE, [XOM, NEW_SECTION, *old_facts(), *new_facts()]),
+        (T_EVIDENCE, [OLD_SECTION]),
+    ]
+    result = _same_as_oracle(tmp_path, batches, "xom", BEFORE)
+    assert result.unassigned_fact_count == 0
+    assert [(s.ciks, s.fact_count) for s in result.series] == [((NEW,), 4)]
+
+
+def test_company_link_recorded_after_as_of_does_not_extend_the_family(tmp_path):
+    old_co = Company(id="old-co", name="Old Co", cik=OLD, reporting_currency="USD")
+    new_co = Company(id="new-co", name="New Co", cik=NEW, reporting_currency="USD")
+    old = section("old-co", OLD, D(1990, 1, 1), CHANGE)
+    new = section("new-co", NEW, CHANGE)
+    link = CompanyLink(
+        predecessor_id="old-co",
+        successor_id="new-co",
+        reason="Holding",
+        origin="official_filing",
+        kind="reorganization",
+        effective_on=CHANGE,
+    )
+    batches = [
+        (T_CHANGE, [old_co, new_co, old, new, *old_facts("old-co"), *new_facts("new-co")]),
+        (T_EVIDENCE, [link, comparable(old, new)]),
+    ]
+    result = _same_as_oracle(tmp_path, batches, "new-co", BEFORE)
+    assert result.unassigned_fact_count == 0
+    assert [s.ciks for s in result.series] == [(NEW,)]
+
+
+def test_conflict_only_from_identity_known_at_as_of(tmp_path):
+    xom_old = Company(id="xom-old", name="Old Holding", cik=OLD, reporting_currency="USD")
+    batches = [
+        (T_CHANGE, [XOM, xom_old, NEW_SECTION, *old_facts(), *old_facts("xom-old"), *new_facts()]),
+        (T_EVIDENCE, [OLD_SECTION]),
+    ]
+    result = _same_as_oracle(tmp_path, batches, "xom", BEFORE)  # no IdentityConflict
+    assert [s.ciks for s in result.series] == [(NEW,)]
+    writer, repo = _db(tmp_path, "later", batches)
+    try:
+        with pytest.raises(IdentityConflict):  # known from 2026-11-03 21:00 on
+            company_overview(repo, "xom", T_EVIDENCE)
+    finally:
+        writer.close()
+
+
+def test_own_section_counts_only_from_its_capture_time_inclusive(repo, clock):
+    own = Company(id="own", name="Own Inc", cik="0000000444", reporting_currency="USD")
+    repo.write_batch([own, *new_facts("own")])
+    clock.now = T_EVIDENCE
+    repo.put(section("own", "0000000444", D(2000, 1, 1)))
+    before = company_overview(repo, "own", T_EVIDENCE - timedelta(microseconds=1))
+    assert (before.identity_basis, before.series) == ("company_master", ())
+    on_instant = company_overview(repo, "own", T_EVIDENCE)
+    assert on_instant.identity_basis == "issuer_cik_links"
+    assert [s.ciks for s in on_instant.series] == [("0000000444",)]
+
+
+def test_facts_of_a_successor_outside_the_family_are_not_loaded(repo):
+    parent = Company(id="parent", name="Parent", cik="0000000610", reporting_currency="USD")
+    spin = Company(id="spin", name="Spin", cik="0000000620", reporting_currency="USD")
+    repo.write_batch(
+        [
+            parent,
+            spin,
+            section("parent", "0000000610", D(2000, 1, 1)),
+            section("spin", "0000000620", CHANGE),
+            CompanyLink(
+                predecessor_id="parent",
+                successor_id="spin",
+                reason="Abspaltung",
+                origin="official_filing",
+                kind="spin_off",
+                effective_on=CHANGE,
+            ),
+            *new_facts("spin"),
+        ]
+    )
+    result = company_overview(repo, "parent", AFTER)
+    assert [s.ciks for s in result.series] == [("0000000610",)]
+    assert result.unassigned_fact_count == 0
+
+
+def test_successor_sections_make_an_undated_link_ambiguous(repo):
+    # p: P1 -> P2 comparable; undated link p -> s2 whose only section starts 2005 is placed
+    # at P1 (E85): P1 then has two continuations -> P2 ambiguous. Without s2's sections the
+    # undated link would be invisible (build_series) and P1 -> P2 wrongly continued.
+    p1 = section("p", "0000000101", D(2000, 1, 1), D(2010, 1, 1))
+    p2 = section("p", "0000000102", D(2010, 1, 1))
+    repo.write_batch(
+        [
+            Company(id="p", name="P", cik="0000000102", reporting_currency="USD"),
+            Company(id="s2", name="S2", cik="0000000201", reporting_currency="USD"),
+            p1,
+            p2,
+            comparable(p1, p2),
+            section("s2", "0000000201", D(2005, 1, 1)),
+            CompanyLink(
+                predecessor_id="p",
+                successor_id="s2",
+                reason="Ausgliederung",
+                origin="manual_confirmed",
+            ),
+        ]
+    )
+    result = company_overview(repo, "p", AFTER)
+    assert [(s.ciks, [g.boundary for g in s.segments]) for s in result.series] == [
+        (("0000000101",), ["start"]),
+        (("0000000102",), ["ambiguous_continuation"]),
+    ]

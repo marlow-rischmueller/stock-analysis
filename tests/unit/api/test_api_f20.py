@@ -143,12 +143,29 @@ def test_as_of_outside_the_utc_range_is_422(as_of):
     assert as_of not in response.text
 
 
-@pytest.mark.parametrize("as_of", ["9999-12-31T23:59:59Z", "0001-01-01T00:00:00Z"])
-def test_as_of_at_the_utc_range_limits_is_accepted(as_of):
+@pytest.mark.parametrize("as_of", ["0001-01-01T00:00:00Z", "2026-12-10T09:30:00Z"])
+def test_as_of_at_the_limits_is_accepted(as_of):
     with _client() as client:
         response = client.get(f"{P}/companies/c-a/facts", params={"as_of": as_of})
     assert response.status_code == 200
     assert datetime.fromisoformat(response.json()["as_of"]) == datetime.fromisoformat(as_of)
+
+
+@pytest.mark.parametrize(
+    "as_of",
+    [
+        "2026-12-10T09:30:00.000001Z",  # clock 2026-12-08 09:30 UTC + 2 days + 1 microsecond
+        "2026-12-10T10:30:00.000001+01:00",
+        "9999-12-31T23:59:59Z",
+    ],
+)
+def test_as_of_more_than_two_days_after_the_clock_is_422(as_of):
+    with _client() as client:
+        response = client.get(f"{P}/companies/c-a/facts", params={"as_of": as_of})
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {"code": "invalid_request", "message": "Invalid request parameters."}
+    }
 
 
 def test_ir_day_needs_a_following_day():
@@ -177,9 +194,9 @@ def test_naive_clock_fails_instead_of_assuming_local_time():
             assert response.json()["error"]["code"] == "internal_error"
         approve = client.post(f"{P}/mass-intake/approve", headers=POST_HEADERS)
         assert approve.status_code == 500
-        # explicit as_of needs no clock
+        # an explicit as_of is checked against the clock (future bound), so it fails too
         explicit = client.get(f"{P}/companies/c-a/facts", params={"as_of": "2026-01-01T00:00:00Z"})
-        assert explicit.status_code == 200
+        assert explicit.status_code == 500
     assert jobs.calls == []
 
 
