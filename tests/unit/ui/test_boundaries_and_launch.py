@@ -2,11 +2,13 @@
 
 import ast
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from research.ui.client import PRICE_BASES
 from research.ui.launcher import LaunchError, build_launch
 
 UI_DIR = Path(__file__).resolve().parents[3] / "src" / "research" / "ui"
@@ -15,8 +17,10 @@ FORBIDDEN_STDLIB = frozenset({"importlib", "sqlite3", "pkgutil", "runpy", "built
 FORBIDDEN_CALLS = frozenset(
     {"__import__", "exec", "eval", "float", "compile", "getattr", "import_module"}
 )
-FORBIDDEN_NAMES = frozenset({"__import__", "eval", "exec", "__builtins__"})
-FORBIDDEN_ATTRIBUTES = frozenset({"modules", "__builtins__"})  # sys.modules, obj.__builtins__
+FORBIDDEN_NAMES = FORBIDDEN_CALLS | {"__builtins__", "globals", "vars", "locals"}
+FORBIDDEN_ATTRIBUTES = frozenset(
+    {"modules", "__builtins__", "__dict__", "__self__"}
+)  # sys.modules, obj.__builtins__
 
 
 def violations(source: str, package: str = "research.ui") -> list[str]:
@@ -25,7 +29,20 @@ def violations(source: str, package: str = "research.ui") -> list[str]:
     imports/exec/eval/float()."""
     found: list[str] = []
     stdlib = sys.stdlib_module_names
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    annotations = {
+        id(inner)
+        for node in ast.walk(tree)
+        for ann in (
+            [node.annotation]
+            if isinstance(node, ast.arg | ast.AnnAssign) and node.annotation
+            else [node.returns]
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns
+            else []
+        )
+        for inner in ast.walk(ann)
+    }  # names used only as type annotations (e.g. `timeout: float`) are not values
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom):
@@ -46,7 +63,11 @@ def violations(source: str, package: str = "research.ui") -> list[str]:
                 name = node.func.id if node.func.id in FORBIDDEN_CALLS else None
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 name = node.func.attr if node.func.attr in FORBIDDEN_CALLS else None
-            elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
+            elif (
+                isinstance(node, ast.Name)
+                and node.id in FORBIDDEN_NAMES
+                and id(node) not in annotations
+            ):
                 name = node.id
             elif isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_ATTRIBUTES:
                 name = node.attr
@@ -119,6 +140,17 @@ def test_package_of_resolves_subpackages() -> None:
         ("import sys\nsys.modules['sqlite3']", "call modules"),
         ("m = sys.modules", "call modules"),
         ("from sys import modules", "call modules"),
+        ("g = getattr\ng(x, '__import__')('research.storage')", "call getattr"),
+        ("f = float\nf('1.5')", "call float"),
+        ("c = compile", "call compile"),
+        ("def f(t: float = float): ...", "call float"),
+        ("m = import_module", "call import_module"),
+        ("globals()['__builtins__']['__import__']('os')", "call globals"),
+        ("vars(sys)['modules']", "call vars"),
+        ("locals()", "call locals"),
+        ("g = globals", "call globals"),
+        ("sys.__dict__['modules']", "call __dict__"),
+        ("print.__self__.__dict__['__import__']", "call __self__"),
         ("compile('x', 'f', 'exec')", "call compile"),
         ("importlib.import_module('sqlite3')", "call import_module"),
         ("import importlib.util", "import importlib.util"),
@@ -128,6 +160,47 @@ def test_package_of_resolves_subpackages() -> None:
 )
 def test_violations_detected(source: str, expected: str) -> None:
     assert expected in violations(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "x = {'a': 1}\nx.get('a')\nx.items()",
+        "import json\njson.loads('1', parse_float=str)",
+        "def f(self):\n    return self.value",
+        "text = str(3)\nint(text)\nlen([1])",
+        "def f(timeout: float = 1.0) -> float:\n    return timeout",
+        "x: float = 1.0",
+    ],
+)
+def test_harmless_code_has_no_violations(source: str) -> None:
+    assert violations(source) == []
+
+
+def test_runtime_import_closure_stays_inside_research_ui() -> None:
+    """Fresh interpreter imports research.ui.app: no other research.* module may get loaded."""
+    code = (
+        f"import sys; sys.path.insert(0, {str(UI_DIR.parents[1])!r})\n"
+        "import research.ui.app\n"
+        "bad = sorted(m for m in sys.modules if m.startswith('research.')"
+        " and m != 'research.ui' and not m.startswith('research.ui.'))\n"
+        "print(repr(bad))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr[-300:]
+    assert done.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_price_bases_match_api_contract() -> None:
+    from research.domain import PriceBasis  # allowed in tests only
+
+    assert PRICE_BASES == tuple(str(b) for b in PriceBasis)
 
 
 def test_relative_imports_resolved_against_package() -> None:

@@ -23,7 +23,9 @@ def security(sid: str, share_class: str = "common", isin: str | None = "US037833
     }
 
 
-def bar(day: str, close: str | None, basis: str = "unadjusted") -> dict[str, Any]:
+def bar(
+    day: str, close: str | None, basis: str = "unadjusted", delayed: bool = True
+) -> dict[str, Any]:
     return {
         "security_id": "S1",
         "trading_day": day,
@@ -34,7 +36,7 @@ def bar(day: str, close: str | None, basis: str = "unadjusted") -> dict[str, Any
         "volume": 9007199254740993,
         "price_basis": basis,
         "currency": "USD",
-        "delayed": True,
+        "delayed": delayed,
         "provenance": {
             "snapshot_id": "snapP",
             "provider": "stooq",
@@ -52,9 +54,10 @@ def finding(rule: str, severity: str, reason: str) -> dict[str, Any]:
         "start": "2023-01-01",
         "end": "2023-12-31",
         "fiscal_year": 2023,
-        "quarter": None,
-        "calendar_issue": None,
+        "quarter": 2,
+        "calendar_issue": "CALISSUE_X",
     }
+    affected = dict(period, start="2022-01-01", end="2022-12-31", fiscal_year=2022, quarter=None)
     return {
         "rule_id": rule,
         "severity": severity,
@@ -74,7 +77,7 @@ def finding(rule: str, severity: str, reason: str) -> dict[str, Any]:
                 "filed_at": "2024-02-02T00:00:00+00:00",
             }
         ],
-        "affected_periods": [period],
+        "affected_periods": [affected],
     }
 
 
@@ -84,6 +87,9 @@ def quality_data(
     lookback: bool = False,
     unknown: bool = False,
     assessment: bool = True,
+    blocked_reasons: list[str] | None = None,
+    security_note: str | None = None,
+    schedule_note: str | None = None,
 ) -> dict[str, Any]:
     result = {
         "quality_version": "q-7",
@@ -91,7 +97,11 @@ def quality_data(
         "coverage": "0.9",
         "weights_validated": True,
         "valuation_blocked": blocked,
-        "blocking_reasons": ["GRUND_EINS_XYZ", "GRUND_ZWEI_XYZ"] if blocked else [],
+        "blocking_reasons": (
+            ["GRUND_EINS_XYZ", "GRUND_ZWEI_XYZ"] if blocked_reasons is None else blocked_reasons
+        )
+        if blocked
+        else [],
         "components": [
             {
                 "name": "completeness",
@@ -132,11 +142,11 @@ def quality_data(
         ],
         "unassigned_fact_count": 2,
         "security_id": "S1",
-        "security_note": None,
+        "security_note": security_note,
         "price_basis": "unadjusted",
         "price_count": 250,
         "action_count": 3,
-        "schedule_note": None,
+        "schedule_note": schedule_note,
         "quality": result if assessment else None,
         "quality_note": None if assessment else "NOTIZ_KEINE_QUALITAET",
     }
@@ -393,20 +403,27 @@ def test_quality_components_series_and_score_strings() -> None:
     assert "250" in content
 
 
-def test_quality_lookback_risk_flagged() -> None:
+def test_quality_lookback_risk_flagged_with_correct_wording() -> None:
     at = run(PQClient(quality=quality_data(lookback=True)), "Datenqualität")
-    assert any("Lookback-Risiko" in w.value for w in at.warning)
+    joined = " ".join(w.value for w in at.warning)
+    assert "Lookback-Risiko" in joined
+    assert "ohne Erfassungszeit" in joined
+    assert "nicht sicher reproduzierbar" in joined
+    assert "rückwirkend" not in joined
     plain = run(PQClient(quality=quality_data(lookback=False)), "Datenqualität")
     assert not any("Lookback-Risiko" in w.value for w in plain.warning)
 
 
-def test_quality_recorded_unknown_flagged() -> None:
+def test_quality_recorded_unknown_flagged_with_correct_wording() -> None:
     at = run(PQClient(quality=quality_data(unknown=True)), "Datenqualität")
     joined = " ".join(w.value for w in at.warning)
-    assert "erfasst, aber unbekannt" in joined.lower()
+    assert "Erfassungszeit unbekannt" in joined
+    assert "Näherung" in joined and "fachliche Gültigkeit" in joined
+    assert "erst nach dem Stichtag erfasst" in joined
     assert "0000999999" in joined
+    assert "erfasst, aber unbekannt" not in joined.lower()
     plain = run(PQClient(quality=quality_data(unknown=False)), "Datenqualität")
-    assert not any("unbekannt" in w.value.lower() for w in plain.warning)
+    assert not any("Erfassungszeit unbekannt" in w.value for w in plain.warning)
 
 
 def test_quality_without_assessment_shows_note() -> None:
@@ -449,3 +466,65 @@ def test_quality_empty_companies_state() -> None:
 def test_prices_and_quality_have_no_write_actions() -> None:
     for page in PAGES:
         assert len(run(PQClient(), page).button) == 0
+
+
+# --- fix-1: gaps found by review 1 --------------------------------------------------------
+
+
+def test_stichtag_pickers_cannot_select_the_future() -> None:
+    today = datetime.now(UTC).date()
+    prices = run(PQClient(), "Kurse")
+    quality = run(PQClient(), "Datenqualität")
+    for at, key in ((prices, "price_as_of_day"), (quality, "quality_as_of_day")):
+        assert at.date_input(key=key).proto.max == today.isoformat()
+
+
+def test_delayed_flag_shown_per_row() -> None:
+    bars = [bar("2024-03-28", "1", delayed=True), bar("2024-03-29", "2", delayed=False)]
+    frame = frame_of(run(PQClient(bars=bars), "Kurse"), "Datum")
+    assert list(frame["Verzögert"]) == ["ja", "nein"]
+
+
+def test_notes_shown_in_german_with_code_in_parentheses() -> None:
+    data = quality_data(security_note="multiple_securities", schedule_note="CODE_SCHEDULE_Q")
+    content = texts(run(PQClient(quality=data), "Datenqualität"))
+    assert "Mehrere Wertpapiere" in content and "(multiple_securities)" in content
+    assert "Einreichungsplan nicht bewertbar" in content and "(CODE_SCHEDULE_Q)" in content
+    none = quality_data(security_note="no_security")
+    assert "Kein Wertpapier" in texts(run(PQClient(quality=none), "Datenqualität"))
+    assert "(no_security)" in texts(run(PQClient(quality=none), "Datenqualität"))
+
+
+def test_quality_note_in_german_with_code() -> None:
+    data = quality_data(assessment=False)
+    data["quality_note"] = "no_cik_section_at_as_of"
+    content = texts(run(PQClient(quality=data), "Datenqualität"))
+    assert "Kein CIK-Abschnitt zum Stichtag" in content
+    assert "(no_cik_section_at_as_of)" in content
+
+
+def test_all_four_versions_shown() -> None:
+    content = texts(run(PQClient(), "Datenqualität"))
+    for version in ("svc-1", "norm-VERSION-3", "qual-VERSION-4", "hist-1"):
+        assert version in content
+
+
+def test_evidence_contains_original_field() -> None:
+    row = frame_of(run(PQClient(), "Datenqualität"), "Regel").iloc[0]
+    assert "sec:snapQ/Revenues" in row["Belege"]
+
+
+def test_findings_show_affected_periods_and_period_details() -> None:
+    row = frame_of(run(PQClient(), "Datenqualität"), "Regel").iloc[0]
+    assert "GJ 2023" in row["Periode"] and "Q2" in row["Periode"]
+    assert "CALISSUE_X" in row["Periode"]
+    assert "2022-01-01" in row["Betroffene Perioden"]
+    assert "2022-12-31" in row["Betroffene Perioden"]
+    assert "GJ 2022" in row["Betroffene Perioden"]
+
+
+def test_blocked_with_empty_reason_list_says_none_given() -> None:
+    data = quality_data(blocked=True, blocked_reasons=[])
+    errors = " ".join(e.value for e in run(PQClient(quality=data), "Datenqualität").error)
+    assert "Bewertungssperre" in errors
+    assert "Gründe: keine angegeben" in errors
