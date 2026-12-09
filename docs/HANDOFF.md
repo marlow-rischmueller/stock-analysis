@@ -65,6 +65,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 19:2x M2.11b Impl. fertig (Sonnet/medium, 100 Tsd., 7,7 min, 6/6 Mutationen), committet ffa0842/e2505ad; Review 1 (Opus/medium, Auftrag geschrieben) startet bei freiem Opus-Platz.
 - 19:3x M2.15b2 R2 KEINE FREIGABE → geparkt (E116, Positivregel), Neuschnitt M2.15b2b (Worktree `.local/worktrees/M2.15b2b`, Auftrag geschrieben) startet bei freiem Opus-Platz. Gestartet: M2.11b R1 (Opus/medium). Aktiv: b2e3 Impl., M2.11b R1. Nutzerwunsch: Berichte immer mit Legende aller Abkürzungen (Bericht 09 ergänzt).
 - 19:4x Nutzer E117: develop-Push durch Manager erlaubt (sinnvolle Zeitpunkte); main-Merge weiter freigabepflichtig, Vorschlag v0.2.0-alpha.1 nach M2.11b. Push develop → 9718505. README-Statushinweis „in Entwicklung“.
+- ca. 20:3x erneut 5-h-Limit (b2e3 Impl., M2.11b R1 abgebrochen); 23:31 Reset, b2e3-Teilstand gesichert (`.local/sicherung/M2.14b2e3-wip-*`), beide per Resume fortgesetzt. Nutzer E118: einmaliger main-Merge v0.2.0-alpha.1 nach M2.11b-Merge + Suite; Feature-Branches dürfen gepusht werden, beim Aufräumen auch remote löschen.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
