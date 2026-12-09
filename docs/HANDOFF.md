@@ -57,6 +57,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - Nutzerwunsch (18:3x): nächster Zwischenbericht mit Tabelle „Aufgabe → tatsächlich genutzter Agent (Modell/Effort) → Ergebnis“ und Änderungen am Auswahlprozess.
 - 18:4x M2.15b2 Impl. fertig, committet f175ad0 (Tests)/1ff7ef2 (Impl.); Review 1 (Opus/medium, Auftrag geschrieben) startet, sobald nur noch ≤1 Opus-Agent läuft (Regel Opus-Parallelität ≤2).
 - 18:5x M2.14b2e2 fix-1 fertig (Opus/high, 244 Tsd.), committet 5153d82/8956ccf, Tag `sicherung/M2.14b2e2-vor-review-2`; Korpus −0,62 %, 0 unklar, XOM −11,8 % (Kontrastregel, Pflichtauszug sichtbar). Review 2 (letztes, Opus/high) startet. M2.15b2-Review wartet (Opus ≤2).
+- 18:5x M2.19 fix-1 fertig (Opus/medium, 258 Tsd., 9 min; Orakel 0/350), committet 3411c46/005ab9a, Tag `sicherung/M2.19-vor-review-2`. Gestartet: Review 2 b2e2 (Opus/high) und Review 2 M2.19 (Opus/high, letztes). M2.15b2 Review 1 wartet (Opus ≤2).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
