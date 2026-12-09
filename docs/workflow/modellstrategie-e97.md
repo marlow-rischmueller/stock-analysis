@@ -44,3 +44,5 @@ nur Nutzerbeobachtung oder Limitereignisse. Effizienz = Summe aller Läufe bis z
 | Zeit | Vorher | Problem/Potenzial | Anpassung | Erwartung | Beobachtet | Entscheidung |
 |---|---|---|---|---|---|---|
 | 09.12. 13:50 | Implementierer Sonnet, Reviewer Opus, ohne Effort; kein Hilfsagent | Effort unberücksichtigt; Hilfsarbeiten liefen auf Opus | Effort in Definitionen, `paket-helfer` Haiku/low, Matrix oben | weniger Verbrauch bei Hilfsarbeit/Gerüst ohne Qualitätsverlust | neue Datei in laufender Session nicht geladen → Ersatzweg | beibehalten, nach M2.11 auswerten |
+| 09.12. 14:0x | Hilfsauswertungen durch Manager (Opus) | Messung Haiku | Paketmetriken E79/E97 per Haiku/low (Ersatzweg) | billiger, ausreichend | Modell bestätigt `claude-haiku-5-5`; 111 Tsd. Kontext-Token (große Quelldateien), 1:46 min; Tabelle in Stichprobe korrekt, Unbelegtes als „?“ | beibehalten; Quellen enger angeben (Token treiben Dateigrößen) |
+| 09.12. 14:1x | Agentenberichte nur im Agentenergebnis | Neustart verlor laufende Ergebnisse | Agenten schreiben Bericht zusätzlich nach `.local/reviews/<ID>-*.out` | Wiederaufnahme nach Abbruch | – | beobachten |
