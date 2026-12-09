@@ -60,6 +60,7 @@ def _fact(
     unit: str = "USD",
     filed: date = date(2026, 2, 20),
     fiscal_year: int = 2025,
+    accession: str = "0000000001-26-000001",
 ) -> FinancialFact:
     filed_at = datetime(filed.year, filed.month, filed.day, tzinfo=UTC)
     return FinancialFact(
@@ -74,7 +75,7 @@ def _fact(
         fiscal_year=fiscal_year,
         fiscal_period="FY",
         form="10-K",
-        accession="0000000001-26-000001",
+        accession=accession,
         filed_at=filed_at,
         provenance=Provenance(
             snapshot_id="fixture", provider="sec", original_field=concept, retrieved_at=filed_at
@@ -89,7 +90,7 @@ def _base_facts() -> list[FinancialFact]:
     ]
 
 
-def _shares_fact(value: str, end: date) -> FinancialFact:
+def _shares_fact(value: str, end: date, accession: str = "0000000001-26-000001") -> FinancialFact:
     return _fact(
         "EntityCommonStockSharesOutstanding",
         value,
@@ -97,6 +98,7 @@ def _shares_fact(value: str, end: date) -> FinancialFact:
         taxonomy="dei",
         unit="shares",
         filed=max(end, date(2026, 2, 20)),
+        accession=accession,
     )
 
 
@@ -317,7 +319,7 @@ def test_configured_tolerance_accepts_larger_difference() -> None:
 
 
 def test_reported_value_equal_to_one_class_is_replaced_by_class_value() -> None:
-    facts = [*_base_facts(), _shares_fact("600000", date(2026, 2, 10))]
+    facts = [*_base_facts(), _shares_fact("600000", date(2026, 2, 10), X_ACCESSION)]
     result = normalize(facts, AS_OF, share_counts=(classes({A: "600000", B: "400000"}),))
     value = at(result, date(2026, 2, 10))
     assert value.value == Decimal("1000000")
@@ -378,3 +380,30 @@ def test_class_based_value_contract_requires_ok_economic_count() -> None:
         NormalizedValue(**{**base, "value": None}, share_classes=visa())
     with pytest.raises(ValueError):
         NormalizedValue(**{**base, "value": Decimal("1")}, share_classes=ok)
+
+
+def test_single_class_replacement_requires_same_filing() -> None:
+    """B3 (fix-1): equal to one class count but from another filing → not identifiable."""
+    facts = [*_base_facts(), _shares_fact("600000", date(2026, 2, 10))]
+    result = normalize(facts, AS_OF, share_counts=(classes({A: "600000", B: "400000"}),))
+    assert at(result, date(2026, 2, 10)).value == Decimal("600000")
+    assert result.share_class_checks[0].outcome == "blocked_mismatch"
+
+
+def test_brk_reported_class_a_count_replaced_by_b_equivalents() -> None:
+    """B2 (fix-1): companyfacts holds only the A count 480,476 (ratio 1500, not the product
+    720,714,000) from the same filing → replaced by 2,124,519,594."""
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 10, 28), BRK_ACCESSION)]
+    result = normalize(facts, AS_OF, share_counts=(brk(),))
+    assert at(result, date(2026, 10, 28)).value == Decimal("2124519594")
+    assert result.share_class_checks[0].outcome == "applied_single_class_reported"
+
+
+def test_empty_slot_at_class_instant_is_not_a_reported_value() -> None:
+    """B2 (fix-1): another metric creates the instant period; the empty shares slot is no
+    classless value and the class value is applied."""
+    facts = [*_base_facts(), _fact("Assets", "510", date(2026, 2, 10))]
+    result = normalize(facts, AS_OF, share_counts=(classes({A: "600000", B: "400000"}),))
+    assert at(result, date(2026, 2, 10)).value == Decimal("1000000")
+    [check] = result.share_class_checks
+    assert check.outcome == "applied" and check.reported is None

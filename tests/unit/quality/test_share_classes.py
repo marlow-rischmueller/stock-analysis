@@ -8,8 +8,10 @@ from decimal import Decimal
 
 from research.normalization import normalize
 from research.quality import QUALITY_VERSION, QualityConfig, evaluate
+from research.shares import ShareClassCount, ShareCountExtraction
 from tests.unit.normalization.test_share_classes import (
     AS_OF,
+    X_ACCESSION,
     _base_facts,
     _shares_fact,
     brk,
@@ -102,7 +104,7 @@ def test_mismatch_not_single_class_blocks_with_warning() -> None:
 
 
 def test_reported_single_class_replaced_without_lock_but_warned() -> None:
-    facts = [*_base_facts(), _shares_fact("600000", date(2026, 2, 10))]
+    facts = [*_base_facts(), _shares_fact("600000", date(2026, 2, 10), X_ACCESSION)]
     quality = evaluate(
         normalize(facts, AS_OF, share_counts=(classes({"a:A": "600000", "a:B": "400000"}),))
     )
@@ -142,3 +144,88 @@ def test_conflicting_class_values_block_current_input() -> None:
     )
     reasons = _share_reasons(quality)
     assert reasons and any("conflict" in r for r in reasons)
+
+
+def test_visa_not_assessable_blocks_present_classless_dei_value() -> None:
+    """B1 (fix-1, review counterexample): V has several classes without evidenced rates; a
+    classless dei value 1,733,000,000 on 2026-10-20 (one class only) must not be valued."""
+    facts = [*_base_facts(), _shares_fact("1733000000", date(2026, 10, 20))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(visa(),)))
+    reasons = _share_reasons(quality)
+    assert any("share_classes missing_ratio" in r for r in reasons)
+    assert not any("not_reported" in r for r in reasons)
+    blocking = [
+        f
+        for f in _rules(quality, "shares_from_classes")
+        if f.status == "failed" and f.period.end == date(2026, 10, 20)
+    ]
+    assert len(blocking) == 1
+    measured = dict(blocking[0].measured)
+    # Class document (2026-10-29) is newer than the dei value (2026-10-20); both are named.
+    assert measured["class_document_instant"] == "2026-10-29"
+    assert measured["reported_instant"] == "2026-10-20"
+
+
+def test_older_class_document_still_blocks_newer_classless_value() -> None:
+    facts = [*_base_facts(), _shares_fact("1733000000", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(visa(),)))
+    reasons = _share_reasons(quality)
+    assert any("share_classes missing_ratio" in r and "2026-10-29" in r for r in reasons)
+    assert any("2026-11-05" in r for r in reasons)
+
+
+def test_single_class_not_assessable_keeps_present_value_unlocked() -> None:
+    """Gegenprobe: without class dimension a not assessable result does not lock a value."""
+    single = classes({None: "1000000"})
+    assert single.status == "ok"
+    from research.shares import economic_share_count
+
+    not_assessable = economic_share_count(
+        ShareCountExtraction(
+            accession=X_ACCESSION,
+            cik="0000123456",
+            counts=(
+                ShareClassCount(
+                    concept="dei:EntityCommonStockSharesOutstanding",
+                    class_member=None,
+                    instant=date(2026, 2, 10),
+                    value=Decimal("1000000"),
+                    fact_id="F0",
+                    context_id="C0",
+                    hidden=False,
+                    raw_text="1000000",
+                    format=None,
+                    scale=0,
+                    decimals="INF",
+                ),
+            ),
+            skipped=(),
+            conflicts=(),
+            class_members=(),
+        ),
+        (),
+        (),
+        day=date(2026, 11, 10),
+        base_security_id="x-0",
+    )
+    assert not_assessable.status == "not_assessable"
+    facts = [*_base_facts(), _shares_fact("1000000", date(2026, 2, 10))]
+    plain = evaluate(normalize(facts, AS_OF))
+    checked = evaluate(normalize(facts, AS_OF, share_counts=(not_assessable,)))
+    assert _share_reasons(plain) == _share_reasons(checked) == []
+
+
+def test_conflict_at_instant_of_present_value_blocks() -> None:
+    """B2 (fix-1): single-class conflict (no class dimension) at the dei instant blocks."""
+    facts = [*_base_facts(), _shares_fact("1000000", date(2026, 2, 10))]
+    quality = evaluate(
+        normalize(
+            facts,
+            AS_OF,
+            share_counts=(classes({None: "1000000"}), classes({None: "1000001"})),
+        )
+    )
+    reasons = _share_reasons(quality)
+    assert any("share_classes conflict" in r for r in reasons)
+    # B4: identical reasons are deduplicated.
+    assert len(reasons) == len(set(reasons)) == 1
