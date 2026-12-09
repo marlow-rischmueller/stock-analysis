@@ -13,12 +13,16 @@ overview = company_overview(repository, "xom", date(2026, 9, 30))
 
 1. **Stichtag:** Datum = ganzer UTC-Tag (`23:59:59.999999`), Zeitpunkt muss zonenbehaftet sein
    (gleiche Konvention wie Normalisierung/Historie). Effektives `as_of` steht im Ergebnis.
-2. **Identität:** `CompanyLink` des Emittenten und transitiv seiner Vorgänger, `IssuerCikLink`
-   dieser Familie und der direkten Nachfolger (Kontext für Aufspaltung/Erbe in
-   `history_segments`), `HistoryContinuity` der Familie. Gelesen wird **ohne** `as_of`; die
-   Erfassungszeit wirkt über `identity_recorded_at` → `build_series(recorded_at=...)`
-   (inklusiv). Grund: Die `as_of`-Leser blenden Altzeilen (NULL) aus; `build_series` behält sie
-   als Näherung und kennzeichnet sie (`lookback_risk`, `recorded_unknown`, F21/F25(3)).
+2. **Identität (nur zum Stichtag bekannte Einträge):** `CompanyLink` des Emittenten und
+   transitiv seiner Vorgänger, `IssuerCikLink` dieser Familie und der direkten Nachfolger
+   (Kontext für Aufspaltung/Erbe in `history_segments`), `HistoryContinuity` der Familie.
+   Bekannt = gleiche Regel wie `build_series(recorded_at=...)`: Erfassungszeit ≤ Stichtag
+   (inklusiv) oder ohne Erfassungszeit (Altzeile NULL: fachliche Gültigkeit als Näherung,
+   gekennzeichnet über `lookback_risk`/`recorded_unknown`, F21/F25(3)). Später erfasste
+   Einträge bestimmen weder Familie noch CIK-Auswahl noch Fakten und lösen keinen
+   `IdentityConflict` aus (fix-1: geprüft gegen eine Orakel-DB nur mit bis zum Stichtag
+   erfassten Einträgen, `tests/unit/services/test_overview_oracle.py`). Gelesen wird ohne
+   `as_of`, gefiltert über `identity_recorded_at`, weil die `as_of`-Leser Altzeilen ausblenden.
 3. **Fakten je CIK** (`facts_as_of` zum Stichtag): gespeichert unter einer `Company` mit dieser
    CIK oder unter `sec:<cik>` (SEC-Import ohne Company-Zeile). Fakten einer CIK unter zwei
    IDs → `IdentityConflict` (wie `build_series`, keine stille Auswahl). Nur CIKs der Familie.
@@ -35,6 +39,10 @@ overview = company_overview(repository, "xom", date(2026, 9, 30))
    `SecurityNotFound`); sonst das einzige Wertpapier; bei mehreren oder keinem keines
    (`security_note` = `multiple_securities`/`no_security`, keine Kurse, Splits erklären keinen
    Aktienzahlsprung). Kein geratenes „Hauptwertpapier“.
+   **Bekannte Grenze:** `Security` hat keine Erfassungszeit (Schema). Die Wertpapierwahl ist
+   daher nicht stichtagsfest: Ein später angelegtes zweites Wertpapier ändert rückwirkend
+   `single` → `multiple_securities` (dann keine Kurse). Kurse und Kapitalmaßnahmen selbst sind
+   über `retrieved_at` stichtagsfest. Behebung nur mit Migration (eigenes Paket).
 7. **Kursbasis** Standard `unadjusted` (konfigurierbar): Die M2.5-Plausibilität nimmt Sprünge an
    Split-Tagen aus und ist damit für unbereinigte Kurse ausgelegt; Yahoo speichert
    `unadjusted` und `split_and_dividend_adjusted` (Basis nie gemischt).

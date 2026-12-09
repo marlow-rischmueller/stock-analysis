@@ -15,9 +15,15 @@ Dünne FastAPI-Schicht, nur Loopback. Keine Geschäftslogik, kein SQL, keine For
   `security_not_found`); `GET /companies/{id}/quality?as_of=` (Ausgabe von
   `research.services.company_overview`: Reihen mit Brüchen, `lookback_risk`/`recorded_unknown`,
   Qualität der jüngsten Reihe mit Befunden – Regel, Schwere, Status, Text, Messwerte, Beleg –,
-  Sperrgründen, Versionen; widersprüchliche Identitätsdaten → 409 `data_conflict`).
+  Sperrgründen, Versionen; widersprüchliche Identitätsdaten → 409 `data_conflict`). Bekannte Grenze:
+  `Security` hat keine Erfassungszeit, Wertpapierliste und Wertpapierwahl der Qualität sind nicht
+  stichtagsfest (später angelegte Wertpapiere wirken rückwirkend); Kurse selbst sind stichtagsfest.
 - Stichtage (F20): `as_of` ohne Angabe = Uhr (UTC); muss zonenbehaftet sein und in UTC in den
-  Jahren 1–9999 liegen, sonst 422 (statt 500). `day` der IR-Quellen ≤ 9999-12-30 (Tagesende =
+  Jahren 1–9999 liegen, sonst 422 (statt 500). Für alle `as_of`-Endpunkte (facts, prices, quality)
+  gilt zudem eine Obergrenze: höchstens 2 Tage nach der injizierten Uhr (UTC, inklusiv), sonst 422
+  generisch. Grund: Ein Stichtag in der Zukunft hat keinen Erkenntniswert und lässt den
+  Einreichungsplan bis ins Jahr 9999 laufen (DoS); die UI sendet höchstens das heutige Tagesende.
+  Ein ausdrückliches `as_of` braucht damit ebenfalls die Uhr. `day` der IR-Quellen ≤ 9999-12-30 (Tagesende =
   Folgetag 00:00 UTC, E91). Eine naive Uhr (ohne Zone) ist ein Fehler (500 generisch), nie stille
   Lokalzeit; auch POST ruft den Job-Dienst dann nicht auf.
 - HEAD und OPTIONS sind nicht unterstützt: 405 `method_not_allowed` (generisch, mit Vertragsheader);

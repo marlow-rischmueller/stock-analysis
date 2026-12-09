@@ -108,35 +108,57 @@ def _unique[T](items: Iterable[T]) -> tuple[T, ...]:
 
 
 def _identity(
-    repository: Repository, company_id: str
+    repository: Repository, company_id: str, cutoff: datetime
 ) -> tuple[
-    set[str], tuple[IssuerCikLink, ...], tuple[CompanyLink, ...], tuple[HistoryContinuity, ...]
+    set[str],
+    tuple[IssuerCikLink, ...],
+    tuple[CompanyLink, ...],
+    tuple[HistoryContinuity, ...],
+    Recorded,
 ]:
-    """All stored identity entries of the issuer, its transitive predecessors and the
-    direct successors of those (needed by history_segments for split/heir rules).
+    """Identity entries known at ``cutoff`` of the issuer, its transitive predecessors and
+    the direct successors of those (needed by history_segments for split/heir rules).
 
-    Read without as-of: the capture time is applied by ``build_series(recorded_at=...)``,
-    which keeps legacy rows (NULL) as flagged approximation instead of hiding them.
+    Known = same rule as ``build_series(recorded_at=...)``: capture time <= cutoff, or
+    stored without capture time (legacy NULL: business validity as flagged approximation).
+    Entries recorded later never select the family, the CIKs or the facts (F21). Read
+    without as-of because the as-of readers hide legacy rows.
     """
+    recorded: dict[IssuerCikLink | CompanyLink | HistoryContinuity, datetime | None] = {}
+
+    def known[T: (IssuerCikLink, CompanyLink, HistoryContinuity)](
+        items: Iterable[T],
+    ) -> tuple[T, ...]:
+        unique = _unique(items)
+        stored = repository.identity_recorded_at(unique)
+        result = []
+        for item in unique:
+            if item in stored:
+                stamp = stored[item]
+                if stamp is None or stamp <= cutoff:
+                    recorded[item] = stamp
+                    result.append(item)
+        return tuple(result)
+
     family = {company_id}
     pending = [company_id]
     links: list[CompanyLink] = []
     while pending:
         member = pending.pop(0)
-        for link in repository.company_links(member):
+        for link in known(repository.company_links(member)):
             links.append(link)
             if link.successor_id == member and link.predecessor_id not in family:
                 family.add(link.predecessor_id)
                 pending.append(link.predecessor_id)
     unique_links = _unique(links)
     issuers = family | {link.successor_id for link in unique_links if link.predecessor_id in family}
-    sections = _unique(
+    sections = known(
         section for issuer in sorted(issuers) for section in repository.issuer_cik_links(issuer)
     )
-    continuity = _unique(
+    continuity = known(
         record for member in sorted(family) for record in repository.history_continuity(member)
     )
-    return family, sections, unique_links, continuity
+    return family, sections, unique_links, continuity, recorded
 
 
 def _facts_by_cik(
@@ -157,13 +179,6 @@ def _facts_by_cik(
     return result
 
 
-def _known(item: _Identity, recorded: Recorded, cutoff: datetime) -> bool:
-    if item not in recorded:
-        return False
-    stamp = recorded[item]
-    return stamp is None or stamp <= cutoff
-
-
 def company_overview(
     repository: Repository,
     company_id: str,
@@ -180,14 +195,8 @@ def company_overview(
     if all(c.id != company_id for c in repository.companies()):
         raise CompanyNotFound("Company not found")
 
-    family, sections, links, continuity = _identity(repository, company_id)
-    stored = repository.identity_recorded_at([*sections, *links, *continuity])
-    recorded: Recorded = {
-        item: stamp
-        for item, stamp in stored.items()
-        if isinstance(item, (IssuerCikLink, CompanyLink, HistoryContinuity))
-    }
-    own_known = any(s.issuer_id == company_id and _known(s, recorded, cutoff) for s in sections)
+    family, sections, links, continuity, recorded = _identity(repository, company_id, cutoff)
+    own_known = any(s.issuer_id == company_id for s in sections)
 
     series_views: tuple[SeriesView, ...] = ()
     unassigned = 0

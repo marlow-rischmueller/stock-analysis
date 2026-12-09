@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from importlib import metadata
 from typing import Annotated, Protocol
@@ -79,6 +79,8 @@ CSRF_HEADER = "X-Requested-With"
 _HOST = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(?::([0-9]{1,5}))?", re.ASCII)
 _ORIGIN_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+# DoS bound (M2.19 fix-1): the UI sends at most the end of today; two days cover any zone.
+MAX_FUTURE_AS_OF = timedelta(days=2)
 _log = logging.getLogger(__name__)
 
 
@@ -407,7 +409,15 @@ def _utc(value: datetime) -> datetime:
 
 
 def _as_of(services: Services, value: datetime | None) -> datetime:
-    return _utc_now(services) if value is None else _utc(value)
+    """Requested as_of (UTC) or now; more than ``MAX_FUTURE_AS_OF`` after the clock is invalid:
+    a future as_of has no information value and lets the filing plan run to year 9999."""
+    now = _utc_now(services)
+    if value is None:
+        return now
+    chosen = _utc(value)
+    if chosen > now + MAX_FUTURE_AS_OF:
+        raise InvalidParameter
+    return chosen
 
 
 def _router(services: Services) -> APIRouter:
