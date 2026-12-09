@@ -287,3 +287,12 @@ Versionssprung 1.2.0 → 1.3.0 (Minor): geänderte Aktualitätsergebnisse und ne
 
 Versionssprung 1.3.0 → 1.3.1 (Patch): Korrekturen können Aktualitätsergebnisse in
 Randfällen ändern; Datenverträge und Engine unverändert.
+
+## M2.14b2b – Historienreihen (1.4.0)
+
+`evaluate(..., history=segments)` nimmt die `HistorySegment`s der bewerteten Reihe
+(`research.history.build_series`) entgegen; Abschnitte mehrerer Reihen werden abgelehnt.
+Übergang in die Reihe mit Bruch → `history_break` (warning, `not_comparable`, Grund aus
+`boundary`/`reason`), Lücke innerhalb einer belegt vergleichbaren Reihe → `history_gap`
+(info). Keine Wirkung auf Score-Komponenten oder Sperre; ohne `history` ist das Ergebnis
+unverändert. Versionssprung 1.3.1 → 1.4.0 (Minor): neue Befundarten und optionaler Eingang.
