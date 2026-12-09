@@ -95,7 +95,7 @@ def test_dns_rebinding_hosts_rejected_on_all_routes(client, host):
         response = client.get(f"{P}{path}", headers={"Host": host})
         assert response.status_code == 400, (host, path)
         assert response.json() == INVALID_HOST
-        assert response.headers["X-API-Contract-Version"] == "1.0.0"
+        assert response.headers["X-API-Contract-Version"] == "1.1.0"
 
 
 def test_host_checked_before_post_action(client, jobs):
@@ -196,7 +196,7 @@ def test_unexpected_error_is_generic_and_leaks_nothing(caplog):
             response = test_client.get(f"{P}/companies")
     assert response.status_code == 500
     assert response.json() == {"error": {"code": "internal_error", "message": "Internal error."}}
-    assert response.headers["X-API-Contract-Version"] == "1.0.0"
+    assert response.headers["X-API-Contract-Version"] == "1.1.0"
     for text in (response.text, caplog.text):
         for leak in (SECRET, "secret", "SELECT", "Traceback", "RuntimeError"):
             assert leak not in text, leak

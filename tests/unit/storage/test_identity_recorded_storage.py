@@ -35,6 +35,8 @@ PINNED = {
     ),
     "0008_share_classes.sql": "e12162a0a4c9c8fb186485f3ecc165f46b4c8b7b71f66143976182d7bf6c79dc",
 }
+# Fixed after M2.14b2f (review finding #4): 0009 itself must not change either.
+PINNED_0009 = "2b4409552f60fe4713e3d9e8a20a54f6e9568e2d18bce3f30812200017883991"
 TABLES = ("issuer_cik_link", "company_link", "history_continuity", "ticker_assignment")
 
 OLD_CIK = "0000034088"
@@ -162,7 +164,7 @@ def test_migration_0009_on_empty_database(tmp_path):
         }
     assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert rows[8][1] == "0009_identity_recorded_at.sql"
-    assert rows[8][2] == _checksum(MIGRATIONS / "0009_identity_recorded_at.sql")
+    assert rows[8][2] == _checksum(MIGRATIONS / "0009_identity_recorded_at.sql") == PINNED_0009
     assert {row[1]: row[2] for row in rows[:8]} == PINNED
     for table in TABLES:
         assert columns[table]["recorded_at"] == "TIMESTAMP WITH TIME ZONE"
