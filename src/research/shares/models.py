@@ -10,7 +10,8 @@ from research.domain.models import Accession, Cik, ExactDecimal, Sha256, Text
 
 from .text import MIN_EXCERPT_CHARS, check_excerpt, decode_document
 
-SHARES_VERSION: Final = "1.0.0"
+SHARES_VERSION: Final = "1.1.0"
+SharesVersion = Literal["1.0.0", "1.1.0"]
 DEFAULT_CONCEPTS: tuple[str, ...] = ("dei:EntityCommonStockSharesOutstanding",)
 CLASS_AXIS = "us-gaap:StatementClassOfStockAxis"
 
@@ -31,6 +32,8 @@ SkipReason = Literal[
     "unresolved_prefix",
 ]
 ClassStatus = Literal["class", "class_like", "no_class", "unknown", "other_entity"]
+# Skipped facts with these statuses block a sum (same or unknown instant): no partial sums.
+BLOCKING_CLASS_STATUSES: frozenset[ClassStatus] = frozenset({"class", "class_like", "unknown"})
 NotAssessableReason = Literal[
     "no_count",
     "conflict",
@@ -42,6 +45,7 @@ NotAssessableReason = Literal[
     "ambiguous",
     "skipped_class_fact",
     "mapping_mismatch",
+    "inexact",
 ]
 
 
@@ -76,7 +80,9 @@ class SkippedFact(SharesModel):
     """Unused fact. ``class_status``: context carries the class axis (``class``), an axis with
     the class axis' local name in another namespace (``class_like``), no class axis
     (``no_class``), is missing or has an unbound prefix (``unknown``) or belongs to another
-    entity (``other_entity``); ``instant`` is None without an instant period."""
+    entity without class axis (``other_entity``; with class axis it keeps ``class``,
+    ``class_like`` or ``unknown`` and reason ``entity_mismatch``, F22); ``instant`` is None
+    without an instant period."""
 
     fact_id: Text | None
     concept: Text
@@ -102,7 +108,7 @@ class ShareCountExtraction(SharesModel):
     """Result of one document. ``class_members``: classes with a usable context (document order),
     including those whose value was skipped or conflicting."""
 
-    version: Literal["1.0.0"] = SHARES_VERSION
+    version: SharesVersion = SHARES_VERSION
     accession: Accession
     cik: Cik
     counts: tuple[ShareClassCount, ...]
@@ -212,7 +218,7 @@ class EconomicWarning(SharesModel):
 
 
 class EconomicShareCount(SharesModel):
-    version: Literal["1.0.0"] = SHARES_VERSION
+    version: SharesVersion = SHARES_VERSION
     status: Literal["ok", "not_assessable"]
     value: ExactDecimal | None
     base_security_id: Text

@@ -2,9 +2,18 @@
 
 from collections.abc import Iterable
 from datetime import date
-from decimal import Decimal
+from decimal import (
+    Context,
+    Decimal,
+    DivisionByZero,
+    Inexact,
+    InvalidOperation,
+    Overflow,
+    localcontext,
+)
 
 from .models import (
+    BLOCKING_CLASS_STATUSES,
     EconomicInput,
     EconomicShareCount,
     EconomicWarning,
@@ -15,6 +24,10 @@ from .models import (
     ShareCountExtraction,
     ShareEvidence,
 )
+
+# Significant digits for products and sums. Results needing more digits are not assessable
+# (Inexact trapped) instead of being rounded silently; the default context has only 28.
+DECIMAL_PRECISION = 50
 
 
 class _NotAssessable(Exception):
@@ -41,6 +54,7 @@ def economic_share_count(
     *,
     day: date,
     base_security_id: str,
+    precision: int = DECIMAL_PRECISION,
 ) -> EconomicShareCount:
     """Σ count × ratio in base shares of ``base_security_id``.
 
@@ -50,7 +64,48 @@ def economic_share_count(
     covering both). Not assessable with reason otherwise (conflict, skipped class fact, class
     without usable count, unmapped class, mapped class missing, mixed instants, instant after
     ``day``, missing/expired or ambiguous ratio). Without class dimension only with exactly
-    one valid mapping; value unchanged with ratio 1 when that security is the base."""
+    one valid mapping; value unchanged with ratio 1 when that security is the base.
+
+    Products and the sum are exact within ``precision`` significant digits; a result that
+    would need rounding is not assessable (``inexact``)."""
+    traps = [Inexact, InvalidOperation, DivisionByZero, Overflow]
+    with localcontext(Context(prec=precision, traps=traps)):
+        try:
+            return _economic(counts, mappings, equivalences, day, base_security_id)
+        except Inexact:
+            return _not_assessable(
+                "inexact",
+                f"Ergebnis nicht exakt mit {precision} signifikanten Stellen darstellbar; "
+                "nicht gerundet",
+                day,
+                base_security_id,
+            )
+
+
+def _not_assessable(
+    code: NotAssessableReason, reason: str, day: date, base_security_id: str
+) -> EconomicShareCount:
+    return EconomicShareCount(
+        status="not_assessable",
+        value=None,
+        base_security_id=base_security_id,
+        day=day,
+        instant=None,
+        formula="",
+        inputs=(),
+        evidence=(),
+        reason_code=code,
+        reason=reason,
+    )
+
+
+def _economic(
+    counts: ShareCountExtraction,
+    mappings: Iterable[ShareClassMapping],
+    equivalences: Iterable[ShareClassEquivalence],
+    day: date,
+    base_security_id: str,
+) -> EconomicShareCount:
     mapping_list = tuple(mappings)
     equivalence_list = tuple(equivalences)
     try:
@@ -101,18 +156,7 @@ def economic_share_count(
                     "Gültig zugeordnete Klassen fehlen im Dokument: " + ", ".join(unmatched),
                 )
     except _NotAssessable as error:
-        return EconomicShareCount(
-            status="not_assessable",
-            value=None,
-            base_security_id=base_security_id,
-            day=day,
-            instant=None,
-            formula="",
-            inputs=(),
-            evidence=(),
-            reason_code=error.code,
-            reason=error.reason,
-        )
+        return _not_assessable(error.code, error.reason, day, base_security_id)
     total = sum((item.product for item in inputs), Decimal(0))
     terms = " + ".join(f"{item.count} × {item.ratio}" for item in inputs)
     if single:
@@ -162,7 +206,7 @@ def _select(
     blocking = [
         skip.fact_id or "?"
         for skip in extraction.skipped
-        if skip.class_status in ("class", "class_like", "unknown")
+        if skip.class_status in BLOCKING_CLASS_STATUSES
         and (skip.instant is None or skip.instant == instant)
     ]
     if blocking:

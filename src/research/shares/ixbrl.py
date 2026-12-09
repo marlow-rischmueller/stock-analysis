@@ -377,9 +377,11 @@ def parse_share_class_counts(
         context_id = item.attrs.get("contextref") or None
         info = _context_info(collector, context_id, probe.cik, axis)
         if unresolved:
-            info = _ContextInfo(info.context, "unknown", info.member, info.member_ns, info.instant)
+            info = _ContextInfo(
+                info.context, "unknown", info.member, info.member_ns, info.instant, info.foreign
+            )
         # Classes are recorded before any usability check (no partial sums later).
-        if info.status == "class" and info.member not in members:
+        if info.status == "class" and not info.foreign and info.member not in members:
             members.append(info.member)
         try:
             if unresolved:
@@ -419,6 +421,7 @@ class _ContextInfo:
     member: str | None
     member_ns: str | None
     instant: date | None
+    foreign: bool = False
 
 
 def _context_info(
@@ -428,8 +431,23 @@ def _context_info(
     if context is None:
         return _ContextInfo(None, "unknown", None, None, None)
     instant = None if context.start or context.end else _date(context.instant)
-    if context.scheme != _CIK_SCHEME or context.identifier.zfill(10) != cik:
-        return _ContextInfo(context, "other_entity", None, None, instant)
+    # xs:anyURI and xs:token: whitespace is collapsed before comparison (XML Schema Part 2).
+    scheme, identifier = " ".join(context.scheme.split()), " ".join(context.identifier.split())
+    foreign = scheme != _CIK_SCHEME or identifier.zfill(10) != cik
+    info = _class_info(context, axis, instant)
+    if foreign:
+        # Another entity (EFM 6.5.1: one identifier per instance). On the class axis (or
+        # unknown) the fact keeps its class status, so it blocks the sum (F22); its class is
+        # not one of this issuer's classes.
+        if info.status == "no_class":
+            return _ContextInfo(context, "other_entity", None, None, instant, foreign=True)
+        return _ContextInfo(
+            context, info.status, info.member, info.member_ns, instant, foreign=True
+        )
+    return info
+
+
+def _class_info(context: _Context, axis: _Pattern, instant: date | None) -> _ContextInfo:
     dimensions = [*context.explicit, *context.typed]
     on_axis = [d for d in context.explicit if axis.matches(d.name)]
     if any(d.name is None for d in dimensions) or any(d.member is None for d in on_axis):
@@ -448,7 +466,7 @@ def _check_context(info: _ContextInfo) -> date:
     context = info.context
     if context is None:
         raise _Skip("unknown_context", "Kontext nicht gefunden")
-    if info.status == "other_entity":
+    if info.foreign:
         raise _Skip("entity_mismatch", "Kontext gehört nicht zur angegebenen CIK")
     if info.status == "unknown":
         raise _Skip("unresolved_prefix", "Präfix einer Dimension oder eines Members nicht gebunden")
