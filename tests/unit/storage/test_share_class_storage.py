@@ -198,7 +198,7 @@ def test_migration_0008_on_empty_database(tmp_path):
                 "WHERE table_name = 'share_class_count'"
             ).fetchall()
         }
-    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert rows[7][1] == "0008_share_classes.sql"
     assert rows[7][2] == _checksum(MIGRATIONS / "0008_share_classes.sql")
     assert {row[1]: row[2] for row in rows[:7]} == PINNED
@@ -217,8 +217,12 @@ def test_migration_0008_on_database_filled_by_0001_to_0007(tmp_path):
         predecessor_id="old", successor_id="new", reason="Holding", origin="manual_confirmed"
     )
     with WriterService(path, migrations_dir=copied) as writer:
-        DuckDBRepository(writer).put(link)
         with writer._cursor() as db:
+            # Schema state of 0007 (written as then, without recorded_at of migration 0009).
+            db.execute(
+                "INSERT INTO company_link (predecessor_id, successor_id, reason, origin) "
+                "VALUES ('old', 'new', 'Holding', 'manual_confirmed')"
+            )
             tables_before = {row[0] for row in db.execute("SHOW TABLES").fetchall()}
     assert not NEW_TABLES & tables_before
     with WriterService(path) as writer:
@@ -234,7 +238,7 @@ def test_migration_0008_on_database_filled_by_0001_to_0007(tmp_path):
         seqs = db.execute(
             "SELECT (SELECT max(seq) FROM company_link), (SELECT min(seq) FROM share_class_mapping)"
         ).fetchone()
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert seqs is not None and seqs[0] < seqs[1]  # shared insertion order continues
 
 

@@ -228,7 +228,7 @@ def test_migration_0006_recorded_and_earlier_unchanged(tmp_path):
     with duckdb.connect(str(path), read_only=True) as db:
         rows = db.execute("SELECT version, name, checksum FROM schema_migrations").fetchall()
         tables = {row[0] for row in db.execute("SHOW TABLES").fetchall()}
-    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert rows[5][1] == "0006_ir_registry.sql"
     assert rows[5][2] == _checksum(MIGRATIONS / "0006_ir_registry.sql")
     assert {row[1]: row[2] for row in rows[:4]} == PINNED

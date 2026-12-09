@@ -178,7 +178,7 @@ def test_upgrade_preserves_legacy_rows_and_their_idempotence(tmp_path):
             assert repo.prices_as_of("security", FIRST, basis=BASIS) == (old_price,)
         with duckdb.connect(str(path), read_only=True) as db:
             history = db.execute("SELECT * FROM schema_migrations ORDER BY version").fetchall()
-            assert [row[0] for row in history] == [1, 2, 3, 4, 5, 6, 7, 8]
+            assert [row[0] for row in history] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
             assert history[2][1] == "0003_jobs.sql"
             assert history[3][1] == "0004_job_columns.sql"
             assert history[0] == original_migration

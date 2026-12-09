@@ -2,10 +2,20 @@
 
 from .series import (
     HISTORY_VERSION,
+    RECORDED_UNKNOWN,
     FactOrigin,
     HistorySeries,
+    Recorded,
     SeriesSet,
     build_series,
 )
 
-__all__ = ["HISTORY_VERSION", "FactOrigin", "HistorySeries", "SeriesSet", "build_series"]
+__all__ = [
+    "HISTORY_VERSION",
+    "RECORDED_UNKNOWN",
+    "FactOrigin",
+    "HistorySeries",
+    "Recorded",
+    "SeriesSet",
+    "build_series",
+]

@@ -2,8 +2,9 @@
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from typing import Final
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from research.domain import (
     CompanyLink,
@@ -17,8 +18,11 @@ from research.domain import (
 from research.domain.models import _cik
 from research.domain.queries import Boundary
 
-HISTORY_VERSION: Final = "1.0.0"
-type Recorded = Mapping[IssuerCikLink | CompanyLink | HistoryContinuity, datetime]
+HISTORY_VERSION: Final = "1.1.0"
+type IdentityEntry = IssuerCikLink | CompanyLink | HistoryContinuity
+# Capture time per identity entry; None = stored without capture time (legacy, unknown).
+type Recorded = Mapping[IdentityEntry, datetime | None]
+RECORDED_UNKNOWN: Final = "Erfassungszeit unbekannt"
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,13 @@ class SeriesSet:
     series: tuple[HistorySeries, ...]
     current: HistorySeries | None
     unassigned: tuple[tuple[str, FinancialFact], ...]
+    recorded_unknown: tuple[IdentityEntry, ...] = ()
+    """Used identity entries without capture time (approximation, look-back risk)."""
+
+    @property
+    def lookback_risk(self) -> bool:
+        """Flag ``RECORDED_UNKNOWN``: the run may use knowledge recorded after ``as_of``."""
+        return bool(self.recorded_unknown)
 
 
 def _cutoff(as_of: date | datetime) -> datetime:
@@ -73,6 +84,28 @@ def _cutoff(as_of: date | datetime) -> datetime:
             raise ValueError("As-of must be timezone-aware")
         return as_of.astimezone(UTC)
     return datetime.combine(as_of, time.max, tzinfo=UTC)
+
+
+def _eastern_day(filed_at: datetime) -> date:
+    """Calendar day of a filing: EDGAR acceptance times are US Eastern (America/New_York).
+
+    A pure date (00:00:00 UTC, how date-only SEC values are stored) keeps its day.
+    """
+    utc = filed_at.astimezone(UTC)
+    if utc.time() == time(0):
+        return utc.date()
+    try:
+        return utc.astimezone(ZoneInfo("America/New_York")).date()
+    except ZoneInfoNotFoundError:  # pragma: no cover - tzdata missing on Windows
+        # US rules since 2007: second Sunday March / first Sunday November, 02:00 local.
+        march = date(utc.year, 3, 8)
+        march += timedelta(days=(6 - march.weekday()) % 7)
+        november = date(utc.year, 11, 1)
+        november += timedelta(days=(6 - november.weekday()) % 7)
+        start = datetime.combine(march, time(7), UTC)
+        end = datetime.combine(november, time(6), UTC)
+        offset = -4 if start <= utc < end else -5
+        return utc.astimezone(timezone(timedelta(hours=offset))).date()
 
 
 def _known_sections(
@@ -103,23 +136,35 @@ def build_series(
 
     Point in time: sections count from ``valid_from``, links from ``effective_on`` (undated
     links only with a visible successor section). With ``recorded_at`` every identity entry
-    additionally needs a recording time <= as_of; entries without one are unknown
-    (conservative: separate series). Facts of CIKs in one series are merged; equal fact keys
-    become revisions (later filing wins via ``facts_as_of``). Details: README.
+    additionally needs a recording time <= as_of; entries missing from the mapping are
+    unknown (conservative: separate series). Entries mapped to None (stored before
+    migration 0009) and all entries without a mapping keep the business-validity
+    approximation; used ones are listed in ``recorded_unknown`` (look-back risk). Facts of
+    CIKs in one series are merged; equal fact keys become revisions (later filing wins via
+    ``facts_as_of``). Details: README.
     """
     cutoff = _cutoff(as_of)
     day = cutoff.date()
+    approximated: set[int] = set()
 
-    def known(item: IssuerCikLink | CompanyLink | HistoryContinuity) -> bool:
+    def known(item: IdentityEntry) -> bool:
         if recorded_at is None:
+            approximated.add(id(item))
             return True
-        stamp = recorded_at.get(item)
-        return stamp is not None and stamp <= cutoff
+        if item not in recorded_at:
+            return False
+        stamp = recorded_at[item]
+        if stamp is None:
+            approximated.add(id(item))
+            return True
+        return stamp <= cutoff
 
     all_links = tuple(cik_links)
     validate_issuer_cik_links(all_links)
-    sections = _known_sections(
-        all_links, day, {i for i, link in enumerate(all_links) if known(link)}
+    known_links = {i for i, link in enumerate(all_links) if known(link)}
+    sections = _known_sections(all_links, day, known_links)
+    used_sections = tuple(
+        link for i, link in enumerate(all_links) if i in known_links and link.valid_from <= day
     )
     visible_issuers = {s.issuer_id for s in sections}
     links = tuple(
@@ -133,6 +178,15 @@ def build_series(
         )
     )
     records = tuple(record for record in continuity if known(record))
+    visible_keys = {(s.issuer_id, s.cik) for s in sections}
+    used_records = tuple(
+        r
+        for r in records
+        if (r.from_issuer_id, r.from_cik) in visible_keys
+        and (r.to_issuer_id, r.to_cik) in visible_keys
+    )
+    used: tuple[IdentityEntry, ...] = (*used_sections, *links, *used_records)
+    recorded_unknown = tuple(item for item in used if id(item) in approximated)
     segments = history_segments(issuer_id, sections, links, records)
 
     grouped: dict[str, list[FinancialFact]] = {}
@@ -154,7 +208,7 @@ def build_series(
                 target: int | None = own[0].series
             else:
                 # One CIK in several series: the section active on the filing day decides.
-                filed = fact.filed_at.date()
+                filed = _eastern_day(fact.filed_at)
                 target = next(
                     (
                         s.series
@@ -172,6 +226,12 @@ def build_series(
     for s in segments:
         series_of_cik.setdefault(s.cik, set()).add(s.series)
     shared = {s.series for s in segments if len(series_of_cik[s.cik]) > 1}
+    # F23: one company_id in several series would merge their results downstream.
+    series_of_id: dict[str, set[int]] = {}
+    for number, members in assigned.items():
+        for _, fact in members:
+            series_of_id.setdefault(fact.company_id, set()).add(number)
+    shared |= {n for numbers in series_of_id.values() if len(numbers) > 1 for n in numbers}
     result = []
     for number, members in assigned.items():
         ids = {fact.company_id for _, fact in members}
@@ -205,4 +265,4 @@ def build_series(
     current = (
         next(s for s in ordered if s.series == own_sections[-1].series) if own_sections else None
     )
-    return SeriesSet(issuer_id, cutoff, ordered, current, tuple(unassigned))
+    return SeriesSet(issuer_id, cutoff, ordered, current, tuple(unassigned), recorded_unknown)

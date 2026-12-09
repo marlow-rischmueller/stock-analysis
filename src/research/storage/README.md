@@ -169,6 +169,23 @@ den gesamten Batch zurück. Lesen: `issuer_cik_links(issuer_id)` (nach `valid_fr
 `history_continuity(issuer_id)` (Einträge mit dem Emittenten als Quelle oder Ziel).
 Bestehende `company`-Zeilen erhalten keine implizite Verknüpfung (keine Rückfüllung).
 
+## Erfassungszeitpunkt der Identität (M2.14b2f, Migration 0009, F21)
+
+Additive Migration `0009_identity_recorded_at.sql` (0001–0008 unverändert, Prüfsummen im
+Test fixiert) ergänzt `recorded_at TIMESTAMPTZ` in `issuer_cik_link`, `company_link`,
+`history_continuity` und `ticker_assignment`. Bestehende Zeilen behalten NULL (= unbekannt,
+nicht erfunden). `DuckDBRepository(writer, clock=...)` setzt bei neuen Identitätszeilen die
+Erfassungszeit des Batches (Uhr injiziert, zeitzonenbewusst, gespeichert/gelesen in UTC, nie
+zurückdatiert, E76/E91); identische Wiederholung behält die erste Erfassungszeit.
+`ticker_assignments`, `company_links`, `issuer_cik_links`, `issuer_cik_links_for_cik` und
+`history_continuity` akzeptieren `as_of=` (inklusiv `recorded_at <= as_of`, naiver Stichtag
+unzulässig); ohne `as_of` unverändert. Im Stichtagsmodus sind NULL-Zeilen unsichtbar:
+ein Stichtagslauf darf nur Wissen verwenden, dessen Erfassung vor dem Stichtag belegt ist
+(konservativ, kein Rückschaurisiko). `identity_recorded_at(models)` liefert je
+gespeichertem Eintrag die Erfassungszeit bzw. `None` (Altbestand); nicht gespeicherte
+Einträge fehlen. Diese Abbildung ist für `research.history.build_series(recorded_at=...)`
+gedacht, das Altbestand mit der dokumentierten Näherung nutzt und kennzeichnet.
+
 ## IR-Registry (M2.9, Migration 0006)
 
 Additive Migration `0006_ir_registry.sql` legt `ir_source_event` (nur Einfügungen,
