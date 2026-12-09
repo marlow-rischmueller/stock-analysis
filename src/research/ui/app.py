@@ -6,13 +6,19 @@ from typing import Any, Protocol
 
 import streamlit as st
 
-from research.ui.client import ApiClient, ApiClientError, ClientConfigError, JsonObject
+from research.ui.client import (
+    PRICE_BASES,
+    ApiClient,
+    ApiClientError,
+    ClientConfigError,
+    JsonObject,
+)
 
 API_URL_ENV = "RESEARCH_UI_API_URL"
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-PAGES = ("Status", "Firmen", "Fakten", "IR-Quellen", "Jobs", "Kurse und Datenqualität")
+PAGES = ("Status", "Firmen", "Fakten", "IR-Quellen", "Kurse", "Datenqualität", "Jobs")
 IR_MODES = ("as_known_at", "as_valid_on")
-PENDING_NOTICE = "noch nicht über die API verfügbar (folgt M2.19/M2.11b)."
+MISSING = "–"
 
 
 class Client(Protocol):
@@ -31,6 +37,17 @@ class Client(Protocol):
     ) -> JsonObject: ...
     def jobs(self) -> JsonObject: ...
     def mass_intake(self) -> JsonObject: ...
+    def securities(self, company_id: str) -> JsonObject: ...
+    def prices(
+        self,
+        security_id: str,
+        *,
+        basis: str,
+        as_of: datetime | None = None,
+        from_day: date | None = None,
+        to_day: date | None = None,
+    ) -> JsonObject: ...
+    def quality(self, company_id: str, *, as_of: datetime | None = None) -> JsonObject: ...
 
 
 def as_of_for(day: date, today: date) -> datetime | None:
@@ -208,9 +225,209 @@ def page_jobs(client: Client) -> None:
     _table(rows, list(rows[0]))
 
 
-def page_pending() -> None:
-    st.info(f"Kurse sind {PENDING_NOTICE}")
-    st.info(f"Datenqualität ist {PENDING_NOTICE}")
+def _shown(value: Any) -> str:
+    return MISSING if value is None else str(value)
+
+
+def price_rows(items: list[JsonObject]) -> list[dict[str, str]]:
+    rows = []
+    for item in items:
+        prov = item.get("provenance") or {}
+        rows.append(
+            {
+                "Datum": _text(item.get("trading_day")),
+                "Open": _shown(item.get("open")),
+                "High": _shown(item.get("high")),
+                "Low": _shown(item.get("low")),
+                "Close": _shown(item.get("close")),
+                "Volume": _shown(item.get("volume")),
+                "Basis": _text(item.get("price_basis")),
+                "Währung": _text(item.get("currency")),
+                "Verzögert": "ja" if item.get("delayed") else "nein",
+                "Quelle": _text(prov.get("provider")),
+                "Abrufzeit": _text(prov.get("retrieved_at")),
+                "Snapshot": _text(prov.get("snapshot_id")),
+                "Originalfeld": _text(prov.get("original_field")),
+            }
+        )
+    return rows
+
+
+def page_prices(client: Client, company_id: str) -> None:
+    securities = list(client.securities(company_id).get("items") or [])
+    if not securities:
+        st.info("Keine Wertpapiere für diese Firma vorhanden.")
+        return
+    labels = {
+        _text(s.get("id")): (
+            f"{_text(s.get('share_class'))} / {_text(s.get('trading_currency'))}"
+            f" / ISIN {_text(s.get('isin')) or MISSING} / MIC {_text(s.get('mic')) or MISSING}"
+            f" ({_text(s.get('id'))})"
+        )
+        for s in securities
+    }
+    if len(securities) > 1:
+        st.info("Die Firma hat mehrere Wertpapiere; bitte eines auswählen.")
+    security_id = st.selectbox(
+        "Wertpapier", list(labels), format_func=lambda i: labels[i], key="security_id"
+    )
+    today = datetime.now(UTC).date()
+    left, mid, right = st.columns(3)
+    day = left.date_input("Stichtag (UTC)", value=today, max_value=today, key="price_as_of_day")
+    from_day = mid.date_input("Von (optional)", value=None, key="price_from")
+    to_day = right.date_input("Bis (optional)", value=None, key="price_to")
+    basis = st.radio("Kursbasis", PRICE_BASES, key="price_basis", horizontal=True)
+    if from_day is not None and to_day is not None and from_day > to_day:
+        st.warning("Das Von-Datum liegt nach dem Bis-Datum; bitte den Bereich korrigieren.")
+        return
+    data = client.prices(
+        security_id, basis=basis, as_of=as_of_for(day, today), from_day=from_day, to_day=to_day
+    )
+    st.caption(
+        f"Basis: {_text(data.get('basis'))} (Kurse nie gemischt), "
+        f"effektiver Stichtag laut API: {_text(data.get('as_of'))}"
+    )
+    items = list(data.get("items") or [])
+    if not items:
+        st.info("Keine Kurse für diese Auswahl.")
+        return
+    rows = price_rows(items)
+    _table(rows, list(rows[0]), right=("Open", "High", "Low", "Close", "Volume"))
+    st.caption("Zahlen bleiben exakte Texte (kein Diagramm, keine Umwandlung in Gleitkommazahlen).")
+
+
+def _period(period: JsonObject) -> str:
+    start, end = _text(period.get("start")), _text(period.get("end"))
+    span = f"{start} bis {end}" if start else end
+    return f"{_text(period.get('kind'))} {span}".strip()
+
+
+def _measured(values: list[JsonObject]) -> str:
+    return "; ".join(f"{_text(m.get('key'))}={_shown(m.get('value'))}" for m in values)
+
+
+def _evidence(items: list[JsonObject]) -> str:
+    return "; ".join(
+        f"{_text(p.get('provider'))}:{_text(p.get('snapshot_id'))}/{_text(p.get('original_field'))}"
+        f" ({_text(p.get('retrieved_at'))}, {_text(p.get('accession')) or MISSING})"
+        for p in items
+    )
+
+
+def finding_rows(findings: list[JsonObject]) -> list[dict[str, str]]:
+    return [
+        {
+            "Regel": _text(f.get("rule_id")),
+            "Schwere": _text(f.get("severity")),
+            "Status": _text(f.get("status")),
+            "Metrik": _text(f.get("metric")),
+            "Periode": _period(f.get("period") or {}),
+            "Messwerte": _measured(list(f.get("measured") or [])),
+            "Toleranz": _shown(f.get("tolerance")),
+            "Text": _text(f.get("reason")),
+            "Belege": _evidence(list(f.get("provenance") or [])),
+        }
+        for f in findings
+    ]
+
+
+def page_quality(client: Client, company_id: str) -> None:
+    today = datetime.now(UTC).date()
+    day = st.date_input("Stichtag (UTC)", value=today, max_value=today, key="quality_as_of_day")
+    data = client.quality(company_id, as_of=as_of_for(day, today))
+    st.caption(f"Effektiver Stichtag laut API: {_text(data.get('as_of'))}")
+    versions = data.get("versions") or {}
+    cols = st.columns(4)
+    cols[0].metric("Dienst", _text(versions.get("service")))
+    cols[1].metric("Normalisierung", _text(versions.get("normalization")))
+    cols[2].metric("Qualität", _text(versions.get("quality")))
+    cols[3].metric("Historie", _text(versions.get("history")))
+    st.write(f"Identitätsbasis: {_text(data.get('identity_basis'))}")
+    if data.get("lookback_risk"):
+        st.warning(
+            "Lookback-Risiko: Die Identitätsdaten sind nicht stichtagsfest; "
+            "spätere Erfassungen können den Stichtag rückwirkend verändern."
+        )
+    unknown = list(data.get("recorded_unknown") or [])
+    if unknown:
+        refs = ", ".join(
+            f"{_text(u.get('kind'))}:{'/'.join(str(k) for k in u.get('key') or [])}"
+            for u in unknown
+        )
+        st.warning(f"Erfasst, aber unbekannt zum Stichtag: {refs}")
+    series = list(data.get("series") or [])
+    if series:
+        _table(
+            [
+                {
+                    "Reihe": _text(s.get("series_id")),
+                    "Aktuell": "ja" if s.get("current") else "nein",
+                    "CIKs": ", ".join(str(c) for c in s.get("ciks") or []),
+                    "Fakten": _text(s.get("fact_count")),
+                    "Segmente": _text(len(s.get("segments") or [])),
+                }
+                for s in series
+            ],
+            ["Reihe", "Aktuell", "CIKs", "Fakten", "Segmente"],
+        )
+    st.caption(
+        f"Nicht zugeordnete Fakten: {_text(data.get('unassigned_fact_count'))}; "
+        f"Wertpapier: {_text(data.get('security_id')) or MISSING}, "
+        f"Kursbasis {_text(data.get('price_basis'))}, Kurse {_text(data.get('price_count'))}, "
+        f"Kursereignisse {_text(data.get('action_count'))}"
+    )
+    for note in (data.get("security_note"), data.get("schedule_note")):
+        if note:
+            st.info(_text(note))
+    quality = data.get("quality")
+    if not quality:
+        st.info(_text(data.get("quality_note")) or "Keine Qualitätsbewertung verfügbar.")
+        return
+    st.subheader("Bewertungssperre")
+    if quality.get("valuation_blocked"):
+        reasons = "; ".join(str(r) for r in quality.get("blocking_reasons") or [])
+        st.error(f"Bewertungssperre aktiv. Gründe: {reasons}")
+    else:
+        st.success("Keine Bewertungssperre.")
+    st.write(
+        f"Qualitätsscore: {_shown(quality.get('score'))}, Abdeckung: "
+        f"{_text(quality.get('coverage'))}, Gewichte validiert: "
+        f"{'ja' if quality.get('weights_validated') else 'nein'}, "
+        f"Version: {_text(quality.get('quality_version'))}"
+    )
+    components = list(quality.get("components") or [])
+    if components:
+        st.subheader("Komponenten")
+        _table(
+            [
+                {
+                    "Komponente": _text(c.get("name")),
+                    "Score": _shown(c.get("score")),
+                    "Gewicht": _text(c.get("weight")),
+                    "Effektives Gewicht": _text(c.get("effective_weight")),
+                    "Formel": _text(c.get("formula")),
+                    "Eingaben": _measured(list(c.get("inputs") or [])),
+                    "Begründung": _text(c.get("reason")),
+                }
+                for c in components
+            ],
+            [
+                "Komponente",
+                "Score",
+                "Gewicht",
+                "Effektives Gewicht",
+                "Formel",
+                "Eingaben",
+                "Begründung",
+            ],
+        )
+    st.subheader("Befunde")
+    findings = list(quality.get("findings") or [])
+    if not findings:
+        st.info("Keine Befunde.")
+        return
+    rows = finding_rows(findings)
+    _table(rows, list(rows[0]))
 
 
 def render(client: Client) -> None:
@@ -220,8 +437,6 @@ def render(client: Client) -> None:
     try:
         if page == "Status":
             page_status(client)
-        elif page == "Kurse und Datenqualität":
-            page_pending()
         elif page == "Jobs":
             page_jobs(client)
         else:
@@ -237,6 +452,10 @@ def render(client: Client) -> None:
                 page_companies(companies)
             elif page == "Fakten":
                 page_facts(client, company_id)
+            elif page == "Kurse":
+                page_prices(client, company_id)
+            elif page == "Datenqualität":
+                page_quality(client, company_id)
             else:
                 page_ir(client, company_id)
     except ApiClientError as exc:

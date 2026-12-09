@@ -11,6 +11,8 @@ PREFIX = "/api/v1"
 CONTRACT_HEADER = "X-API-Contract-Version"
 SUPPORTED_MAJOR = 1
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# Price bases of API contract 1.1.0 (never mixed; the API requires exactly one).
+PRICE_BASES = ("unadjusted", "split_adjusted", "split_and_dividend_adjusted")
 
 type JsonObject = dict[str, Any]
 
@@ -70,8 +72,17 @@ def _check_contract(response: httpx.Response) -> None:
 
 _STATUS_MESSAGES = {
     404: ("Eintrag nicht gefunden.", "not_found"),
+    409: ("Identität mehrdeutig, bitte prüfen.", "conflict"),
     422: ("Ungültige Anfrage.", "invalid_request"),
 }
+
+
+def _add_as_of(params: dict[str, str], as_of: datetime | None) -> None:
+    if as_of is None:
+        return
+    if as_of.tzinfo is None:
+        raise ValueError("as_of must be timezone-aware.")
+    params["as_of"] = as_of.isoformat()
 
 
 class ApiClient:
@@ -125,10 +136,7 @@ class ApiClient:
         params: dict[str, str] = {}
         if concept:
             params["concept"] = concept
-        if as_of is not None:
-            if as_of.tzinfo is None:
-                raise ValueError("as_of must be timezone-aware.")
-            params["as_of"] = as_of.isoformat()
+        _add_as_of(params, as_of)
         return self._get(f"/companies/{quote(company_id, safe='')}/facts", params or None)
 
     def ir_sources(
@@ -149,3 +157,30 @@ class ApiClient:
 
     def mass_intake(self) -> JsonObject:
         return self._get("/mass-intake")
+
+    def securities(self, company_id: str) -> JsonObject:
+        return self._get(f"/companies/{quote(company_id, safe='')}/securities")
+
+    def prices(
+        self,
+        security_id: str,
+        *,
+        basis: str,
+        as_of: datetime | None = None,
+        from_day: date | None = None,
+        to_day: date | None = None,
+    ) -> JsonObject:
+        if basis not in PRICE_BASES:
+            raise ValueError("Unknown price basis.")
+        params = {"basis": basis}
+        _add_as_of(params, as_of)
+        if from_day is not None:
+            params["from"] = from_day.isoformat()
+        if to_day is not None:
+            params["to"] = to_day.isoformat()
+        return self._get(f"/securities/{quote(security_id, safe='')}/prices", params)
+
+    def quality(self, company_id: str, *, as_of: datetime | None = None) -> JsonObject:
+        params: dict[str, str] = {}
+        _add_as_of(params, as_of)
+        return self._get(f"/companies/{quote(company_id, safe='')}/quality", params or None)
