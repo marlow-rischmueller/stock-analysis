@@ -1,5 +1,9 @@
 # Aktienresearch
 
+> **Status: in Entwicklung – kein fertiges Produkt.** Abgeschlossen: v0.1 (Machbarkeit). In Arbeit: v0.2
+> (zuverlässige Datenbasis, erste lokale Oberfläche). Keine Anlageberatung; Ergebnisse sind noch nicht für
+> Entscheidungen geeignet. Aktueller Stand: [docs/PLAN.md](docs/PLAN.md), Änderungen: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
 Privates, lokales Research-System für **langfristige fundamentale Aktienanalyse** (Anlagehorizont 5+ Jahre):
 offizielle Finanzdaten (SEC EDGAR), nachvollziehbare Kennzahlen und Bewertungsmodelle, später lokale KI (Ollama) mit
 Belegpflicht. Keine Pflichtabos, keine Cloud-KI, keine öffentlichen Ports, keine Handelsfunktionen.
