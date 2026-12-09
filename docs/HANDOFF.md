@@ -41,6 +41,8 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 02:0x M2.15b1 Review 2 FREIGABE → Merge 99a9ea6 (E105), Suite läuft. M2.14b2f (F21 Migration 0009 + F23, Opus, Worktree `.local/worktrees/M2.14b2f`) gestartet. Aktiv: M2.14b2e2 Impl., M2.14b2f Impl.
 - ca. 02:3x Suite develop 99a9ea6: 1674 grün. M2.14b2e2 Impl. committet (fd0160c Tests, e54ff40 Impl.; Sichtbarkeit 2.0.0 Positivliste; Korpus −1,22 %, MSFT −11 % wegen display:flex → bewusst verborgen, F24), Review 1 läuft. Aktiv: M2.14b2e2 R1, M2.14b2f Impl.
 - ca. 02:4x M2.14b2f Impl. committet (3090128 Tests, e145811 Impl.; Migration 0009 recorded_at, as_of-Lesen, lookback_risk, F23), Review 1 läuft. Aktiv: M2.14b2e2 R1, M2.14b2f R1.
+- **09.12. nachts: unerwarteter PC-Neustart** – Session, M2.14b2e2 R1 und M2.14b2f R1 ohne Ergebnis abgebrochen; Code vollständig committet, kein Verlust.
+- 13:4x Wiederaufnahme (E106): Abgleich sauber, Suite develop dbf04dc 1674 grün (`.local/verify-dbf04dc`; 1. Lauf von Windows-Anwendungssteuerung blockiert). Modell-/Effort-Strategie `docs/workflow/modellstrategie-e97.md`. Aktiv: M2.14b2e2 R1 (Opus/high), M2.14b2f R1 (Opus/medium), Haiku-Metriksammlung. Nächstes: Ergebnisse → Merge/fix; dann M2.15b2 (nach b2e2), F20/M2.11 (Sonnet), M2.10.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
