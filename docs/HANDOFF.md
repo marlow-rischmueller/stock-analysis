@@ -55,6 +55,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 14:36 M2.19 Review 1 KEINE FREIGABE (E112, Identität ohne Erfassungszeit in Familien-/CIK-Auswahl), fix-1 per Resume läuft. Aktiv: b2e2 fix-1, M2.19 fix-1, M2.15b2 Impl.
 - ca. 14:4x **5-Stunden-Limit**: alle drei Agenten (b2e2 fix-1, M2.19 fix-1, M2.15b2 Impl.) abgebrochen, Teilstände uncommittet in den Worktrees; Sicherung `.local/sicherung/*-wip-20261209-1831.*`. 18:31 Reset, alle drei per Resume fortgesetzt.
 - Nutzerwunsch (18:3x): nächster Zwischenbericht mit Tabelle „Aufgabe → tatsächlich genutzter Agent (Modell/Effort) → Ergebnis“ und Änderungen am Auswahlprozess.
+- 18:4x M2.15b2 Impl. fertig, committet f175ad0 (Tests)/1ff7ef2 (Impl.); Review 1 (Opus/medium, Auftrag geschrieben) startet, sobald nur noch ≤1 Opus-Agent läuft (Regel Opus-Parallelität ≤2).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
