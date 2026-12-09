@@ -37,6 +37,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 01:00 M2.15a2 Review 1 FREIGABE → Merge e19e052, Suite 1593 grün (E103, F22). M2.14b2e Review 2 KEINE FREIGABE → geparkt (Tag), Neuschnitt M2.14b2e2 „geschlossene Welt“ (Opus) läuft. M2.14b2b fix-1 committet (4a26027/466e9c0), Review 2 läuft.
 - ca. 01:1x M2.14b2b Review 2 FREIGABE → Merge 8475808 (E104, F23), Suite läuft. M2.15b geteilt; M2.15b1 (Opus, Migration 0008, Worktree `.local/worktrees/M2.15b1`) läuft. Aktiv: M2.14b2e2 Impl., M2.15b1 Impl.
 - ca. 01:3x Zwischenbericht 07 (Firefox; Push develop empfohlen, 17 Commits vor origin 23da61a). M2.15b1 Impl. committet (5fb6bf5 Tests, 5db8fa1 Impl.; Migration 0008, SHARES_VERSION 1.1.0), Review 1 läuft. Aktiv: M2.14b2e2 Impl., M2.15b1 R1.
+- ca. 01:5x M2.15b1 Review 1 KEINE FREIGABE (B1 Neuvalidierung ungetestet; H1 Filing-Datum), fix-1 committet (e909c3c/400e1ef), Review 2 (letztes) läuft. M2.14b2e2 Impl. läuft. Kein drittes Paket: F21 braucht Migration 0009 erst nach Merge 0008 (keine parallelen Migrationen).
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
