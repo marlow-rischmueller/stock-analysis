@@ -48,6 +48,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - ca. 15:1x M2.14b2f Review 1 FREIGABE → Merge 66fa3ba (E108, F25), Suite 1693 grün; tzdata gepinnt. M2.14b2e2 Review 1 KEINE FREIGABE (E109) → fix-1 Opus/high (neue Sitzung) läuft. M2.11a Review 1 (Sonnet/high) KEINE FREIGABE (3 mittel) → fix-1 per Resume läuft. M2.19 (Opus/medium, Worktree `.local/worktrees/M2.19`) startet.
 - ca. 15:3x M2.11a fix-1 (Resume, Sonnet, 96 Tsd.) committet b9455bb/a9e7ccc, Tag `sicherung/M2.11a-vor-review-2`, Review 2 (letztes) Opus/medium läuft. M2.19 Impl. läuft (Basis 6a8ebfa). Aktiv: b2e2 fix-1, M2.19 Impl., M2.11a R2.
 - ca. 15:4x M2.11a Review 2 KEINE FREIGABE (nur Importgrenzen-Test, relative Importe) → geparkt, Neuschnitt M2.11a2 (E110) per Resume Sonnet läuft auf demselben Branch.
+- ca. 16:0x M2.11a2 Review 1 FREIGABE → Merge 44b6b01 (E111, F26), Suite 1812 grün. Aktiv: M2.14b2e2 fix-1 (Opus/high), M2.19 Impl. (Opus/medium). Danach: b2e2 Review 2 (letztes), M2.19 Review, M2.15b2 (nach b2e2), M2.11b.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
