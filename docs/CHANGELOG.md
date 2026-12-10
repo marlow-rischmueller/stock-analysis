@@ -1,5 +1,8 @@
 # Änderungsprotokoll
 
+## 2026-12-10 – Öffentliche Projektvorstellung (nur Dokumentation)
+- README neu (Englisch), `LICENSE`, `THIRD_PARTY_NOTICES.md` und Datenfluss-Diagramm auf `main`, zurückgeführt nach `develop` (E126). Keine Codeänderung, kein neuer Tag.
+
 ## 0.9.0 – 2026-12-09 (Software-Vorabversion v0.2.0-alpha.1 auf main)
 - **Ausnahme E97 fortgesetzt** nach unerwartetem PC-Neustart (Wiederaufnahme E106): Claude-Subagenten statt Codex mit Modell-/Effort-Wahl (Haiku/Sonnet/Opus, `.claude/agents/`, `docs/workflow/modellstrategie-e97.md`); zwei 5-Stunden-Limits ohne Datenverlust (Resume).
 - Software (develop, gemergt): M2.14b2f Erfassungszeit Identität (Migration 0009, F21/F23); M2.11a/a2 Streamlit-Datenansicht als reiner API-Client (Streamlit 1.68.0, Extra `ui`, E107); M2.19 Lesedienst `research.services` + API-Vertrag 1.1.0 (Wertpapiere, Kurse, Datenqualität zum Stichtag; F20; as_of-Obergrenze); M2.11b Oberfläche Kurse/Datenqualität (F26); M2.15b2c Aktienzahl je Klasse in Normalisierung/Qualität angewandt (Positivregel E116, Normalisierung 1.1.0, Qualität 1.5.0). 2058 Tests, Abdeckung 92 %.
