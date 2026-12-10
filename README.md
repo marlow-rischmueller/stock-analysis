@@ -1,97 +1,95 @@
-# Aktienresearch
+# Stock Analysis
 
-> **Status: in Entwicklung – kein fertiges Produkt.** Abgeschlossen: v0.1 (Machbarkeit). In Arbeit: v0.2
-> (zuverlässige Datenbasis, erste lokale Oberfläche). Keine Anlageberatung; Ergebnisse sind noch nicht für
-> Entscheidungen geeignet. Aktueller Stand: [docs/PLAN.md](docs/PLAN.md), Änderungen: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+> Personal Project · Financial Data Engineering · Data Quality · Python, DuckDB, FastAPI
 
-Privates, lokales Research-System für **langfristige fundamentale Aktienanalyse** (Anlagehorizont 5+ Jahre):
-offizielle Finanzdaten (SEC EDGAR), nachvollziehbare Kennzahlen und Bewertungsmodelle, später lokale KI (Ollama) mit
-Belegpflicht. Keine Pflichtabos, keine Cloud-KI, keine öffentlichen Ports, keine Handelsfunktionen.
-Fachkonzept und Entscheidungen: [docs/](docs/README.md).
+A local research system that collects company filings and market data, normalises them into comparable financial facts and makes their origin and quality visible.
 
-> **Stand 06.12.2026:** Software **v0.1** (Machbarkeit) liegt auf `main` (Tag `v0.1`). **v0.2** (Daten) ist auf `develop`
-> größtenteils umgesetzt. Die Entwicklung ist **pausiert** bis zur erneuten Startfreigabe des Nutzers (E65).
-> Es gibt noch **keine Bedienoberfläche und keine API**. Der Code ist eine getestete Backend-Bibliothek plus Messskripte (Spikes).
+**Status:** Personal research project under ongoing development, focused on financial data integration, data quality and local AI-assisted analysis.
 
-## Funktionsumfang und Entwicklungsstand
+> **Disclaimer:** Personal research and educational project. Not investment advice.
 
-Status: **getestet** = umgesetzt, mit Fixtures getestet, unabhängig reviewt und gemergt · **umgesetzt, ungeprüft** = Code
-vorhanden, Review fehlt · **geplant** = nur Konzept/Plan.
+---
 
-| Bereich | Inhalt | Status |
-|---|---|---|
-| Datenverträge (M2.1) | Typisierte, unveränderliche Modelle für Firma, Wertpapier, Filing, Fakt, Kurs, Kapitalmaßnahme, Quelle/Provenienz | getestet |
-| Speicher (M2.2) | DuckDB mit Migrationen, ein koordinierter Writer, Rohdatenarchiv (gzip, SHA-256), Revisionen, Stichtagsabfrage (as-of) | getestet |
-| SEC-Adapter (M2.3) | Ticker→CIK, submissions, companyfacts; Ratenbegrenzung, Cache, Backoff; Kontaktadresse maskiert | getestet |
-| XBRL-Normalisierung (M2.4, M2.12) | Tag-Ketten je Kennzahl und Periode, Quartal/YTD/Q4/TTM, 52/53-Wochen-Jahre, Restatements, gekennzeichnete Ableitungen | getestet |
-| Kursdaten (M2.5) | yfinance: Kurse, Splits, Dividenden; unbereinigt und bereinigt getrennt, Revisionshistorie | getestet |
-| Datenqualität (M2.6, M2.12) | Prüfregeln, Qualitätsindikator 0–100 mit Rechenweg, Bewertungssperre bei fehlenden kritischen Werten | getestet |
-| Secret-Schutz (W0.2–W0.5) | Commit-Sperre und Leak-Scan für vertrauliche `.env`-Werte | getestet |
-| Jobs und Freigaben (M2.7) | Persistente Aufträge ohne Duplikate, Wiederholung, Nachholen beim Start, Testlisten-/Freigabesperren | umgesetzt, ungeprüft (Branch `feature/M2.7-jobs`) |
-| Abweichende GJ-Enden, Identitätsmodell, Aktienklassen (M2.13–M2.15) | Fristen bei 52/53 Wochen, CIK-/Ticker-Historie, Aktienzahl je Klasse | geplant (v0.2) |
-| Lokale API (M2.8), IR-Registry (M2.9), Testlisten-Import (M2.10), Datenansicht Streamlit (M2.11) | | geplant (v0.2) |
-| Kennzahlen, Multiples, Sektorprofile, Scores | 60–80 Kennzahlen, historische Perzentile, Banken/Versicherer/REITs gesondert | geplant (v0.3) |
-| Bewertung | Einfache Methoden, Buffett/Owner Earnings, DCF mit Szenarien, Reverse DCF, EPV, Analyse-Snapshots, LAN-Oberfläche | geplant (v0.4, MVP) |
-| Analysten, Dokumente/RAG, qualitative KI, Screener, Automatisierung | | geplant (v0.5–v0.9), US-Plattform v1.0, Europa v2.0 |
+## Motivation
 
-Gemessene Machbarkeit (v0.1, Details in [STATUS](docs/STATUS.md)): SEC-Abruf der Testliste (16 US-Firmen), yfinance-Feldmatrix,
-Dokumentkonvertierung (HTML MarkItDown, PDF pypdf), Ollama-Modellvergleich und RAG-Spike (Hybridsuche BM25 + Embeddings).
+Fundamental analysis is only as good as its data. Company filings use different tags, periods and fiscal calendars, and values are restated later. This project builds a traceable data foundation first: for every number it should be clear where it came from, when it was retrieved and whether it is plausible. Valuation and AI-assisted analysis are meant to build on that.
 
-## Architektur und Technik
+---
 
-- **Backend** Python 3.13, Paket `src/research/` (domain, storage, providers/sec, providers/yahoo, normalization, quality);
-  unabhängig von der Oberfläche testbar. UI ist ein austauschbarer Client ohne Geschäftslogik.
-- **Speicher** DuckDB (eingebettet) und Rohdatenarchiv unter `var/` (nicht in Git).
-- **Geplant** FastAPI nur auf Loopback, Streamlit-Oberfläche als API-Client, Ollama auf separatem PC im LAN.
-- Abhängigkeiten (gepinnt in `pyproject.toml`): duckdb, pydantic, pydantic-settings, python-dotenv, yfinance; Entwicklung:
-  pytest, ruff, mypy, pre-commit. Extra `spikes`: markitdown, pypdf, pymupdf (AGPL, nur Spike), pdfplumber.
-- Architektur: [02](docs/02_Architektur.md), Datenmodell: [11](docs/11_Datenmodell.md).
+## Key Features
 
-## Voraussetzungen, Installation, Konfiguration
+- **SEC EDGAR integration:** retrieves filings and XBRL company facts with rate limiting and caching
+- **Normalisation:** maps XBRL tags to common metrics and derives quarterly and trailing-twelve-month values, including restatements
+- **Price data:** imports prices, splits and dividends via yfinance
+- **Data quality:** checks plausibility and completeness, explains the resulting score and never treats missing values as zero
+- **Point-in-time queries:** stores revisions, so data can be viewed as it was known on a given date
+- **Local API and data view:** a FastAPI service and a read-only Streamlit interface
 
-Windows 11 (entwickelt und getestet), Python 3.13, Git, Git Bash.
+Financial metrics and scores, valuation models and document analysis with local language models are planned. Local models (Ollama) and retrieval methods have so far only been evaluated in separate experiments.
+
+---
+
+## How It Works
+
+![SEC EDGAR and yfinance data pass through provider adapters, a raw archive, XBRL normalisation and data-quality rules into DuckDB. A local FastAPI service feeds a read-only Streamlit view. Local language models and retrieval are planned.](docs/images/data-pipeline.svg)
+
+Raw responses are archived unchanged with a checksum, so every derived value can be traced back to its source and recalculated. The interface contains no business logic and only talks to the API.
+
+---
+
+## Repository Structure
+
+```
+├── src/research/
+│   ├── providers/        # SEC EDGAR and yfinance adapters
+│   ├── normalization/    # XBRL mapping, periods and derived values
+│   ├── quality/          # Data-quality rules and score
+│   ├── storage/          # DuckDB schema, migrations and raw archive
+│   ├── api/              # Local FastAPI service
+│   └── ui/               # Streamlit client
+├── spikes/               # Experiments, e.g. local LLMs and retrieval
+├── tests/                # Offline tests with synthetic fixtures
+└── docs/                 # Requirements, architecture and decisions (German)
+```
+
+---
+
+## Technologies
+
+| Category | Tools |
+|---|---|
+| Data & storage | DuckDB, SEC EDGAR / XBRL, yfinance |
+| Backend & UI | Python 3.13, FastAPI, Pydantic, Streamlit |
+| Experiments | Ollama, BM25 and embedding-based retrieval |
+| Quality | pytest, mypy, Ruff, pre-commit |
+
+---
+
+## Setup & Usage
+
+Requires Python 3.13 and Git Bash; developed and tested on Windows 11.
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -e ".[dev]"      # optional zusätzlich ".[spikes]"
-cp .env.example .env                                  # lokal ausfüllen, nie committen
-.venv/Scripts/pre-commit install --hook-type pre-commit --hook-type commit-msg
+.venv/Scripts/python -m pip install -e ".[dev,ui]"
+cp .env.example .env      # local settings, never committed
+bash tools/check.sh       # linting, type checks and offline tests
 ```
 
-`.env` (Vorlage [.env.example](.env.example)): `DATA_DIR`, SEC (`SEC_APP_NAME`, `SEC_CONTACT_EMAIL` – vertraulich, ohne
-echte Adresse sind SEC-Abrufe gesperrt), Ollama-Adresse und Modelle, Ports, Timeouts, `RUN_LIVE_TESTS`.
-Details zum Schutz vertraulicher Werte: [docs/workflow/SECRET_SCHUTZ.md](docs/workflow/SECRET_SCHUTZ.md).
+Live SEC requests require a contact address in `.env`. The system covers US companies only and does not yet offer a complete end-to-end analysis workflow.
 
-## Bedienung
+**Data sources:** SEC EDGAR is used according to its fair-access policy. yfinance is an unofficial interface to Yahoo Finance and is used for personal research only; no Yahoo data is redistributed here.
 
-Eine Anwendung zum Starten gibt es noch nicht (Oberfläche ab M2.11). Vorhanden sind Messskripte für Live-Abrufe, z. B.
-`python -m spikes.sec.collect …` oder `python -m spikes.yfinance.collect …`. Aufrufe und Parameter stehen in
-`spikes/*/README.md`. Live-Abrufe nur im vereinbarten Rahmen (Testliste, Ratenbegrenzung; E23).
+---
 
-## Tests
+## Documentation & Development
 
-```bash
-bash tools/check.sh        # Ruff, Format, mypy strict, pytest mit Coverage, Leak-Scan der Git-Historie
-```
+The detailed documentation is in German. Good starting points are the [documentation overview](docs/README.md), the [architecture](docs/02_Architektur.md) and the [current plan](docs/PLAN.md).
 
-Tests laufen offline mit Fixtures. Live-Tests sind mit `-m live` getrennt und standardmäßig abgewählt. Letzter Stand: develop
-606 Tests grün, M2.7-Branch 651 (siehe [STATUS](docs/STATUS.md)). Entwicklung testgetrieben (TDD, [07](docs/07_Roadmap_Tests.md)).
+Development is specification-driven: requirements and acceptance criteria are written first, AI coding agents support the implementation, and changes are reviewed and tested before integration.
 
-## Datenquellen und bekannte Einschränkungen
+---
 
-- **SEC EDGAR** (offiziell, primär für US-Finanzzahlen), Fair-Access-Regeln, eigener User-Agent mit Kontakt, ≤ 2 Anfragen/s.
-- **Yahoo via yfinance** (inoffiziell, nur privat, E38) für Kurse/Splits/Dividenden, später Analystendaten. Keine Weitergabe der Rohdaten.
-- Einschränkungen (vollständige Liste in [PLAN](docs/PLAN.md), Abschnitt „Bekannte Fehler“): Aktienzahl bei mehreren
-  Aktienklassen (BRK, V, F) und XOM-Holdingwechsel sperren derzeit die Bewertung. Aktualitätsfehlalarm bei Quartalsenden
-  außerhalb des Monatsendes (KO). Banken, Versicherer und REITs brauchen eigene Modelle. Qualitätsgewichte sind noch nicht
-  validiert. Nur US. Nur Testliste, S&P 500 erst nach Speichermessung und Freigabe.
+## License
 
-## Roadmap und Dokumentation
-
-v0.1 Machbarkeit ✓ · v0.2 Daten (in Arbeit) · v0.3 Fundamentalanalyse · v0.4 quantitatives MVP · v0.5 Analysten ·
-v0.6 Dokumente/RAG · v0.7 qualitative KI · v0.8 Screener · v0.9 Automatisierung · v1.0 US-Plattform · v2.0 Europa.
-
-- [docs/PLAN.md](docs/PLAN.md) – einziger gültiger Arbeitsplan · [docs/HANDOFF.md](docs/HANDOFF.md) – aktueller Stand
-- [docs/STATUS.md](docs/STATUS.md) – gemessene Werte · [docs/08_Entscheidungen.md](docs/08_Entscheidungen.md) – Entscheidungslog
-- [docs/CHANGELOG.md](docs/CHANGELOG.md) – Änderungen · [docs/15_Referenzprojekte.md](docs/15_Referenzprojekte.md) – externe Referenzen
-- [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [docs/14_Agenten_Workflow.md](docs/14_Agenten_Workflow.md) – Entwicklungsprozess (Claude als Manager, Codex)
+© 2026 Marlow Rischmueller. All rights reserved. The source code is published for viewing; see [LICENSE](LICENSE). Dependencies and data sources keep their own licenses and terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
