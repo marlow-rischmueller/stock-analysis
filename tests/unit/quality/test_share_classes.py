@@ -681,3 +681,39 @@ def test_legacy_not_assessable_without_document_information_is_multi_class() -> 
     legacy = _ambiguous().model_copy(update={"reason_code": "missing_ratio", "reason": "alt"})
     assert legacy.accession is None and legacy.class_members == ()
     assert _locked(legacy)
+
+
+# --- M2.15b2c: class information survives every duplicate/selection step ----------------------
+
+
+@pytest.mark.parametrize("skipped_first", [True, False])
+def test_tied_duplicate_with_class_like_skip_wins_and_locks(skipped_first) -> None:  # type: ignore[no-untyped-def]
+    """B2 (review-2 M2.15b2b, seed 7 case 2004): ok {A: 1,000,000} twice on 2026-02-10 with
+    day 2026-11-05, one with a skipped class-like fact. Same (day, document date): the result
+    with more class information is kept, so the classless 1,004,000 on 2026-04-28 (another
+    instant, only within tolerance) is locked in either order."""
+    single = classes({"a:A": "1000000"}).model_copy(update={"day": date(2026, 11, 5)})
+    skipped = single.model_copy(update={"class_like_skipped": ("F_X",)})
+    facts = [*_base_facts(), _shares_fact("1004000", date(2026, 4, 28))]
+    pair = (skipped, single) if skipped_first else (single, skipped)
+    quality = evaluate(normalize(facts, AS_OF, share_counts=pair))
+    assert any("share_classes" in r and "2026-04-28" in r for r in _share_reasons(quality))
+    assert quality.valuation_blocked
+    gegenprobe = evaluate(normalize(facts, AS_OF, share_counts=(single, single)))
+    assert _share_reasons(gegenprobe) == []
+
+
+def test_no_count_without_document_does_not_decide_the_newest_result() -> None:
+    """B3 (review-2 M2.15b2b): BRK ok (day 2026-11-06) and a no_count without document (day
+    2026-11-10, no class result). The newest class result is BRK, so the classless 480,476 on
+    2026-11-05 (Class A only, factor ≈ 4400) stays locked."""
+    newer_brk = brk().model_copy(update={"day": date(2026, 11, 6)})
+    no_count = _ambiguous().model_copy(update={"reason_code": "no_count", "reason": "keine"})
+    assert no_count.accession is None and no_count.document_instant is None
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(newer_brk, no_count)))
+    assert any(
+        "share_classes" in r and "2026-10-28" in r and "2026-11-05" in r
+        for r in _share_reasons(quality)
+    )
+    assert quality.valuation_blocked
