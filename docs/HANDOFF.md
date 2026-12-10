@@ -77,6 +77,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 00:3x M2.14b2e3 R2 KEINE FREIGABE → geparkt (E121), Neuschnitt M2.14b2e4 geplant. Limit 3 kurz danach (Reset 04:30). 04:31 Review 2 M2.15b2b per Resume fortgesetzt. Ab spätestens 06:00 Abschluss.
 - 04:3x M2.15b2b R2 KEINE → geparkt (E122). main nach develop zurückgeführt. Neuschnitte **M2.15b2c** (Worktree `.local/worktrees/M2.15b2c`, Basis 99bc341) und **M2.14b2e4** (`.local/worktrees/M2.14b2e4`, Basis e5f4649) gestartet, Opus/high. Bis 06:00 nicht freigegeben → committen, Tag, parken.
 - 04:4x M2.15b2c Impl. fertig (Opus/high, 89 Tsd., 3,5 min; 500 passed, 3/3 Mutationen), committet c95e0d1/b315fdc, Tag `sicherung/M2.15b2c-vor-review`; Review 1 (Opus/high) läuft. M2.14b2e4 Impl. läuft.
+- 04:5x M2.14b2e4 Impl. fertig (Opus/high, 98 Tsd., 10 min; 748 passed, 7/7 Mutationen, Korpus byte-gleich), committet 9d7fb2b/bb64e78, Tag `sicherung/M2.14b2e4-vor-review`; R1 (Opus/high) läuft. M2.15b2c R1 KEINE (mapping_mismatch verliert Zuordnungsklassen) → fix-1 per Resume läuft.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
