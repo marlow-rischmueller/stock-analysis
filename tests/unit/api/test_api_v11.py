@@ -299,8 +299,8 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     assert datetime.fromisoformat(body["as_of"]) == datetime(2026, 9, 30, 23, 59, 59, tzinfo=UTC)
     assert body["versions"] == {
         "service": "1.0.0",
-        "normalization": "1.0.0",
-        "quality": "1.4.0",
+        "normalization": "1.1.0",
+        "quality": "1.5.0",
         "history": "1.1.0",
     }
     assert body["identity_basis"] == "issuer_cik_links"
@@ -329,7 +329,7 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     )
     assert body["quality_note"] is None
     quality = body["quality"]
-    assert quality["quality_version"] == "1.4.0"
+    assert quality["quality_version"] == "1.5.0"
     assert quality["weights_validated"] is False
     assert isinstance(quality["coverage"], str)
     assert isinstance(quality["valuation_blocked"], bool)

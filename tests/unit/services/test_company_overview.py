@@ -339,8 +339,8 @@ def test_versions_and_byte_identical_repetition(xom, writer):
     assert SERVICE_VERSION == "1.0.0"
     assert first.versions.model_dump() == {
         "service": "1.0.0",
-        "normalization": "1.0.0",
-        "quality": "1.4.0",
+        "normalization": "1.1.0",
+        "quality": "1.5.0",
         "history": "1.1.0",
     }
     again = company_overview(DuckDBRepository(writer), "xom", AFTER)
