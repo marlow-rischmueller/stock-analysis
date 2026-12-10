@@ -722,6 +722,26 @@ def test_two_filings_same_instant_different_values_are_ambiguous(store):
     assert result.reason is not None and "0001067983-26-000002" in result.reason
 
 
+def test_ambiguous_result_carries_united_class_members_and_instant(store):
+    """M2.15b2b (E116): ambiguous must not hide the class dimension; the quality lock reads
+    the united class members of all filings on that date (accession order)."""
+    _brk_reference(store)
+    other = _extraction(
+        accession="0001067983-26-000002",
+        cik=BRK_CIK,
+        counts=(_count(A, "fa", "2"),),
+        class_members=(A, "x:CommonClassCMember"),
+    )
+    store.write_batch([_two_class("0001067983-26-000001", date(2026, 10, 28), "2", "3"), other])
+    result = stored_economic_share_count(
+        store, cik=BRK_CIK, day=DAY, as_of=AFTER, base_security_id="brk-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "ambiguous")
+    assert result.class_members == (A, B, "x:CommonClassCMember")
+    assert result.document_instant == date(2026, 10, 28)
+    assert result.accession is None
+
+
 def test_two_filings_same_instant_same_result_are_ok(store):
     _brk_reference(store)
     store.write_batch(
@@ -876,3 +896,99 @@ def test_blocking_skipped_fact_after_day_still_dates_the_filing(store, status):
         store, cik=BRK_CIK, day=date(2026, 8, 16), as_of=AFTER, base_security_id="brk-b"
     )
     assert (result.status, result.value) == ("ok", Decimal("1501"))
+
+
+@pytest.mark.parametrize(
+    "skip_in", [None, "0000123456-26-000001", "0000123456-26-000002"], ids=["none", "1", "2"]
+)
+def test_same_result_on_same_date_keeps_class_information_of_all_filings(store, skip_in):
+    """M2.15b2c B1 (review-2 M2.15b2b): two filings on 2026-10-28 both count only A = 480,476;
+    one of them additionally skips a class-like fact (2026-09-30). The class information must
+    survive regardless of the accession order, so the classless 480,476 on 2026-11-05 (one
+    class only) is locked. Gegenprobe without skip: unchanged single-class result, valued."""
+    from research.normalization import normalize
+    from research.quality import evaluate
+    from tests.unit.normalization.test_share_classes import _base_facts, _shares_fact
+
+    cik = "0000123456"
+    skip = SkippedFact(
+        fact_id="fs",
+        concept="dei:EntityCommonStockSharesOutstanding",
+        context_id="c-fs",
+        reason_code="unresolved_prefix",
+        reason="Präfix nicht gebunden",
+        class_status="class_like",
+        instant=date(2026, 9, 30),
+    )
+    store.write_batch(
+        [
+            _mapping(cik, A, "x-0"),
+            *(
+                _extraction(
+                    accession=accession,
+                    cik=cik,
+                    counts=(_count(A, "fa", "480476"),),
+                    skipped=(skip,) if accession == skip_in else (),
+                )
+                for accession in ("0000123456-26-000001", "0000123456-26-000002")
+            ),
+        ]
+    )
+    result = stored_economic_share_count(
+        store, cik=cik, day=DAY, as_of=AFTER, base_security_id="x-0"
+    )
+    assert (result.status, result.value) == ("ok", Decimal("480476"))
+    assert result.class_members == (A,)
+    assert result.class_like_skipped == (("fs",) if skip_in else ())
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, date(2026, 11, 10), share_counts=(result,)))
+    locked = any(
+        "share_classes" in r and "2026-11-05" in r
+        for r in quality.blocking_reasons
+        if "shares_outstanding" in r
+    )
+    assert locked is (skip_in is not None)
+
+
+@pytest.mark.parametrize(
+    ("members", "mapped", "expected_members", "expected_locked"),
+    [
+        ((A,), True, (A, B), True),  # filing counts only A, B is mapped
+        ((A, None), True, (A, B), True),  # A plus a value without dimension
+        ((None,), True, (A, B), True),  # only a value without dimension, two mappings
+        ((None,), False, (), False),  # Gegenprobe: no valid mapping stays single-class
+    ],
+    ids=["only-a", "a-plus-total", "only-total", "no-mapping"],
+)
+def test_mapping_mismatch_keeps_classes_of_valid_mappings(
+    store, members, mapped, expected_members, expected_locked
+):
+    """M2.15b2c fix-1 B1 (review-1): BRK mappings A → brk-a and B → brk-b (ratio 1500); the
+    filing omits B or tags it without dimension. mapping_mismatch must carry the classes of the
+    valid mappings so the classless 480,476 on 2026-11-05 (Class A only) is locked."""
+    from research.normalization import normalize
+    from research.quality import evaluate
+    from tests.unit.normalization.test_share_classes import _base_facts, _shares_fact
+
+    if mapped:
+        _brk_reference(store)
+    store.put(
+        _extraction(
+            accession="0001067983-26-000001",
+            cik=BRK_CIK,
+            counts=tuple(_count(m, f"f{i}", "480476") for i, m in enumerate(members)),
+        )
+    )
+    result = stored_economic_share_count(
+        store, cik=BRK_CIK, day=DAY, as_of=AFTER, base_security_id="brk-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "mapping_mismatch")
+    assert set(result.class_members) == set(expected_members)
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, date(2026, 11, 10), share_counts=(result,)))
+    locked = any(
+        "share_classes" in r and "2026-11-05" in r
+        for r in quality.blocking_reasons
+        if "shares_outstanding" in r
+    )
+    assert locked is expected_locked

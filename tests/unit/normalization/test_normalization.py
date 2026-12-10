@@ -75,7 +75,7 @@ def test_mapping_catalog_and_frozen_models(load_facts):
     }
     assert required <= {m.metric for m in mapping.metrics}
     assert mapping.version == "1.1.0"
-    assert NORMALIZATION_VERSION == "1.0.0"
+    assert NORMALIZATION_VERSION == "1.1.0"
     result = normalize(load_facts(), AS_OF)
     assert result.as_of == AS_OF
     assert result.normalization_version == NORMALIZATION_VERSION

@@ -10,7 +10,7 @@ from research.domain import Provenance
 from research.domain.models import ExactDecimal, Text, UtcTimestamp
 from research.normalization.models import Period
 
-QUALITY_VERSION: Final = "1.4.0"
+QUALITY_VERSION: Final = "1.5.0"
 type Severity = Literal["info", "warning", "critical"]
 type CheckStatus = Literal["passed", "failed", "not_assessable", "not_comparable"]
 type ComponentName = Literal["completeness", "sources", "freshness", "reconciliation", "history"]
@@ -31,7 +31,7 @@ class QualityModel(BaseModel):
 
 
 class QualityConfig(QualityModel):
-    version: Literal["1.4.0"] = QUALITY_VERSION
+    version: Literal["1.5.0"] = QUALITY_VERSION
     balance_tolerance: Fraction = Decimal("0.005")
     quarter_tolerance: Fraction = Decimal("0.005")
     source_tolerance: Fraction = Decimal("0.01")
@@ -179,7 +179,7 @@ class SecondarySource(Protocol):
 
 
 class QualityResult(QualityModel):
-    quality_version: Literal["1.4.0"] = QUALITY_VERSION
+    quality_version: Literal["1.5.0"] = QUALITY_VERSION
     company_id: Text | None
     as_of: UtcTimestamp
     module: Text

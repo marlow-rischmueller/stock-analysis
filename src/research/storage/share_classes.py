@@ -420,5 +420,21 @@ def stored_economic_share_count(
             + latest.isoformat()
             + " mit abweichendem Ergebnis: "
             + ", ".join(item.accession for item in chosen),
+            # M2.15b2b (E116): keep the class dimension visible for the quality lock.
+            class_members=tuple(
+                dict.fromkeys(member for result in results for member in result.class_members)
+            ),
+            document_instant=latest,
         )
-    return results[-1]
+    # M2.15b2c (B1): same result in several filings - unite their class information so that
+    # no filing's class members or skipped class-like facts are lost (accession order).
+    return results[-1].model_copy(
+        update={
+            "class_members": tuple(
+                dict.fromkeys(member for result in results for member in result.class_members)
+            ),
+            "class_like_skipped": tuple(
+                dict.fromkeys(fact for result in results for fact in result.class_like_skipped)
+            ),
+        }
+    )

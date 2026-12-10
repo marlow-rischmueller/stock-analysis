@@ -225,6 +225,10 @@ Zahlen, Konflikte und blockierende übersprungene Fakten – `BLOCKING_CLASS_STA
 Definition wie `economic_share_count`; nicht blockierende wie `no_class`/`other_entity`
 werden ignoriert) nicht nach `day` – ein neueres Filing mit Konflikt blockiert
 also statt auf ein älteres zurückzufallen; mehrere Filings an diesem Datum müssen dasselbe
-Ergebnis liefern, sonst `ambiguous`; ohne Filing `no_count`. Bekannte Grenze (wie F14):
+Ergebnis liefern, sonst `ambiguous` (M2.15b2b: mit vereinigten `class_members` der
+Filings und `document_instant` = Datum, ohne `accession`); bei gleichem Ergebnis trägt das
+zurückgegebene (größte `accession`) die vereinigten `class_members` und `class_like_skipped`
+aller Filings (M2.15b2c); ohne Filing `no_count` (ohne
+Klassenangaben = kein Klassenergebnis). Bekannte Grenze (wie F14):
 Einträge sind nicht beendbar; eine spätere Zuordnung/Rate mit Ende überlappt die offene
 ältere (abweichende Werte → `ambiguous`, konservativ).

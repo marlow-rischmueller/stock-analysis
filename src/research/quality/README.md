@@ -1,6 +1,6 @@
 # M2.6 – Datenqualität v1
 
-`QUALITY_VERSION = "1.1.0"` (Reviewkorrekturen: Periodenauswahl, Sperrumfang,
+`QUALITY_VERSION` (aktuell 1.5.0, siehe unten; 1.1.0: Reviewkorrekturen: Periodenauswahl, Sperrumfang,
 Quartalshistorie und Originalbelege). Reine, deterministische Prüfungen; frozen
 Pydantic-Verträge mit `extra="forbid"`. Keine Korrektur, Speicherung, Settings,
 `.env`, Netzwerkzugriffe oder neuen Abhängigkeiten. M2.4/M2.5 und die
@@ -296,3 +296,43 @@ Randfällen ändern; Datenverträge und Engine unverändert.
 `boundary`/`reason`), Lücke innerhalb einer belegt vergleichbaren Reihe → `history_gap`
 (info). Keine Wirkung auf Score-Komponenten oder Sperre; ohne `history` ist das Ergebnis
 unverändert. Versionssprung 1.3.1 → 1.4.0 (Minor): neue Befundarten und optionaler Eingang.
+
+## M2.15b2 – Aktienzahl je Klasse (1.5.0)
+
+Liest `NormalizationResult.share_class_checks` (keine neue `evaluate`-Signatur). Befunde:
+`shares_from_classes` info/passed bei angewandtem Klassenwert (Wert, Basis-Security,
+Stichtag, Accession, Konzept, je Klasse Member/Security/Fakt-ID/Anzahl/Verhältnis/Produkt,
+je Beleg Herkunft/Accession/Dokument-SHA-256; Begründung mit Belegtexten);
+`shares_from_classes` warning bei `conflict` (failed) oder `not_assessable` (mit `reason_code`);
+`shares_class_mismatch` je Vergleich mit klassenlosem companyfacts-Wert (info/passed innerhalb
+Toleranz, sonst warning/failed mit berichtetem Wert, Klassenwert, Abweichung, Toleranz).
+
+Bewertungssperre (F4): aufgehoben nur, wenn der maßgebliche `shares_outstanding`-Input ein
+belegter Wert ist. Fehlt er, ergänzen `not_assessable`-Ergebnisse (und Konflikte ab dem
+maßgeblichen Stichtag) eigene Sperrgründe `share_classes <statuscode> [...]: <Grund>`. Ein
+`blocked_mismatch` oder Konflikt am Stichtag des maßgeblichen Inputs sperrt
+(`share_classes shares_class_mismatch`); ältere Abweichungen sperren aktuelle Werte nicht.
+**Positivregel für mehrklassige Firmen (M2.15b2b, E116):** Maßgeblich ist das jüngste
+Klassenergebnis (größter `day`, dann Stichtag des Klassendokuments `document_instant` bzw.
+`instant`) über alle Ergebnisse, gleich welcher Status (identische `ok`-Ergebnisse vertritt in
+der Normalisierung das jüngste). Einklassig nur, wenn das Ergebnis ein bekanntes Dokument
+(`accession`) mit höchstens einem Klassen-Member (`class_members` bzw. Klassen-Inputs) und ohne
+übersprungene klassenartige Fakten (`class_like_skipped`) hat und nicht `no_count`, `ambiguous`
+oder `skipped_class_fact` ist. `no_count` ohne `accession` und ohne `document_instant` gilt als
+„kein Klassenergebnis“ und bestimmt das jüngste Ergebnis nicht (M2.15b2c). Alles andere (≥ 2 Member, übersprungene klassenartige Fakten,
+`no_count` mit Dokument, `ambiguous`, fehlende Angaben) gilt als mehrklassig (fix-1). Dann ist ein
+vorhandener `shares_outstanding`-Wert nur zulässig, wenn (a) er ein angewandter `ok`-Klassenwert
+ist (`applied`/`applied_single_class_reported`) oder (b) ein `ok`-Ergebnis ihn am **selben
+Stichtag** innerhalb der Toleranz bestätigt (`reported_within_tolerance`). Alles andere – älteres
+`ok`, `blocked_mismatch`, `conflict`, `ambiguous`, `not_assessable`, Bestätigung an anderem
+Stichtag – sperrt mit `share_classes <code>` (`reason_code`, `shares_class_mismatch`,
+`conflict` oder `multi_class_unconfirmed`); Sperrgrund und Befund `shares_from_classes`
+(warning/failed) nennen beide Stichtage (`class_document_instant`, `reported_instant`). Grund:
+ein klassenloser dei-Wert deckt bei BRK/V/F oft nur eine Klasse ab (BRK 480476 = nur A,
+Faktor ≈ 4400). Einklassige Firmen und Firmen ohne Klassenergebnis bleiben unverändert.
+Identische Sperrgründe werden dedupliziert.
+Quellenkomponente: Klassenwerte zählen als `sec` (Filing-iXBRL), manuell bestätigte
+Zuordnung/Verhältnisse (E80) ergänzen `manual`. Klassenwerte haben keine `inputs`
+(FinancialFacts), daher keine `provenance` im Befund; ihre Belege stehen in `measured` und
+`share_classes`. Der Extraktionsvertrag hat keinen `document_sha256` des gezählten Dokuments
+(Anker: Accession + Fakt-IDs); Hashes gibt es nur für die Belege von Zuordnung/Verhältnis. Versionssprung 1.4.0 → 1.5.0 (Minor): neue Befundarten und Sperrgründe.

@@ -17,7 +17,7 @@ def segment(series, cik, start, boundary, reason=None, gap=0, end=None):
 
 
 def test_version_bumped_for_history_findings():
-    assert QUALITY_VERSION == "1.4.0"
+    assert QUALITY_VERSION == "1.5.0"
 
 
 def test_break_into_series_is_a_visible_warning_without_score_change():

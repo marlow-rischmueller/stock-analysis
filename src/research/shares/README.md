@@ -1,9 +1,9 @@
-# Aktienklassen 1.1.0 (M2.15a, E82; M2.15b1)
+# Aktienklassen 1.2.0 (M2.15a, E82; M2.15b1; M2.15b2)
 
 Reine Funktionen und frozen Verträge (`extra=forbid`) für Aktienzahlen je Aktienklasse aus
 Inline XBRL und deren belegte wirtschaftliche Gleichwertigkeit. Kein Netz, keine
 Konfiguration; Persistenz in `research.storage.ShareClassStore` (M2.15b1, Migration 0008,
-siehe Storage-README), Anwendung in Normalisierung/Qualität folgt. `SHARES_VERSION`
+siehe Storage-README), Anwendung in Normalisierung/Qualität seit M2.15b2 (siehe dortige READMEs). `SHARES_VERSION`
 versioniert Parser, Verträge und Rechenregel gemeinsam (SemVer).
 
 1.1.0 (M2.15b1): F22 – `scheme` (xs:anyURI) und `identifier` (xs:token) werden vor dem
@@ -16,6 +16,20 @@ Summe rechnen in einem lokalen Decimal-Kontext mit `DECIMAL_PRECISION` = 50 sign
 Stellen (Parameter `precision`), `Inexact` wird abgefangen → `not_assessable` mit Grund
 `inexact` statt stiller Rundung (Standardkontext hätte nur 28 Stellen). Gelesen werden
 Versionen 1.0.0 und 1.1.0.
+
+1.2.0 (M2.15b2): `EconomicShareCount` trägt strukturierte Provenienz – `accession` des
+gezählten Dokuments (auch bei `not_assessable`), `concept` der Zahlen und `sources` = die
+Belegobjekte (`ShareEvidence`, inkl. Accession/Auszug/Dokument-SHA-256) der verwendeten
+Zuordnungen und Verhältnisse (dedupliziert, Eingabereihenfolge; die Basis hat implizit 1
+ohne Beleg). `not_assessable` trägt keine Belege. Außerdem (auch bei `not_assessable`)
+`class_members` (Klassen-Member des Dokuments, leer = ohne Klassendimension; bei
+`mapping_mismatch` zusätzlich die Member der gültigen Zuordnungen, ohne Member als
+„(ohne Klasse)“, M2.15b2c fix-1) und
+`document_instant` (spätestes berichtetes Datum des Dokuments: Zahlen, Konflikte, blockierende
+übersprungene Fakten – gleiche Definition wie die Datierung in `stored_economic_share_count`,
+M2.15b2b) und `class_like_skipped` (Fakt-IDs übersprungener Fakten mit Status class/class_like/
+unknown, jeder Stichtag; M2.15b2b fix-1) – Grundlage der Klassensperre in der Qualität. Die Extraktion hat keinen Dokument-Hash. Rechenregel unverändert; gelesen werden
+1.0.0–1.2.0.
 
 Grund: companyfacts verliert die Klassendimension (E59, Sperren BRK-B/V/F). Das iXBRL-Deckblatt
 berichtet `dei:EntityCommonStockSharesOutstanding` je Member der Achse

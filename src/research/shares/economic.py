@@ -31,10 +31,14 @@ DECIMAL_PRECISION = 50
 
 
 class _NotAssessable(Exception):
-    def __init__(self, code: NotAssessableReason, reason: str) -> None:
+    def __init__(
+        self, code: NotAssessableReason, reason: str, members: tuple[str, ...] = ()
+    ) -> None:
         super().__init__(reason)
         self.code: NotAssessableReason = code
         self.reason = reason
+        # Classes known from valid mappings (mapping_mismatch, M2.15b2c fix-1).
+        self.members = members
 
 
 def _describe(evidence: ShareEvidence) -> str:
@@ -79,11 +83,17 @@ def economic_share_count(
                 "nicht gerundet",
                 day,
                 base_security_id,
+                counts,
             )
 
 
 def _not_assessable(
-    code: NotAssessableReason, reason: str, day: date, base_security_id: str
+    code: NotAssessableReason,
+    reason: str,
+    day: date,
+    base_security_id: str,
+    counts: ShareCountExtraction | None = None,
+    members: tuple[str, ...] = (),
 ) -> EconomicShareCount:
     return EconomicShareCount(
         status="not_assessable",
@@ -96,7 +106,37 @@ def _not_assessable(
         evidence=(),
         reason_code=code,
         reason=reason,
+        accession=counts.accession if counts else None,
+        class_members=tuple(dict.fromkeys([*(_class_members(counts) if counts else ()), *members])),
+        document_instant=_document_instant(counts) if counts else None,
+        class_like_skipped=_class_like_skipped(counts) if counts else (),
     )
+
+
+def _class_like_skipped(counts: ShareCountExtraction) -> tuple[str, ...]:
+    """Skipped facts that may carry a class (any instant), in document order."""
+    return tuple(
+        skip.fact_id or "?"
+        for skip in counts.skipped
+        if skip.class_status in BLOCKING_CLASS_STATUSES
+    )
+
+
+def _class_members(counts: ShareCountExtraction) -> tuple[str, ...]:
+    """Class members of the document (dimension present), in document order."""
+    return tuple(dict.fromkeys(m for m in counts.class_members if m is not None))
+
+
+def _document_instant(counts: ShareCountExtraction) -> date | None:
+    """Latest reported date of the document: counts, conflicts and blocking skipped facts
+    (same definition as the filing date in ``stored_economic_share_count``, M2.15b2b)."""
+    dates = [c.instant for c in counts.counts] + [c.instant for c in counts.conflicts]
+    dates += [
+        s.instant
+        for s in counts.skipped
+        if s.instant is not None and s.class_status in BLOCKING_CLASS_STATUSES
+    ]
+    return max(dates, default=None)
 
 
 def _economic(
@@ -115,23 +155,34 @@ def _economic(
             for mapping in mapping_list
             if mapping.cik == counts.cik and mapping.covers(instant) and mapping.covers(day)
         ]
+        # M2.15b2c fix-1: a mismatch keeps the classes of the valid mappings (>= 2 valid
+        # mappings = multi-class even if the document omits or untags a class).
+        mapped = tuple(dict.fromkeys(mapping.class_member or "(ohne Klasse)" for mapping in valid))
         if single and len(valid) != 1:
             raise _NotAssessable(
                 "mapping_mismatch",
                 f"Ohne Klassen nur mit genau einer gültigen Zuordnung ({len(valid)} gültig)",
+                mapped,
             )
         if len({(c.class_member_namespace, c.class_member) for c in selected}) != len(selected):
             raise _NotAssessable("ambiguous", "Gleiches Member in verschiedenen Namensräumen")
         inputs: list[EconomicInput] = []
         evidence: list[str] = []
+        sources: list[ShareEvidence] = []
         for count in selected:
             if single:
                 security = valid[0].security_id
                 mapping_note = f"Einklassig → {security}: {_describe(valid[0].evidence)}"
+                mapping_source = valid[0].evidence
             else:
-                security, mapping_note = _security(counts, count, mapping_list, instant, day)
-            ratio, ratio_note = _ratio(security, base_security_id, equivalence_list, instant, day)
+                security, mapping_note, mapping_source = _security(
+                    counts, count, mapping_list, instant, day
+                )
+            ratio, ratio_note, ratio_source = _ratio(
+                security, base_security_id, equivalence_list, instant, day
+            )
             evidence += [mapping_note, ratio_note]
+            sources += [mapping_source] if ratio_source is None else [mapping_source, ratio_source]
             evidence.append(f"Zahl {count.fact_id} ({counts.accession}): {count.raw_text!r}")
             inputs.append(
                 EconomicInput(
@@ -154,9 +205,12 @@ def _economic(
                 raise _NotAssessable(
                     "mapping_mismatch",
                     "Gültig zugeordnete Klassen fehlen im Dokument: " + ", ".join(unmatched),
+                    mapped,
                 )
     except _NotAssessable as error:
-        return _not_assessable(error.code, error.reason, day, base_security_id)
+        return _not_assessable(
+            error.code, error.reason, day, base_security_id, counts, error.members
+        )
     total = sum((item.product for item in inputs), Decimal(0))
     terms = " + ".join(f"{item.count} × {item.ratio}" for item in inputs)
     if single:
@@ -174,6 +228,12 @@ def _economic(
         inputs=tuple(inputs),
         evidence=tuple(dict.fromkeys(evidence)),
         warnings=_total_warnings(counts, selected, instant),
+        accession=counts.accession,
+        concept=selected[0].concept,
+        class_members=_class_members(counts),
+        document_instant=_document_instant(counts),
+        class_like_skipped=_class_like_skipped(counts),
+        sources=tuple({source.model_dump_json(): source for source in sources}.values()),
     )
 
 
@@ -248,7 +308,7 @@ def _security(
     mappings: tuple[ShareClassMapping, ...],
     instant: date,
     day: date,
-) -> tuple[str, str]:
+) -> tuple[str, str, ShareEvidence]:
     member = count.class_member
     found = [
         mapping
@@ -264,8 +324,10 @@ def _security(
     if len(securities) > 1:
         raise _NotAssessable("ambiguous", f"Mehrdeutige Zuordnung für {member}")
     chosen = ShareClassMapping.model_validate_json(_stable(found)[0])
-    return chosen.security_id, (
-        f"Zuordnung {member} → {chosen.security_id}: {_describe(chosen.evidence)}"
+    return (
+        chosen.security_id,
+        f"Zuordnung {member} → {chosen.security_id}: {_describe(chosen.evidence)}",
+        chosen.evidence,
     )
 
 
@@ -275,9 +337,9 @@ def _ratio(
     equivalences: tuple[ShareClassEquivalence, ...],
     instant: date,
     day: date,
-) -> tuple[Decimal, str]:
+) -> tuple[Decimal, str, ShareEvidence | None]:
     if security == base:
-        return Decimal(1), f"Basis {base}: Verhältnis 1"
+        return Decimal(1), f"Basis {base}: Verhältnis 1", None
     found = [
         item
         for item in equivalences
@@ -296,6 +358,8 @@ def _ratio(
     if len(ratios) > 1:
         raise _NotAssessable("ambiguous", f"Mehrdeutiges Verhältnis {security} → {base}")
     chosen = ShareClassEquivalence.model_validate_json(_stable(found)[0])
-    return chosen.ratio, (
-        f"Verhältnis {security} = {chosen.ratio} {base}: {_describe(chosen.evidence)}"
+    return (
+        chosen.ratio,
+        f"Verhältnis {security} = {chosen.ratio} {base}: {_describe(chosen.evidence)}",
+        chosen.evidence,
     )

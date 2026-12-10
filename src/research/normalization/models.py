@@ -1,14 +1,26 @@
 """Immutable normalization v1 contracts, separate from persisted domain contracts."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from research.domain import FinancialFact
 from research.domain.models import ExactDecimal, Text, UtcTimestamp
+from research.shares import EconomicShareCount
 
-NORMALIZATION_VERSION: Final = "1.0.0"
+NORMALIZATION_VERSION: Final = "1.1.0"
+type NormalizationVersion = Literal["1.0.0", "1.1.0"]
+type ShareClassOutcome = Literal[
+    "applied",
+    "applied_single_class_reported",
+    "reported_within_tolerance",
+    "blocked_mismatch",
+    "conflict",
+    "not_assessable",
+]
+SHARE_CLASS_METHOD: Final = "economic_share_classes"
 type Status = Literal["reported", "derived", "not_applicable", "not_reported"]
 type PeriodKind = Literal["Q", "H1", "9M", "FY", "instant", "TTM", "other"]
 type UnitType = Literal["monetary", "per_share", "shares", "pure"]
@@ -104,7 +116,7 @@ DEFAULT_PROFILES = (
 
 
 class NormalizationConfig(NormalizationModel):
-    version: Literal["1.0.0"] = NORMALIZATION_VERSION
+    version: NormalizationVersion = NORMALIZATION_VERSION
     windows: PeriodWindows = PeriodWindows()
     derive_liabilities: bool = True
     derive_gross_profit: bool = True
@@ -119,6 +131,9 @@ class NormalizationConfig(NormalizationModel):
     sector_profiles: tuple[SectorProfile, ...] = DEFAULT_PROFILES
     fiscal_projection_years: Annotated[int, Field(strict=True, ge=0, le=2)] = 1
     fiscal_year_january_cutoff_day: Annotated[int, Field(strict=True, ge=0, le=31)] = 7
+    # M2.15b2: relative tolerance |reported - economic| <= economic * tolerance (inclusive)
+    # between a classless companyfacts total and the evidenced class value of the same instant.
+    share_class_tolerance: Annotated[ExactDecimal, Field(ge=0, le=1)] = Decimal("0.005")
 
     @model_validator(mode="after")
     def disjoint_profiles(self) -> Self:
@@ -160,15 +175,31 @@ class NormalizedValue(NormalizationModel):
     status: Status
     value: ExactDecimal | None = None
     reason: Text | None = None
-    method: Literal["reported", "derived"] | None = None
+    method: Literal["reported", "derived", "economic_share_classes"] | None = None
     formula: Text | None = None
     selected_tags: tuple[Text, ...] = ()
     inputs: tuple[FinancialFact, ...] = ()
     assumptions: tuple[Text, ...] = ()
+    share_classes: EconomicShareCount | None = None
 
     @model_validator(mode="after")
     def consistent_value(self) -> Self:
-        if self.status in {"reported", "derived"}:
+        classes = self.method == SHARE_CLASS_METHOD
+        if classes != (self.share_classes is not None):
+            raise ValueError("Class-based values require exactly their economic share count")
+        if classes:
+            assert self.share_classes is not None
+            if (
+                self.status != "derived"
+                or self.unit != "shares"
+                or self.inputs
+                or self.share_classes.status != "ok"
+                or self.share_classes.accession is None
+                or self.value != self.share_classes.value
+                or self.period.end != self.share_classes.instant
+            ):
+                raise ValueError("Class-based values are derived shares of one ok economic count")
+        elif self.status in {"reported", "derived"}:
             if self.value is None or self.method != self.status or not self.inputs:
                 raise ValueError("Present values require a method and source facts")
             if not self.selected_tags or self.reason is not None:
@@ -187,8 +218,20 @@ class MetricResult(NormalizationModel):
     ttm: NormalizedValue
 
 
+class ShareClassCheck(NormalizationModel):
+    """Application of one economic share count (M2.15b2): outcome, the classless companyfacts
+    value of the same instant (if any), relative deviation and tolerance, explanation."""
+
+    outcome: ShareClassOutcome
+    economic: EconomicShareCount
+    reported: NormalizedValue | None = None
+    deviation: ExactDecimal | None = None
+    tolerance: ExactDecimal
+    reason: Text
+
+
 class NormalizationResult(NormalizationModel):
-    normalization_version: Literal["1.0.0"] = NORMALIZATION_VERSION
+    normalization_version: NormalizationVersion = NORMALIZATION_VERSION
     mapping: Mapping
     config: NormalizationConfig
     as_of: UtcTimestamp
@@ -196,3 +239,4 @@ class NormalizationResult(NormalizationModel):
     sic: Annotated[int, Field(strict=True, ge=1, le=9999)] | None
     sector_profile: Text | None
     metrics: tuple[MetricResult, ...]
+    share_class_checks: tuple[ShareClassCheck, ...] = ()
