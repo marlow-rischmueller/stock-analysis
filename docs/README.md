@@ -1,5 +1,5 @@
 # Aktienresearch – Projektdokumentation
-Stand: 06.12.2026 | Dokumentversion 0.6.0 | Software v0.1 auf `main`, v0.2 (Daten) in Arbeit – Entwicklung pausiert bis zur erneuten Startfreigabe (E65)
+Maßgeblicher Stand: [PLAN.md](PLAN.md), [STATUS.md](STATUS.md) und [HANDOFF.md](HANDOFF.md) | Öffentliche Projektvorstellung (Englisch): [README](../README.md)
 
 Ziel: privates, lokales, möglichst automatisiertes und nachvollziehbares Research-System für langfristige Aktienanalysen ohne verpflichtende laufende Abokosten.
 
