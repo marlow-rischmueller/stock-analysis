@@ -1,6 +1,6 @@
 ---
 name: paket-helfer
-description: Nur vom Projektmanager während einer ausdrücklich freigegebenen Ausnahme (E97) zu verwenden. Einfache, klar begrenzte Hilfsaufgaben ohne Entscheidungsspielraum - Bestandsaufnahme, Datei-/Logsuche, Test- und Protokollauswertung, mechanische Textänderungen nach genauer Vorgabe.
+description: GESPERRT seit Ende E97 (10.12.2026) – nur nach erneuter ausdrücklicher Nutzerfreigabe einer neuen Ausnahme zu verwenden; regulär implementiert und reviewt Codex (E19). Einfache, klar begrenzte Hilfsaufgaben ohne Entscheidungsspielraum - Bestandsaufnahme, Datei-/Logsuche, Test- und Protokollauswertung, mechanische Textänderungen nach genauer Vorgabe.
 model: haiku
 effort: low
 ---

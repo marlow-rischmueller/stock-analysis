@@ -2,9 +2,10 @@
 
 ## 0.9.0 – 2026-12-09 (Software-Vorabversion v0.2.0-alpha.1 auf main)
 - **Ausnahme E97 fortgesetzt** nach unerwartetem PC-Neustart (Wiederaufnahme E106): Claude-Subagenten statt Codex mit Modell-/Effort-Wahl (Haiku/Sonnet/Opus, `.claude/agents/`, `docs/workflow/modellstrategie-e97.md`); zwei 5-Stunden-Limits ohne Datenverlust (Resume).
-- Software (develop, gemergt): M2.14b2f Erfassungszeit Identität (Migration 0009, F21/F23); M2.11a/a2 Streamlit-Datenansicht als reiner API-Client (Streamlit 1.68.0, Extra `ui`, E107); M2.19 Lesedienst `research.services` + API-Vertrag 1.1.0 (Wertpapiere, Kurse, Datenqualität zum Stichtag; F20; as_of-Obergrenze); M2.11b Oberfläche Kurse/Datenqualität (F26). 
-- Geparkt/Neuschnitt (nicht gemergt): M2.14b2e2 → M2.14b2e3 Belegsichtbarkeit; M2.15b2 → M2.15b2b Aktienzahl je Klasse (Positivregel E116).
-- Git: Manager darf `develop` pushen (E117); einmaliger Merge nach `main` als Vorabversion `v0.2.0-alpha.1` (E118); README-Statushinweis „in Entwicklung“. Entscheidungen E106–E119.
+- Software (develop, gemergt): M2.14b2f Erfassungszeit Identität (Migration 0009, F21/F23); M2.11a/a2 Streamlit-Datenansicht als reiner API-Client (Streamlit 1.68.0, Extra `ui`, E107); M2.19 Lesedienst `research.services` + API-Vertrag 1.1.0 (Wertpapiere, Kurse, Datenqualität zum Stichtag; F20; as_of-Obergrenze); M2.11b Oberfläche Kurse/Datenqualität (F26); M2.15b2c Aktienzahl je Klasse in Normalisierung/Qualität angewandt (Positivregel E116, Normalisierung 1.1.0, Qualität 1.5.0). 2058 Tests, Abdeckung 92 %.
+- Geparkt (nicht gemergt): Belegsichtbarkeit M2.14b2e2/e3/e4 (bester Stand e4, nächster Neuschnitt e5, Nutzerentscheidung E124); M2.15b2/b2b durch M2.15b2c ersetzt.
+- **Abschluss E97 (10.12. ca. 05:30, E125):** Startfreigabe AUSGESETZT, Agentendefinitionen gesperrt; danach wieder E19 (Codex) nach erneuter Freigabe.
+- Git: Manager darf `develop` pushen (E117); einmaliger Merge nach `main` als Vorabversion `v0.2.0-alpha.1` (E118); README-Statushinweis „in Entwicklung“. Entscheidungen E106–E125.
 
 ## 0.8.0 – 2026-12-08
 - **Befristete Ausnahmen E79 (08.12. 12:19–ca. 18:50, Wochenlimit) und E97 (bis 10.12.2026 07:00):** Implementierung und Reviews durch **Claude-Subagenten statt Codex** (alle bisher Opus 5.5); E97 erlaubt bis drei parallele Subagenten und Modellwahl (E98).

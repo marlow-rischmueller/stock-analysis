@@ -9,9 +9,10 @@ offizielle Finanzdaten (SEC EDGAR), nachvollziehbare Kennzahlen und Bewertungsmo
 Belegpflicht. Keine Pflichtabos, keine Cloud-KI, keine öffentlichen Ports, keine Handelsfunktionen.
 Fachkonzept und Entscheidungen: [docs/](docs/README.md).
 
-> **Stand 06.12.2026:** Software **v0.1** (Machbarkeit) liegt auf `main` (Tag `v0.1`). **v0.2** (Daten) ist auf `develop`
-> größtenteils umgesetzt. Die Entwicklung ist **pausiert** bis zur erneuten Startfreigabe des Nutzers (E65).
-> Es gibt noch **keine Bedienoberfläche und keine API**. Der Code ist eine getestete Backend-Bibliothek plus Messskripte (Spikes).
+> **Stand 10.12.2026:** Software **v0.1** liegt auf `main` (Tag `v0.1`); die Vorabversion **`v0.2.0-alpha.1`** (09.12.)
+> zeigt den Zwischenstand von v0.2. Auf `develop` sind Datenbasis mit Stichtagstreue, lokale API (Loopback) und eine erste
+> Streamlit-Oberfläche umgesetzt; offen sind u. a. Belegsichtbarkeit, Live-Import der Testliste (M2.10) und das Gesamtreview.
+> Die Entwicklung ist **pausiert** bis zur erneuten Startfreigabe des Nutzers.
 
 ## Funktionsumfang und Entwicklungsstand
 
@@ -27,9 +28,11 @@ vorhanden, Review fehlt · **geplant** = nur Konzept/Plan.
 | Kursdaten (M2.5) | yfinance: Kurse, Splits, Dividenden; unbereinigt und bereinigt getrennt, Revisionshistorie | getestet |
 | Datenqualität (M2.6, M2.12) | Prüfregeln, Qualitätsindikator 0–100 mit Rechenweg, Bewertungssperre bei fehlenden kritischen Werten | getestet |
 | Secret-Schutz (W0.2–W0.5) | Commit-Sperre und Leak-Scan für vertrauliche `.env`-Werte | getestet |
-| Jobs und Freigaben (M2.7) | Persistente Aufträge ohne Duplikate, Wiederholung, Nachholen beim Start, Testlisten-/Freigabesperren | umgesetzt, ungeprüft (Branch `feature/M2.7-jobs`) |
-| Abweichende GJ-Enden, Identitätsmodell, Aktienklassen (M2.13–M2.15) | Fristen bei 52/53 Wochen, CIK-/Ticker-Historie, Aktienzahl je Klasse | geplant (v0.2) |
-| Lokale API (M2.8), IR-Registry (M2.9), Testlisten-Import (M2.10), Datenansicht Streamlit (M2.11) | | geplant (v0.2) |
+| Jobs und Freigaben (M2.7, M2.16) | Persistente Aufträge ohne Duplikate, Wiederholung, Nachholen beim Start, Testlisten-/Freigabesperren | getestet |
+| Abweichende GJ-Enden, Identitätsmodell, Aktienklassen (M2.13–M2.15) | Fristen bei 52/53 Wochen; CIK-/Ticker-Historie mit Erfassungszeit und Nachfolge (XOM); Aktienzahl je Klasse, Bewertungssperre bei mehrklassigen Firmen ohne Beleg | getestet (SEC-Nachfolgebeleg: Sichtbarkeitsprüfung noch ungeprüft, geparkt) |
+| Lokale API (M2.8, M2.19), IR-Registry (M2.9, M2.18) | FastAPI `/api/v1` nur Loopback (Vertrag 1.1.0: Firmen, Fakten, Wertpapiere, Kurse, Datenqualität, Jobs zum Stichtag); IR-Quellen mit Stichtag | getestet |
+| Datenansicht Streamlit (M2.11) | Reiner, nur lesender API-Client: Status, Firmen, Fakten mit Provenienz, Kurse, Datenqualität, IR-Quellen, Jobs | getestet |
+| Testlisten-Import (M2.10) | Live-Import der 16 Testfirmen, Stichprobe gegen Originalberichte | geplant (v0.2) |
 | Kennzahlen, Multiples, Sektorprofile, Scores | 60–80 Kennzahlen, historische Perzentile, Banken/Versicherer/REITs gesondert | geplant (v0.3) |
 | Bewertung | Einfache Methoden, Buffett/Owner Earnings, DCF mit Szenarien, Reverse DCF, EPV, Analyse-Snapshots, LAN-Oberfläche | geplant (v0.4, MVP) |
 | Analysten, Dokumente/RAG, qualitative KI, Screener, Automatisierung | | geplant (v0.5–v0.9), US-Plattform v1.0, Europa v2.0 |
@@ -42,8 +45,8 @@ Dokumentkonvertierung (HTML MarkItDown, PDF pypdf), Ollama-Modellvergleich und R
 - **Backend** Python 3.13, Paket `src/research/` (domain, storage, providers/sec, providers/yahoo, normalization, quality);
   unabhängig von der Oberfläche testbar. UI ist ein austauschbarer Client ohne Geschäftslogik.
 - **Speicher** DuckDB (eingebettet) und Rohdatenarchiv unter `var/` (nicht in Git).
-- **Geplant** FastAPI nur auf Loopback, Streamlit-Oberfläche als API-Client, Ollama auf separatem PC im LAN.
-- Abhängigkeiten (gepinnt in `pyproject.toml`): duckdb, pydantic, pydantic-settings, python-dotenv, yfinance; Entwicklung:
+- **API/UI** FastAPI nur auf Loopback (`research.api`), Streamlit-Oberfläche als API-Client (`research.ui`, Extra `ui`); geplant: Ollama auf separatem PC im LAN.
+- Abhängigkeiten (gepinnt in `pyproject.toml`): duckdb, pydantic, pydantic-settings, python-dotenv, yfinance, fastapi, uvicorn; Extra `ui`: streamlit, httpx; Entwicklung:
   pytest, ruff, mypy, pre-commit. Extra `spikes`: markitdown, pypdf, pymupdf (AGPL, nur Spike), pdfplumber.
 - Architektur: [02](docs/02_Architektur.md), Datenmodell: [11](docs/11_Datenmodell.md).
 
@@ -53,7 +56,7 @@ Windows 11 (entwickelt und getestet), Python 3.13, Git, Git Bash.
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -e ".[dev]"      # optional zusätzlich ".[spikes]"
+.venv/Scripts/python -m pip install -e ".[dev,ui]"   # optional zusätzlich ".[spikes]"
 cp .env.example .env                                  # lokal ausfüllen, nie committen
 .venv/Scripts/pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
@@ -64,7 +67,8 @@ Details zum Schutz vertraulicher Werte: [docs/workflow/SECRET_SCHUTZ.md](docs/wo
 
 ## Bedienung
 
-Eine Anwendung zum Starten gibt es noch nicht (Oberfläche ab M2.11). Vorhanden sind Messskripte für Live-Abrufe, z. B.
+Oberfläche: `python -m research.ui [--api-url http://127.0.0.1:8000]` (nur Loopback; braucht eine laufende API, deren
+Start mit echter Datenbank mit M2.10 folgt; bis dahin Bibliotheksfunktion `research.api.server.serve`). Außerdem vorhanden sind Messskripte für Live-Abrufe, z. B.
 `python -m spikes.sec.collect …` oder `python -m spikes.yfinance.collect …`. Aufrufe und Parameter stehen in
 `spikes/*/README.md`. Live-Abrufe nur im vereinbarten Rahmen (Testliste, Ratenbegrenzung; E23).
 

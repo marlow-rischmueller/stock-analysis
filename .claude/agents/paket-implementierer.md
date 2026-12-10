@@ -1,6 +1,6 @@
 ---
 name: paket-implementierer
-description: Nur vom Projektmanager während einer ausdrücklich freigegebenen Ausnahme (E79/E97) zu verwenden. Implementiert genau ein Arbeitspaket nach einer Auftragsdatei in `.local/prompts/` in einem eigenen Worktree (TDD, kein Commit).
+description: GESPERRT seit Ende E97 (10.12.2026) – nur nach erneuter ausdrücklicher Nutzerfreigabe einer neuen Ausnahme zu verwenden; regulär implementiert und reviewt Codex (E19). Implementiert genau ein Arbeitspaket nach einer Auftragsdatei in `.local/prompts/` in einem eigenen Worktree (TDD, kein Commit).
 model: sonnet
 effort: medium
 ---

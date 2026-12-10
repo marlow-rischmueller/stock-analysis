@@ -1,5 +1,7 @@
 # Modell- und Effort-Strategie (befristet E97, bis 10.12.2026 07:00)
 
+> **BEENDET 10.12.2026 ca. 05:30 (E125).** Nur noch Dokumentation und Grundlage für eine mögliche spätere Übernahme (Nutzerfreigabe nötig). Agentendefinitionen in `.claude/agents/` sind als gesperrt markiert.
+
 Gilt nur im Ausnahmefenster E97 (Claude-Subagenten statt Codex). Danach wieder E19 (Codex); Übernahme einzelner Punkte
 nur nach Nutzerfreigabe. Entscheidungen: 08 E98, E106 ff. Messwerte: Abschnitt „Protokoll“ unten.
 
@@ -57,3 +59,5 @@ nur Nutzerbeobachtung oder Limitereignisse. Effizienz = Summe aller Läufe bis z
 | 09.12. 20:3x | ≤ 2 Opus parallel | Limit 2 trotz 2 Opus (beide high) nach ~1 h | – | – | Opus/high-Neuschnitte (140–200 Tsd. je Lauf) verbrauchen schnell; kein Verlust (Resume) | Opus/high nur für Sicherheit/Neuschnitt beibehalten; vor Limit Teilstände sichern |
 | 10.12. 00:3x | 2 Opus/high parallel (R2 b2e3, R2 b2b) | Limit 3 | – | – | R2 M2.15b2b abgebrochen, Resume 04:31 in 40 s fertig (Kontext erhalten) | Resume nach Limit bewährt |
 | 10.12. 04:3x | Neuschnitte mit breitem Auftrag | b2e3/b2b je 2 Reviews ohne Freigabe; Befunde zunehmend eng (Varianten derselben Klasse) | Neuschnitte b2c/b2e4 mit **einem Grundsatz je Befundklasse** + Zeitbudget im Auftrag | schnellere Konvergenz | ausstehend | Abschlussbericht |
+| 10.12. 05:0x | Neuschnitte mit Grundsatz je Befundklasse | – | – | schnellere Konvergenz | b2c: 1 Neuschnitt, R1 KEINE, fix-1, R2 FREIGABE (≈ 400 Tsd. Kontext-Token gesamt, ~25 min) → gemergt; b2e4: R1/R2 KEINE, aber nur noch Altfehler, Zufallsprüfer 162 → 1 falsch sichtbar | für K-Pakete bewährt; für offen adversariale Themen (Sichtbarkeit) konvergiert jeder Schnitt, endet aber nicht → Grundsatzentscheidung statt weiterer Schnitte |
+| 10.12. 05:0x | weiterer Neuschnitt möglich | Kontingentreserve für Abschluss | keinen neuen Start | Abschluss gesichert | – | E124 |

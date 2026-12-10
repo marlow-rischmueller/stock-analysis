@@ -1,6 +1,6 @@
 ---
 name: paket-reviewer
-description: Nur vom Projektmanager während einer ausdrücklich freigegebenen Ausnahme (E79/E97) zu verwenden. Unabhängiges, nur lesendes Review eines Arbeitspakets nach einer Auftragsdatei in `.local/prompts/`.
+description: GESPERRT seit Ende E97 (10.12.2026) – nur nach erneuter ausdrücklicher Nutzerfreigabe einer neuen Ausnahme zu verwenden; regulär implementiert und reviewt Codex (E19). Unabhängiges, nur lesendes Review eines Arbeitspakets nach einer Auftragsdatei in `.local/prompts/`.
 model: opus
 effort: medium
 ---
