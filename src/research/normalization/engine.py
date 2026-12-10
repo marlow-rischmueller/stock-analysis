@@ -776,10 +776,22 @@ def _share_classes(
             )
             continue
         # Identical results count once; the newest one (day, document date) is kept so that
-        # the quality lock sees the newest class result (M2.15b2b fix-1 B3).
+        # the quality lock sees the newest class result (M2.15b2b fix-1 B3). On a tie the one
+        # with more class information wins (M2.15b2c B2): skipped class-like facts, then more
+        # class members, then an unknown document; the JSON only breaks the remaining tie.
         economic = max(
             group,
-            key=lambda e: (e.day, e.document_instant or instant, e.model_dump_json()),
+            key=lambda e: (
+                e.day,
+                e.document_instant or instant,
+                bool(e.class_like_skipped),
+                len(
+                    set(e.class_members)
+                    | {i.class_member for i in e.inputs if i.class_member is not None}
+                ),
+                e.accession is None,
+                e.model_dump_json(),
+            ),
         )
         value = economic.value
         assert value is not None

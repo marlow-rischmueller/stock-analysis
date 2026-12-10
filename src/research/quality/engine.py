@@ -1261,11 +1261,7 @@ def _multi_class(economic: EconomicShareCount) -> bool:
     members = set(economic.class_members) | {
         item.class_member for item in economic.inputs if item.class_member is not None
     }
-    if (
-        economic.reason_code == "no_count"
-        and economic.accession is None
-        and economic.document_instant is None
-    ):
+    if _no_class_result(economic):
         return False
     single = (
         economic.accession is not None
@@ -1274,6 +1270,15 @@ def _multi_class(economic: EconomicShareCount) -> bool:
         and economic.reason_code not in {"no_count", "ambiguous", "skipped_class_fact"}
     )
     return not single
+
+
+def _no_class_result(economic: EconomicShareCount) -> bool:
+    """``no_count`` without accession and document date: nothing captured, no class result."""
+    return (
+        economic.reason_code == "no_count"
+        and economic.accession is None
+        and economic.document_instant is None
+    )
 
 
 def _class_date(economic: EconomicShareCount) -> date | None:
@@ -1338,7 +1343,15 @@ def _share_class_blocking(
     if missing or not checks:
         return list(dict.fromkeys(reasons)), findings
     assert latest is not None
-    newest = max((c.economic.day, _class_date(c.economic) or date.min) for c in checks)
+    # M2.15b2c (B3): a no_count without document is no class result and never the newest one.
+    newest = max(
+        (
+            (c.economic.day, _class_date(c.economic) or date.min)
+            for c in checks
+            if not _no_class_result(c.economic)
+        ),
+        default=None,
+    )
     for check in checks:
         economic = check.economic
         if (economic.day, _class_date(economic) or date.min) != newest:

@@ -319,7 +319,7 @@ der Normalisierung das jüngste). Einklassig nur, wenn das Ergebnis ein bekannte
 (`accession`) mit höchstens einem Klassen-Member (`class_members` bzw. Klassen-Inputs) und ohne
 übersprungene klassenartige Fakten (`class_like_skipped`) hat und nicht `no_count`, `ambiguous`
 oder `skipped_class_fact` ist. `no_count` ohne `accession` und ohne `document_instant` gilt als
-„kein Klassenergebnis“. Alles andere (≥ 2 Member, übersprungene klassenartige Fakten,
+„kein Klassenergebnis“ und bestimmt das jüngste Ergebnis nicht (M2.15b2c). Alles andere (≥ 2 Member, übersprungene klassenartige Fakten,
 `no_count` mit Dokument, `ambiguous`, fehlende Angaben) gilt als mehrklassig (fix-1). Dann ist ein
 vorhandener `shares_outstanding`-Wert nur zulässig, wenn (a) er ein angewandter `ok`-Klassenwert
 ist (`applied`/`applied_single_class_reported`) oder (b) ein `ok`-Ergebnis ihn am **selben
