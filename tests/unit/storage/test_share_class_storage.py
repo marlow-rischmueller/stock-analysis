@@ -948,3 +948,47 @@ def test_same_result_on_same_date_keeps_class_information_of_all_filings(store, 
         if "shares_outstanding" in r
     )
     assert locked is (skip_in is not None)
+
+
+@pytest.mark.parametrize(
+    ("members", "mapped", "expected_members", "expected_locked"),
+    [
+        ((A,), True, (A, B), True),  # filing counts only A, B is mapped
+        ((A, None), True, (A, B), True),  # A plus a value without dimension
+        ((None,), True, (A, B), True),  # only a value without dimension, two mappings
+        ((None,), False, (), False),  # Gegenprobe: no valid mapping stays single-class
+    ],
+    ids=["only-a", "a-plus-total", "only-total", "no-mapping"],
+)
+def test_mapping_mismatch_keeps_classes_of_valid_mappings(
+    store, members, mapped, expected_members, expected_locked
+):
+    """M2.15b2c fix-1 B1 (review-1): BRK mappings A → brk-a and B → brk-b (ratio 1500); the
+    filing omits B or tags it without dimension. mapping_mismatch must carry the classes of the
+    valid mappings so the classless 480,476 on 2026-11-05 (Class A only) is locked."""
+    from research.normalization import normalize
+    from research.quality import evaluate
+    from tests.unit.normalization.test_share_classes import _base_facts, _shares_fact
+
+    if mapped:
+        _brk_reference(store)
+    store.put(
+        _extraction(
+            accession="0001067983-26-000001",
+            cik=BRK_CIK,
+            counts=tuple(_count(m, f"f{i}", "480476") for i, m in enumerate(members)),
+        )
+    )
+    result = stored_economic_share_count(
+        store, cik=BRK_CIK, day=DAY, as_of=AFTER, base_security_id="brk-b"
+    )
+    assert (result.status, result.reason_code) == ("not_assessable", "mapping_mismatch")
+    assert set(result.class_members) == set(expected_members)
+    facts = [*_base_facts(), _shares_fact("480476", date(2026, 11, 5))]
+    quality = evaluate(normalize(facts, date(2026, 11, 10), share_counts=(result,)))
+    locked = any(
+        "share_classes" in r and "2026-11-05" in r
+        for r in quality.blocking_reasons
+        if "shares_outstanding" in r
+    )
+    assert locked is expected_locked

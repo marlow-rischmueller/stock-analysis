@@ -703,6 +703,18 @@ def test_tied_duplicate_with_class_like_skip_wins_and_locks(skipped_first) -> No
     assert _share_reasons(gegenprobe) == []
 
 
+def test_tied_duplicates_unite_class_members() -> None:
+    """fix-1 backlog (review-1 M2.15b2c): two ok results 1,000,000 on 2026-02-10 with the same
+    day, one counting only a:A, the other only a:B. Together they name two classes, so the
+    classless 1,004,000 on 2026-04-28 (another instant) is locked."""
+    only_a = classes({"a:A": "1000000"})
+    only_b = classes({"a:B": "1000000"})
+    facts = [*_base_facts(), _shares_fact("1004000", date(2026, 4, 28))]
+    quality = evaluate(normalize(facts, AS_OF, share_counts=(only_a, only_b)))
+    assert any("share_classes" in r and "2026-04-28" in r for r in _share_reasons(quality))
+    assert quality.valuation_blocked
+
+
 def test_no_count_without_document_does_not_decide_the_newest_result() -> None:
     """B3 (review-2 M2.15b2b): BRK ok (day 2026-11-06) and a no_count without document (day
     2026-11-10, no class result). The newest class result is BRK, so the classless 480,476 on
