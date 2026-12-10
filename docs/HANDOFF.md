@@ -75,6 +75,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - 00:0x M2.15b2b fix-1 fertig (Opus/high, 170 Tsd. kum.; 494 passed, 12/12 Mutationen), committet 27b50fc/99bc341, Tag `sicherung/M2.15b2b-vor-review-2`; Review 2 (letztes, Opus/high) läuft. Aktiv: M2.14b2e3 fix-1, M2.15b2b R2.
 - 00:0x M2.14b2e3 fix-1 fertig (Opus/high, 200 Tsd. kum.; 734 passed, 13/13 Mutationen; Korpus byte-gleich, 0 unklar). Einfache Inline-Block-Regel gemessen und verworfen (XOM −42 %, O −26 %: Workiva-Abstandshalter), engste Alternative umgesetzt. Commits 796d079/e5f4649, Tag `sicherung/M2.14b2e3-vor-review-2`; Review 2 (letztes, Opus/high) läuft parallel zu M2.15b2b R2.
 - 00:3x M2.14b2e3 R2 KEINE FREIGABE → geparkt (E121), Neuschnitt M2.14b2e4 geplant. Limit 3 kurz danach (Reset 04:30). 04:31 Review 2 M2.15b2b per Resume fortgesetzt. Ab spätestens 06:00 Abschluss.
+- 04:3x M2.15b2b R2 KEINE → geparkt (E122). main nach develop zurückgeführt. Neuschnitte **M2.15b2c** (Worktree `.local/worktrees/M2.15b2c`, Basis 99bc341) und **M2.14b2e4** (`.local/worktrees/M2.14b2e4`, Basis e5f4649) gestartet, Opus/high. Bis 06:00 nicht freigegeben → committen, Tag, parken.
 - Ursprünglich als Nächstes: Review 2 M2.18a2 (Subagent, `.local/prompts/M2.18a2-review-2.md`) → bei FREIGABE Merge, sonst parken und neu schneiden (E26) → M2.18b → M2.18c → M2.14b2 → M2.8 → M2.15 → M2.11 (M2.10 braucht Live-Import durch Manager).
 - Abschluss ab 23:30, Pause 00:00.
 
