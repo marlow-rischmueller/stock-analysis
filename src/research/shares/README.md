@@ -22,7 +22,9 @@ gezählten Dokuments (auch bei `not_assessable`), `concept` der Zahlen und `sour
 Belegobjekte (`ShareEvidence`, inkl. Accession/Auszug/Dokument-SHA-256) der verwendeten
 Zuordnungen und Verhältnisse (dedupliziert, Eingabereihenfolge; die Basis hat implizit 1
 ohne Beleg). `not_assessable` trägt keine Belege. Außerdem (auch bei `not_assessable`)
-`class_members` (Klassen-Member des Dokuments, leer = ohne Klassendimension) und
+`class_members` (Klassen-Member des Dokuments, leer = ohne Klassendimension; bei
+`mapping_mismatch` zusätzlich die Member der gültigen Zuordnungen, ohne Member als
+„(ohne Klasse)“, M2.15b2c fix-1) und
 `document_instant` (spätestes berichtetes Datum des Dokuments: Zahlen, Konflikte, blockierende
 übersprungene Fakten – gleiche Definition wie die Datierung in `stored_economic_share_count`,
 M2.15b2b) und `class_like_skipped` (Fakt-IDs übersprungener Fakten mit Status class/class_like/

@@ -31,10 +31,14 @@ DECIMAL_PRECISION = 50
 
 
 class _NotAssessable(Exception):
-    def __init__(self, code: NotAssessableReason, reason: str) -> None:
+    def __init__(
+        self, code: NotAssessableReason, reason: str, members: tuple[str, ...] = ()
+    ) -> None:
         super().__init__(reason)
         self.code: NotAssessableReason = code
         self.reason = reason
+        # Classes known from valid mappings (mapping_mismatch, M2.15b2c fix-1).
+        self.members = members
 
 
 def _describe(evidence: ShareEvidence) -> str:
@@ -89,6 +93,7 @@ def _not_assessable(
     day: date,
     base_security_id: str,
     counts: ShareCountExtraction | None = None,
+    members: tuple[str, ...] = (),
 ) -> EconomicShareCount:
     return EconomicShareCount(
         status="not_assessable",
@@ -102,7 +107,7 @@ def _not_assessable(
         reason_code=code,
         reason=reason,
         accession=counts.accession if counts else None,
-        class_members=_class_members(counts) if counts else (),
+        class_members=tuple(dict.fromkeys([*(_class_members(counts) if counts else ()), *members])),
         document_instant=_document_instant(counts) if counts else None,
         class_like_skipped=_class_like_skipped(counts) if counts else (),
     )
@@ -150,10 +155,14 @@ def _economic(
             for mapping in mapping_list
             if mapping.cik == counts.cik and mapping.covers(instant) and mapping.covers(day)
         ]
+        # M2.15b2c fix-1: a mismatch keeps the classes of the valid mappings (>= 2 valid
+        # mappings = multi-class even if the document omits or untags a class).
+        mapped = tuple(dict.fromkeys(mapping.class_member or "(ohne Klasse)" for mapping in valid))
         if single and len(valid) != 1:
             raise _NotAssessable(
                 "mapping_mismatch",
                 f"Ohne Klassen nur mit genau einer gültigen Zuordnung ({len(valid)} gültig)",
+                mapped,
             )
         if len({(c.class_member_namespace, c.class_member) for c in selected}) != len(selected):
             raise _NotAssessable("ambiguous", "Gleiches Member in verschiedenen Namensräumen")
@@ -196,9 +205,12 @@ def _economic(
                 raise _NotAssessable(
                     "mapping_mismatch",
                     "Gültig zugeordnete Klassen fehlen im Dokument: " + ", ".join(unmatched),
+                    mapped,
                 )
     except _NotAssessable as error:
-        return _not_assessable(error.code, error.reason, day, base_security_id, counts)
+        return _not_assessable(
+            error.code, error.reason, day, base_security_id, counts, error.members
+        )
     total = sum((item.product for item in inputs), Decimal(0))
     terms = " + ".join(f"{item.count} × {item.ratio}" for item in inputs)
     if single:

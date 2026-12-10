@@ -233,7 +233,8 @@ Je Stichtag (`instant`) eines `ok`-Ergebnisses:
 - verschiedene Klassenwerte zum selben Stichtag → `conflict`, nichts angewandt; identische
   Ergebnisse zählen einmal (das jüngste nach `day`, dann `document_instant`; bei Gleichstand das
   mit mehr Klasseninformation: `class_like_skipped`, dann mehr Klassen-Member, dann unbekanntes
-  Dokument, M2.15b2c). `not_assessable` ändert keine Werte und wird mit Statuscode erklärt.
+  Dokument, M2.15b2c; gleichrangige Ergebnisse vereinigen `class_members` und `class_like_skipped`,
+  fix-1). `not_assessable` ändert keine Werte und wird mit Statuscode erklärt.
 
 Jede Anwendung steht als `ShareClassCheck` (Ausgang, `economic`, berichteter Wert, relative
 Abweichung, Toleranz, Grund) in `NormalizationResult.share_class_checks`. Ohne `share_counts`

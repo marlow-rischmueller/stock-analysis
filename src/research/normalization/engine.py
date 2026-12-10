@@ -793,6 +793,37 @@ def _share_classes(
                 e.model_dump_json(),
             ),
         )
+        # M2.15b2c fix-1: equal results of the same (day, document date) unite their class
+        # information conservatively (as in the store for several filings on one date).
+        ties = [
+            economic,
+            *sorted(
+                (
+                    e
+                    for e in group
+                    if (e.day, e.document_instant or instant)
+                    == (economic.day, economic.document_instant or instant)
+                ),
+                key=lambda e: e.model_dump_json(),
+            ),
+        ]
+        economic = economic.model_copy(
+            update={
+                "class_members": tuple(
+                    dict.fromkeys(
+                        m
+                        for e in ties
+                        for m in (
+                            *e.class_members,
+                            *(i.class_member for i in e.inputs if i.class_member is not None),
+                        )
+                    )
+                ),
+                "class_like_skipped": tuple(
+                    dict.fromkeys(f for e in ties for f in e.class_like_skipped)
+                ),
+            }
+        )
         value = economic.value
         assert value is not None
         present = [
