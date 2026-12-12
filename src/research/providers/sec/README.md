@@ -115,13 +115,13 @@ setzt den Stichtag auf den Filing-Tag des Ereignisses (überschreibbar nur mit B
 absorption/reorganization/other, kein Standard, E83) und schreibt den `CompanyLink` mit
 `kind` = `link_kind` und `effective_on` = Stichtag; `cik_change` lehnt `link_kind` ab und
 erzeugt nur `IssuerCikLink`s. Erneute Bestätigung mit anderer Art ist ein Fehler.
-Jede Best?tigung ist `manual_confirmed` und verlangt eine nicht leere Notiz (E132).
+Jede Bestätigung ist `manual_confirmed` und verlangt eine nicht leere Notiz (E132).
 Ein optionales `DocumentEvidence` verlangt eine Accession aus den Nachfolger-submissions
-und einen w?rtlichen, markupfreien Auszug im normalisierten Dokumenttext. Die bestehende
-Textpr?fung ist kein Sichtbarkeitsnachweis: Der Beleg bezeichnet den Auszug als
-?ungepr?ftes Zitat (Sichtbarkeit ungepr?ft)? und enth?lt Accession und SHA-256 des
-unver?nderten UTF-8-Dokumenttexts. Der Dokumenttext wird nicht gespeichert. Ein
-ung?ltiger Beleg ist ein Fehler, keine stille Herabstufung. Fehlt die alte `IssuerCikLink`, beginnt sie am
+und einen wörtlichen, markupfreien Auszug im normalisierten Dokumenttext. Die bestehende
+Textprüfung ist kein Sichtbarkeitsnachweis: Der Beleg bezeichnet den Auszug als
+„ungeprüftes Zitat (Sichtbarkeit ungeprüft)“ und enthält Accession und SHA-256 des
+unveränderten UTF-8-Dokumenttexts. Der Dokumenttext wird nicht gespeichert. Ein
+ungültiger Beleg ist ein Fehler, keine stille Herabstufung. Fehlt die alte `IssuerCikLink`, beginnt sie am
 frühesten Filing-Tag der übergebenen Vorgänger-submissions (belegte Untergrenze, kein
 erfundenes Datum); ohne solche submissions Fehler. Eine bestehende offene alte
 Verknüpfung kann im append-only Speicher nicht beendet werden (Fehler, offener Punkt);

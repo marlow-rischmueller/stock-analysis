@@ -387,8 +387,10 @@ _DISPLAY_NONE = re.compile(r"(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?
 
 
 class _VisibleText(HTMLParser):
-    """Sammelt nur angezeigten Text; Kommentare, Deklarationen und unsichtbare Teilbäume
-    (siehe ``_INVISIBLE_TAGS``, ``style="display:none"``, Attribut ``hidden``) entfallen."""
+    """Extrahiert Text mit einfacher Filterung; kein Sichtbarkeitsnachweis (E132).
+
+    Kommentare, Deklarationen und bestimmte Teilbäume werden ausgelassen.
+    """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
