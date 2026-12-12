@@ -441,7 +441,7 @@ def _check_document(
     if document.accession not in {record.accession for record in records}:
         raise ValueError("Accession gehört nicht zu den submissions des Nachfolgers")
     if re.search(r"<[^>]*>", document.excerpt):
-        raise ValueError("Auszug enthält Markup; nur sichtbarer Text belegt")
+        raise ValueError("Auszug muss reinen Text ohne Markup enthalten")
     needle = _normalize(html.unescape(document.excerpt))
     if len(needle.replace(" ", "")) < MIN_EXCERPT_CHARS:
         raise ValueError(f"Auszug zu kurz (mindestens {MIN_EXCERPT_CHARS} sichtbare Zeichen)")
