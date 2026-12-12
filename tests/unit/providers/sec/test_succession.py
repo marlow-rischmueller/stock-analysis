@@ -28,6 +28,12 @@ OTHER = "0000099999"
 AGENT_PREFIX = "0001193125"
 EVENT = date(2026, 7, 1)
 EXCERPT = "became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)"
+EXPECTED_EVIDENCE = (
+    "Nachfolge 8-K12B 0001193125-26-291990 vom 2026-07-01; Manuell bestätigt: Manuell geprüft; "
+    "ungeprüftes Zitat (Sichtbarkeit ungeprüft), Accession 0002115436-26-000020, "
+    "SHA-256 8b544925935b3d697b2835221b207a2d134933dc18168ba8c1e5c8626e93bfce: "
+    "„became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)“"
+)
 
 
 def load(name):
@@ -260,6 +266,7 @@ def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
         (SUCC, EVENT, None, "manual_confirmed"),
     ]
     old, new = links
+    assert new.evidence == EXPECTED_EVIDENCE
     assert "0001193125-26-291990" in new.evidence
     assert "0002115436-26-000020" in new.evidence
     assert "12g-3(a)" in new.evidence
@@ -278,6 +285,15 @@ def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
         (0, PRED, "start"),
         (1, SUCC, "no_continuity"),
     ]
+
+
+def test_document_marker_outside_excerpt_is_not_saved(repository):
+    marker = "UNIQUE_RAW_DOCUMENT_MARKER_94721"
+    doc = document(document_text=f"<p>{EXCERPT}</p><p>{marker}</p>")
+    confirm(repository, document=doc)
+    for link in repository.issuer_cik_links("xom"):
+        assert marker not in link.evidence
+        assert doc.document_text not in link.evidence
 
 
 def test_confirm_with_continuity_criteria_one_series(repository):
@@ -434,7 +450,7 @@ def test_confirm_successor_company_creates_company_link(repository):
         CompanyLink(
             predecessor_id="emc",
             successor_id="holdings",
-            reason=repository.company_links("holdings")[0].reason,
+            reason=EXPECTED_EVIDENCE,
             origin="manual_confirmed",
             kind="reorganization",
             effective_on=EVENT,
@@ -442,12 +458,13 @@ def test_confirm_successor_company_creates_company_link(repository):
     )
     assert "0001193125-26-291990" in repository.company_links("holdings")[0].reason
     assert [
-        (link.cik, link.valid_from, link.valid_to) for link in repository.issuer_cik_links("emc")
-    ] == [(PRED, date(2001, 3, 1), EVENT)]
+        (link.cik, link.valid_from, link.valid_to, link.origin)
+        for link in repository.issuer_cik_links("emc")
+    ] == [(PRED, date(2001, 3, 1), EVENT, "manual_confirmed")]
     assert [
-        (link.cik, link.valid_from, link.valid_to)
+        (link.cik, link.valid_from, link.valid_to, link.origin)
         for link in repository.issuer_cik_links("holdings")
-    ] == [(SUCC, EVENT, None)]
+    ] == [(SUCC, EVENT, None, "manual_confirmed")]
     links = repository.issuer_cik_links("emc") + repository.issuer_cik_links("holdings")
     segments = history_segments("holdings", links, repository.company_links("holdings"), [])
     assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
