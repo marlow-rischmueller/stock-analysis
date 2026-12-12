@@ -95,9 +95,9 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **Bestandsaufnahme 12.12.:** Bericht `.local/berichte/bestandsaufnahme-planung-20261212.html`; volle Suite 538f56b 2058 grün, Leak-Scan ohne Fund (`.local/verify-538f56b-20261212`). Keine Produktivdatenbank (nur `var/spikes`); Ingest-Dienste SEC/Kurse existieren, sind aber nicht angebunden → M2.20.
 - **Entscheidungen:** E128 öffentliches Repo (Messwerte, Session-IDs nur `.local/metriken`, `.local/reviews`), E129 Workflow-Übernahmen (Vorlagen ergänzt), E130 Belegsichtbarkeit Option A mit Rückfall B, E131 Plan/Roadmap, E6-Werkzeug nach drei Paketen, E7 Worktree-Bereinigung.
 - **W1.1 erledigt:** `codex-run.sh` (gpt-6.2-sol Standard, Modell/Effort ausdrücklich, Resume mit Ursprungskonfiguration, `.local/metriken/codex-laeufe.tsv`).
-- **Läuft:** M2.14b2e5 fix-1 per Resume (Sol medium); Review 1 (Sol high) KEINE FREIGABE: HTML-Strukturfehler hebeln Verbergeformen aus (3 Fälle), Regression BRK-B-Klassenauszüge. Danach Review 2 (letzte, sonst Option B, E130). Aufträge M2.15c und M2.14b3 liegen in `.local/prompts/`.
+- **Läuft:** M2.14b2e6 (Option B, Codex gpt-6.1-terra/medium, Worktree `.local/worktrees/M2.14b2e6`). M2.14b2e5 nach Review 2 KEINE FREIGABE geparkt (E132, Tag `sicherung/M2.14b2e5-nach-review-2`).
 - **E7 erledigt:** 24 Worktrees gemergter Pakete entfernt (ohne Zwang; Branches/Tags unverändert, Artefaktdateien aus tmp/ gesichert in `.local/sicherung/worktree-tmp-20261212`); Restordner `.local/worktrees/M2.7` (gesperrter pytest-Ordner) → F11.
-- **Nächste Schritte:** M2.14b2e5 → M2.15c (F30) → M2.14b3 (F28b) → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 (UI-Abnahme) → GR4 → M2.24 (Abschluss; main nur mit Freigabe).
+- **Nächste Schritte:** M2.14b2e6 → M2.15c (F30) → M2.14b3 (F28b) → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 (UI-Abnahme) → GR4 → M2.24 (Abschluss; main nur mit Freigabe).
 - **develop:** Code-Stand wie 538f56b; main = v0.2.0-alpha.1 + öffentliche Projektvorstellung (E126).
 - **Geparkt (bleiben erhalten):** M2.14b2e–e4 (Vorarbeit für v0.6), M2.14b2a, M2.14b2c, M2.18 – jeweils mit Sicherungstag.
 - **Migrationen:** 0001–0009 auf develop; 0010 geplant (M2.14b3).
@@ -106,7 +106,7 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - Lokal (nicht in Git): `.env`, `.venv`, `.local/{berichte,reviews,prompts,metriken,werkzeuge,worktrees,verify-*}`.
 
 ## Protokoll
-- 2026-12-12 Bestandsaufnahme und Planung (Bericht lokal); Nutzerfreigabe E0–E7 → E127–E131 eingetragen, W1.1 (codex-run.sh, Hook-Tests 47 grün), 14/CLAUDE.md/Vorlagen/PLAN aktualisiert. E7 Worktree-Bereinigung. M2.14b2e5 impl-1 gestartet (Sol medium).
+- 2026-12-12 Bestandsaufnahme und Planung (Bericht lokal); Nutzerfreigabe E0–E7 → E127–E131 eingetragen, W1.1 (codex-run.sh, Hook-Tests 47 grün), 14/CLAUDE.md/Vorlagen/PLAN aktualisiert. E7 Worktree-Bereinigung. M2.14b2e5: R1/R2 (Sol high) KEINE FREIGABE → geparkt, Option B (E132); M2.14b2e6 gestartet (Terra medium).
 - 2026-12-07 20:25–22:xx Ausnahmefenster E68 (Claude-Subagenten statt Codex): M2.7 Review FREIGABE → Merge (E69, Nachtrag M2.16); M2.13 Impl./Review FREIGABE → Merge (E70); M2.16 (E71); M2.17 (E72); M2.14 geteilt, M2.14a (E73); M2.9 (E74); M2.14b1 (E75); M2.18 2× KEINE FREIGABE → geparkt (E76). Zwischenbericht 5, danach PAUSE.
 - 2026-12-06 17:20 Nutzerantwort Bericht 4 umgesetzt (E61–E66): PLAN/08/06/09/11/README/CHANGELOG/STATUS aktualisiert, Referenzrepo gesichtet (15), M2.7 gesichert (Tag, volle Suite), Übergabebericht. Danach PAUSE bis Startfreigabe.
 - 2026-12-06 03:25 M2.7 Codex am Nutzungslimit abgebrochen (bis 10.12.); Stand gesichert, 651 grün; E60. Bericht 4 erstellt, danach Pause.
