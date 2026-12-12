@@ -95,9 +95,9 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **Bestandsaufnahme 12.12.:** Bericht `.local/berichte/bestandsaufnahme-planung-20261212.html`; volle Suite 538f56b 2058 grün, Leak-Scan ohne Fund (`.local/verify-538f56b-20261212`). Keine Produktivdatenbank (nur `var/spikes`); Ingest-Dienste SEC/Kurse existieren, sind aber nicht angebunden → M2.20.
 - **Entscheidungen:** E128 öffentliches Repo (Messwerte, Session-IDs nur `.local/metriken`, `.local/reviews`), E129 Workflow-Übernahmen (Vorlagen ergänzt), E130 Belegsichtbarkeit Option A mit Rückfall B, E131 Plan/Roadmap, E6-Werkzeug nach drei Paketen, E7 Worktree-Bereinigung.
 - **W1.1 erledigt:** `codex-run.sh` (gpt-6.2-sol Standard, Modell/Effort ausdrücklich, Resume mit Ursprungskonfiguration, `.local/metriken/codex-laeufe.tsv`).
-- **M2.14b3 gemergt (40749a2, E140).** Volle Suite danach **ROT: 2 failed** in `tests/unit/ir/test_ir_registry.py` (Migrationsliste 1–9, Teilmigrationsstand + neues Repository) – lagen außerhalb der gezielten Testliste. **Läuft:** Korrekturpaket M2.14b3c (Sol medium, Worktree `.local/worktrees/M2.14b3c`). develop bis dahin nicht pushen. Danach M2.15e. Zwischenbericht 11 zugesagt 13.12. 08:00.
+- **M2.14b3 + M2.14b3c gemergt** (develop 8febb35, volle Suite 2257 grün). **Läuft:** M2.15e (E138, Sol medium, Worktree `.local/worktrees/M2.15e`). **Offen Nutzer: E139** (Option B). Zwischenbericht 11 zugesagt 13.12. 08:00.
 - **E7 erledigt:** 24 Worktrees gemergter Pakete entfernt (ohne Zwang; Branches/Tags unverändert, Artefaktdateien aus tmp/ gesichert in `.local/sicherung/worktree-tmp-20261212`); Restordner `.local/worktrees/M2.7` (gesperrter pytest-Ordner) → F11.
-- **Nächste Schritte:** M2.14b3 → (E139: e9 oder Merge Option B) → M2.15e → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 → GR4 → M2.24; v0.3 beginnt mit M3.0.
+- **Nächste Schritte:** M2.15e → (E139: e9 oder Merge Option B) → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 → GR4 → M2.24; v0.3 beginnt mit M3.0.
 - **develop:** Code-Stand wie 538f56b; main = v0.2.0-alpha.1 + öffentliche Projektvorstellung (E126).
 - **Geparkt (bleiben erhalten):** M2.14b2e–e4 (Vorarbeit für v0.6), M2.14b2a, M2.14b2c, M2.18 – jeweils mit Sicherungstag.
 - **Migrationen:** 0001–0009 auf develop; 0010 geplant (M2.14b3).

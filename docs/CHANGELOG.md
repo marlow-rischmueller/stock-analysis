@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 2026-12-13 – Stichtagstreue Stammdaten (M2.14b3, F28b)
+- Migration 0010: Erfassungszeit (`recorded_at`) für Firmen und Wertpapiere; Lesen zum Stichtag blendet später erfasste und Altzeilen ohne Erfassungszeit aus; abweichendes Wiederholschreiben wird zurückgerollt. API-Vertrag 1.1.1, Service 1.0.1.
+- Entscheidungen E137–E140: Mehrklassen-Sperre für v0.2 (M2.15e), Aktienbasis-Modell als Pflichtpaket M3.0, SEC-Nachfolge Option B wartet auf Nutzerentscheidung.
+
 ## 2026-12-12 – Rückkehr zum Regelbetrieb (Organisation, Werkzeug)
 - Bestandsaufnahme und genehmigter Plan bis v0.2 / Roadmap bis v1.0 (E127–E131). Regelbetrieb E19 mit Codex, dynamische Modellwahl Luna/Terra/Sol × low/medium/high.
 - `tools/workflow/codex-run.sh`: aktuelles Standardmodell, Modell und Effort immer ausdrücklich, Resume behält die Ursprungskonfiguration, lokale Lauftabelle (nicht getrackt). Auftragsvorlagen mit Abnahme, Fallstricken, Abbruch, Orakel-/Mutationsprüfung und Befundgewichtung.
