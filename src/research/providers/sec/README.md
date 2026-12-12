@@ -115,18 +115,13 @@ setzt den Stichtag auf den Filing-Tag des Ereignisses (überschreibbar nur mit B
 absorption/reorganization/other, kein Standard, E83) und schreibt den `CompanyLink` mit
 `kind` = `link_kind` und `effective_on` = Stichtag; `cik_change` lehnt `link_kind` ab und
 erzeugt nur `IssuerCikLink`s. Erneute Bestätigung mit anderer Art ist ein Fehler.
-`official_filing` nur mit `DocumentEvidence`: Accession in den Nachfolger-submissions,
-wörtlicher Auszug ohne Markup kommt im sichtbaren Dokumenttext vor, mindestens 20
-sichtbare Zeichen ohne Leerraum. Sichtbarer Text (stdlib `html.parser`, keine Suche im
-Roh-HTML): Tags durch Leerraum ersetzt, Entitäten aufgelöst, Leerraum normalisiert;
-ausgeschlossen sind HTML-Kommentare (auch mit `>` im Kommentar, unbeendet bis
-Dokumentende), Deklarationen und die Inhalte von `head`, `title`, `script`, `style`,
-`template`, `ix:header`, `ix:hidden` sowie von Elementen mit `style` `display:none` (Groß-/
-Kleinschreibung und Leerraum egal) oder Attribut `hidden`, jeweils samt Teilbaum. Nicht
-geschlossene unsichtbare Elemente bleiben bis Dokumentende unsichtbar (konservativ).
-Andere Verbergungen (CSS-Klassen, `visibility:hidden`, Schriftgröße 0) erkennt die
-Prüfung nicht; sie bleiben Restrisiko der Bestätigung durch den Aufrufer. Ungültiger Beleg ist ein Fehler, keine stille Herabstufung; ohne Beleg
-`manual_confirmed` mit Pflichtnotiz. Fehlt die alte `IssuerCikLink`, beginnt sie am
+Jede Best?tigung ist `manual_confirmed` und verlangt eine nicht leere Notiz (E132).
+Ein optionales `DocumentEvidence` verlangt eine Accession aus den Nachfolger-submissions
+und einen w?rtlichen, markupfreien Auszug im normalisierten Dokumenttext. Die bestehende
+Textpr?fung ist kein Sichtbarkeitsnachweis: Der Beleg bezeichnet den Auszug als
+?ungepr?ftes Zitat (Sichtbarkeit ungepr?ft)? und enth?lt Accession und SHA-256 des
+unver?nderten UTF-8-Dokumenttexts. Der Dokumenttext wird nicht gespeichert. Ein
+ung?ltiger Beleg ist ein Fehler, keine stille Herabstufung. Fehlt die alte `IssuerCikLink`, beginnt sie am
 frühesten Filing-Tag der übergebenen Vorgänger-submissions (belegte Untergrenze, kein
 erfundenes Datum); ohne solche submissions Fehler. Eine bestehende offene alte
 Verknüpfung kann im append-only Speicher nicht beendet werden (Fehler, offener Punkt);
