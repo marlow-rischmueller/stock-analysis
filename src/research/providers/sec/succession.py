@@ -444,9 +444,9 @@ def _check_document(
         raise ValueError("Auszug muss reinen Text ohne Markup enthalten")
     needle = _normalize(html.unescape(document.excerpt))
     if len(needle.replace(" ", "")) < MIN_EXCERPT_CHARS:
-        raise ValueError(f"Auszug zu kurz (mindestens {MIN_EXCERPT_CHARS} sichtbare Zeichen)")
+        raise ValueError(f"Auszug zu kurz (mindestens {MIN_EXCERPT_CHARS} Zeichen ohne Leerraum)")
     if needle not in _visible(document.document_text):
-        raise ValueError("Auszug kommt im sichtbaren Dokumenttext nicht vor")
+        raise ValueError("Auszug kommt im Dokumenttext nicht vor")
     digest = hashlib.sha256(document.document_text.encode("utf-8")).hexdigest()
     return (
         f"ungeprüftes Zitat (Sichtbarkeit ungeprüft), Accession {document.accession}, "
