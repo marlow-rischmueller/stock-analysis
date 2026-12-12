@@ -226,9 +226,11 @@ def test_migration_0006_recorded_and_earlier_unchanged(tmp_path):
     with WriterService(path):
         pass
     with duckdb.connect(str(path), read_only=True) as db:
-        rows = db.execute("SELECT version, name, checksum FROM schema_migrations").fetchall()
+        rows = db.execute(
+            "SELECT version, name, checksum FROM schema_migrations ORDER BY version"
+        ).fetchall()
         tables = {row[0] for row in db.execute("SHOW TABLES").fetchall()}
-    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     assert rows[5][1] == "0006_ir_registry.sql"
     assert rows[5][2] == _checksum(MIGRATIONS / "0006_ir_registry.sql")
     assert {row[1]: row[2] for row in rows[:4]} == PINNED
@@ -252,6 +254,14 @@ def test_migration_0006_upgrade_rollback_and_checksum(tmp_path):
         tables = {row[0] for row in db.execute("SHOW TABLES").fetchall()}
         assert "ir_source_event" not in tables
     (copied / script.name).write_bytes(script.read_bytes())
+    with WriterService(db_path, migrations_dir=copied) as writer:
+        with writer._cursor() as db:
+            assert db.execute("SELECT max(version) FROM schema_migrations").fetchone() == (6,)
+
+    # The current repository requires the schema including company/security recorded_at.
+    for path in sorted(MIGRATIONS.glob("*.sql")):
+        if path.name > script.name:
+            (copied / path.name).write_bytes(path.read_bytes())
     with WriterService(db_path, migrations_dir=copied) as writer:
         seed_companies(writer)
         IrRegistry(writer).add(RSS)
