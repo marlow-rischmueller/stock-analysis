@@ -18,7 +18,8 @@ Gültig ab 05.12.2026. Neuere ausdrückliche Nutzeranweisungen haben Vorrang.
   Nutzer fragen nur bei Änderung bestätigter Anforderungen, Bewertungsphilosophie, Funktionsumfang, wesentlichen
   Rahmenbedingungen, sowie bei Freigaben (Live-Zugriffe außerhalb E23, Ollama-PC, Massenaufnahme, Merge nach `main`, Kosten).
   Nie auf Antworten warten: Paket parken, nächstes Paket.
-- Codex-Start nur über `tools/workflow/codex-run.sh` als Hintergrundbefehl (Ende meldet sich), Effort `medium`, `high` begründet.
+- Codex-Start nur über `tools/workflow/codex-run.sh` als Hintergrundbefehl (Ende meldet sich), Modell und Effort ausdrücklich nach
+  Aufgabe und Risiko (E127: Luna/Terra/Sol, low/medium/high; Startmatrix in 14). Auftrags-/Reviewpraxis E129.
 - **Startfreigabe:** Implementierung und Codex-Sessions erst nach ausdrücklicher Startfreigabe des Nutzers (Stand in PLAN.md).
 - SEC-Zugriffe erst nach eingetragener Kontaktadresse in `.env` und Nutzerfreigabe (E23).
 
@@ -26,8 +27,9 @@ Gültig ab 05.12.2026. Neuere ausdrückliche Nutzeranweisungen haben Vorrang.
 - TDD gemäß AGENTS.md und 07 verbindlich; Red/Green-Nachweis im Bericht. Volle Suite allein, Ausgabe nach `.local/verify-<stand>/`,
   spätestens bei Meilensteinabschluss und vor Merge nach `main` grün (E27).
 - Git: Integrationsbranch `develop`, je Paket ein Worktree `.local/worktrees/<ID>`, Merge `--no-ff` mit Herkunft; `main` nur an
-  Meilensteinen mit Nutzerfreigabe und Tag. Push nur durch den Nutzer (Remote `origin`, privates GitHub-Repo), keine
-  erzwungenen Löschungen, keine Secrets/`.env`/`var/` in Git.
+  Meilensteinen mit Nutzerfreigabe und Tag. Push von `develop` durch den Manager (E117), sonst nur durch den Nutzer (Remote `origin`, **öffentliches** GitHub-Repo),
+  keine erzwungenen Löschungen, keine Secrets/`.env`/`var/` in Git. Session-IDs, Token-/Kontingentwerte, Agentenprotokolle und
+  Messartefakte nur unter `.local/` (`.local/metriken/`), nie in getrackte Dateien (E128).
 - HANDOFF nach jedem Paket, Review, Blocker, Grundsatzentscheidung; Entscheidungen sofort in 08; Überholtes nach `docs/archiv/`.
 - Sessionwechsel nur per `/handoff` durch den Nutzer. Nach Kompaktierung: HANDOFF und Git abgleichen, laufende Prozesse prüfen,
   fehlende Entscheidungen nachtragen.

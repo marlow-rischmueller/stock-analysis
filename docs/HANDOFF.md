@@ -90,21 +90,21 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - Offen: Review 2 M2.18a2 (Auftrag `.local/prompts/M2.18a2-review-2.md`), volle Suite auf develop, Abschlussdoku (STATUS/CHANGELOG/README), Push (einmalige Freigabe E77 nicht ausgeübt – Voraussetzungen volle Suite/Leak-Scan nicht abgeschlossen), Zwischenbericht 06.
 - develop 4586236 + dieser Commit enthält nur Doku seit 5f81494 (Suite dort 749 grün).
 
-## Aktueller Stand (10.12.2026 ca. 05:30, PAUSE nach Ausnahmefenster E97)
-- **PAUSE (E65/E125):** E97 beendet und deaktiviert (PLAN-Startfreigabe AUSGESETZT, `.claude/agents/paket-*` als GESPERRT markiert). Keine Codex-Sessions, Subagenten, Implementierungen bis zur erneuten ausdrücklichen Freigabe; danach regulär E19 (Codex). Keine laufenden Agenten/Prozesse.
-- **Kennzeichnung E97:** alle Pakete des Fensters **Claude-Subagent statt Codex**; Modell/Effort je Lauf in 08 (E98–E124), `docs/workflow/modellstrategie-e97.md`, Abschlussbericht `.local/berichte/abschlussbericht-e97.html`.
-- **develop:** Code-Stand 67beb6a (Merges M2.8, M2.15a2, M2.14b2b, M2.15b1, M2.14b2f, M2.11a/a2, M2.19, M2.11b, M2.15b2c), volle Suite **2058 grün**, Abdeckung 92 %, Leak-Scan ohne Fund (`.local/verify-67beb6a`); danach nur Doku. Gepusht (E117).
-- **main:** `v0.2.0-alpha.1` (02c8445, Vorabversion, E118), in develop zurückgeführt. v0.2 final erst nach M2.10 + Codex-Gesamtreview + Nutzerfreigabe.
-- **Geparkt (nicht gemergt):** Belegsichtbarkeit `feature/M2.14b2e4-visible-flow` 55e4b0b (Tag `sicherung/M2.14b2e4-nach-review-2`, bester Stand; Vorgänger e/e2/e3 ebenso getaggt). Ältere: M2.14b2a, M2.14b2c, M2.15a, M2.15b2, M2.15b2b, M2.18 (ersetzt durch Neuschnitte).
-- **Nächste Schritte nach Freigabe:** (1) Nutzerentscheidung Sichtbarkeits-Restrisiko (E124) → M2.14b2e5 (zwei korpusneutrale Probe-Regeln aus `.local/reviews/M2.14b2e4-review-2.out`) mit Codex; (2) M2.15b3 (F19); (3) F30 + F28 (Pflicht vor M2.10); (4) M2.10 Live-Import Testliste durch Manager (E23); (5) Firefox-Sichtprüfung UI; (6) Codex-Gesamtreview (Schwerpunkte Abschlussbericht Abschnitt 12).
-- **Backlog:** PLAN F1–F30 (vor M2.10 Pflicht: F28, F30; vor RAG: F24, F27).
-- **Migrationen:** 0001–0009 auf develop.
-- **Push:** develop darf der Manager nach geprüften Merges pushen (E117); main nur mit Nutzerfreigabe; Feature-Branches nur bei Bedarf, beim Aufräumen remote löschen (E118). Remote: nur develop, main, Tags v0.1, v0.2.0-alpha.1.
-- **SEC:** Adresse nur in `.env` (E32/E39); nie in Git/Berichten/Logs.
-- Offene Worktrees: geparkte Pakete unter `.local/worktrees/` und `.local/worktrees/main`; erledigte Paket-Worktrees können nach Nutzerzustimmung entfernt werden (BEREINIGUNG).
-- Lokal (nicht in Git): `.env`, `.venv` (Python 3.13, Streamlit-Extra `ui`), Berichte `.local/berichte/`, Agentenberichte `.local/reviews/`, Aufträge `.local/prompts/`, Sicherungen `.local/sicherung/`.
+## Aktueller Stand (12.12.2026, Regelbetrieb E19 nach Freigabe E127–E131)
+- **Startfreigabe erteilt (E127):** Codex implementiert und reviewt, höchstens eine Codex-Session, keine Claude-Subagenten; Modellwahl Luna/Terra/Sol × low/medium/high (Startmatrix in 14). Kein Sonderreset ohne Freigabe; bei Limit Stand sichern, Wiederaufnahme hier notieren.
+- **Bestandsaufnahme 12.12.:** Bericht `.local/berichte/bestandsaufnahme-planung-20261212.html`; volle Suite 538f56b 2058 grün, Leak-Scan ohne Fund (`.local/verify-538f56b-20261212`). Keine Produktivdatenbank (nur `var/spikes`); Ingest-Dienste SEC/Kurse existieren, sind aber nicht angebunden → M2.20.
+- **Entscheidungen:** E128 öffentliches Repo (Messwerte, Session-IDs nur `.local/metriken`, `.local/reviews`), E129 Workflow-Übernahmen (Vorlagen ergänzt), E130 Belegsichtbarkeit Option A mit Rückfall B, E131 Plan/Roadmap, E6-Werkzeug nach drei Paketen, E7 Worktree-Bereinigung.
+- **W1.1 erledigt:** `codex-run.sh` (gpt-6.2-sol Standard, Modell/Effort ausdrücklich, Resume mit Ursprungskonfiguration, `.local/metriken/codex-laeufe.tsv`).
+- **Nächste Schritte:** M2.14b2e5 → M2.15c (F30) → M2.14b3 (F28b) → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 (UI-Abnahme) → GR4 → M2.24 (Abschluss; main nur mit Freigabe).
+- **develop:** Code-Stand wie 538f56b; main = v0.2.0-alpha.1 + öffentliche Projektvorstellung (E126).
+- **Geparkt (bleiben erhalten):** M2.14b2e–e4 (Vorarbeit für v0.6), M2.14b2a, M2.14b2c, M2.18 – jeweils mit Sicherungstag.
+- **Migrationen:** 0001–0009 auf develop; 0010 geplant (M2.14b3).
+- **Push:** develop durch Manager nach geprüften Merges (E117); main nur mit Nutzerfreigabe.
+- **SEC:** Adresse nur in `.env` (E32/E39); nie in Git/Berichten/Logs. Ollama-PC derzeit nicht erreichbar (für v0.2 nicht nötig).
+- Lokal (nicht in Git): `.env`, `.venv`, `.local/{berichte,reviews,prompts,metriken,werkzeuge,worktrees,verify-*}`.
 
 ## Protokoll
+- 2026-12-12 Bestandsaufnahme und Planung (Bericht lokal); Nutzerfreigabe E0–E7 → E127–E131 eingetragen, W1.1 (codex-run.sh, Hook-Tests 47 grün), 14/CLAUDE.md/Vorlagen/PLAN aktualisiert.
 - 2026-12-07 20:25–22:xx Ausnahmefenster E68 (Claude-Subagenten statt Codex): M2.7 Review FREIGABE → Merge (E69, Nachtrag M2.16); M2.13 Impl./Review FREIGABE → Merge (E70); M2.16 (E71); M2.17 (E72); M2.14 geteilt, M2.14a (E73); M2.9 (E74); M2.14b1 (E75); M2.18 2× KEINE FREIGABE → geparkt (E76). Zwischenbericht 5, danach PAUSE.
 - 2026-12-06 17:20 Nutzerantwort Bericht 4 umgesetzt (E61–E66): PLAN/08/06/09/11/README/CHANGELOG/STATUS aktualisiert, Referenzrepo gesichtet (15), M2.7 gesichert (Tag, volle Suite), Übergabebericht. Danach PAUSE bis Startfreigabe.
 - 2026-12-06 03:25 M2.7 Codex am Nutzungslimit abgebrochen (bis 10.12.); Stand gesichert, 651 grün; E60. Bericht 4 erstellt, danach Pause.

@@ -5,6 +5,11 @@ Korrektur neue Fehler bringt; danach die übrigen Punkte.
 Prüfe vorrangig: (1) <realistisches Fehlerbild 1> (2) <…> (3) <…> (4) keine Regression in <Nachbarbereich>.
 Prüfe immer: TDD-Nachweis (Test-Commits vor Implementierung, Erwartungswerte unabhängig), keine abgeschwächten Tests, fehlend ≠ 0,
 keine erfundenen Daten, Quellen-/Zeitmetadaten, keine Logik/DB/Ollama im UI, kein Netzwerk in normalen Tests.
-Je Befund: Einstufung realistisch/selten + Folge. Nur realistische, schwere Befunde blockieren; Randfälle als Restrisiko.
+[K-Pakete, E129:] Eigenen unabhängigen Referenz-/Orakelprüfer schreiben (nur temporär, außerhalb des Repos bzw. im Testtemp)
+und gegen die Implementierung laufen lassen; gezielte Mutationsstichprobe an einer Kopie (nie im Worktree), Ergebnis in Zahlen.
+Fallstricke früherer Schnitte: <Liste>; Nicht-Ziele (nicht bemängeln): <Liste>.
+Je Befund: Eintrittswahrscheinlichkeit (realistisch/selten/konstruiert) + Folge. Blockierend: realistischer Eintritt ODER schwere
+Folge für Finanzzahlen, Datenintegrität, Sicherheit, Stichtagstreue/Reproduzierbarkeit (auch wenn selten), sowie jede selbst
+eingeführte Regression oder fehlender Test zu einem Abnahmekriterium. Übrige Punkte als Restrisiko/Backlog mit Begründung.
 Tests (<Shell>): `<TEMP setzen>` (KEIN --basetemp); neue/geänderte Nicht-Browser-Tests, <Vertragstests>. Keine Browsertests.
 Ausgabe ≤ 12 Zeilen: Urteil (FREIGABE / KEINE FREIGABE), Befunde Datei:Zeile + Schwere, Testzahlen.

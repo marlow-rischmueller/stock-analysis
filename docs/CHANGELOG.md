@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 2026-12-12 – Rückkehr zum Regelbetrieb (Organisation, Werkzeug)
+- Bestandsaufnahme und genehmigter Plan bis v0.2 / Roadmap bis v1.0 (E127–E131). Regelbetrieb E19 mit Codex, dynamische Modellwahl Luna/Terra/Sol × low/medium/high.
+- `tools/workflow/codex-run.sh`: aktuelles Standardmodell, Modell und Effort immer ausdrücklich, Resume behält die Ursprungskonfiguration, lokale Lauftabelle (nicht getrackt). Auftragsvorlagen mit Abnahme, Fallstricken, Abbruch, Orakel-/Mutationsprüfung und Befundgewichtung.
+- Öffentliches Repository: interne Messdaten nur noch lokal (E128).
+
 ## 2026-12-10 – Öffentliche Projektvorstellung (nur Dokumentation)
 - README neu (Englisch), `LICENSE`, `THIRD_PARTY_NOTICES.md` und Datenfluss-Diagramm auf `main`, zurückgeführt nach `develop` (E126). Keine Codeänderung, kein neuer Tag.
 
