@@ -28,11 +28,20 @@ OTHER = "0000099999"
 AGENT_PREFIX = "0001193125"
 EVENT = date(2026, 7, 1)
 EXCERPT = "became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)"
+DOCUMENT_MARKER = "each EMC share was exchanged one-for-one."
+EXPECTED_MANUAL_EVIDENCE = (
+    "Nachfolge 8-K12B 0001193125-26-291990 vom 2026-07-01; "
+    "Manuell bestätigt: Nutzer prüfte 10-Q Note 1 manuell"
+)
 EXPECTED_EVIDENCE = (
     "Nachfolge 8-K12B 0001193125-26-291990 vom 2026-07-01; Manuell bestätigt: Manuell geprüft; "
     "ungeprüftes Zitat (Sichtbarkeit ungeprüft), Accession 0002115436-26-000020, "
     "SHA-256 8b544925935b3d697b2835221b207a2d134933dc18168ba8c1e5c8626e93bfce: "
     "„became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)“"
+)
+EXPECTED_PREDECESSOR_SUFFIX = (
+    "; Beginn 2001-03-01 = frühester belegter Filing-Tag (8-K 0000034088-01-000002) "
+    "in Vorgänger-submissions (belegte Untergrenze, kein tatsächlicher Beginn)"
 )
 
 
@@ -258,6 +267,102 @@ def confirm(repository, **changes):
     return confirm_succession(candidate(), repository, **(values | changes))
 
 
+def confirm_company(repository, **changes):
+    values = dict(
+        kind="successor_company",
+        issuer_id="holdings",
+        predecessor_issuer_id="emc",
+        link_kind="reorganization",
+    )
+    return confirm(repository, **(values | changes))
+
+
+@pytest.fixture(
+    params=[
+        pytest.param((confirm, "xom", "xom"), id="cik_change"),
+        pytest.param((confirm_company, "emc", "holdings"), id="successor_company"),
+    ]
+)
+def succession_path(request):
+    return request.param
+
+
+@pytest.fixture(params=[pytest.param(True, id="document"), pytest.param(False, id="no_document")])
+def with_document(request):
+    return request.param
+
+
+def test_confirmation_links_have_complete_manual_evidence(
+    repository, succession_path, with_document
+):
+    confirm_path, predecessor_id, successor_id = succession_path
+    doc = document() if with_document else None
+    note = "Manuell geprüft" if with_document else "Nutzer prüfte 10-Q Note 1 manuell"
+    evidence = EXPECTED_EVIDENCE if with_document else EXPECTED_MANUAL_EVIDENCE
+    expected_predecessor = IssuerCikLink(
+        issuer_id=predecessor_id,
+        cik=PRED,
+        valid_from=date(2001, 3, 1),
+        valid_to=EVENT,
+        origin="manual_confirmed",
+        evidence=evidence + EXPECTED_PREDECESSOR_SUFFIX,
+    )
+    expected_successor = IssuerCikLink(
+        issuer_id=successor_id,
+        cik=SUCC,
+        valid_from=EVENT,
+        valid_to=None,
+        origin="manual_confirmed",
+        evidence=evidence,
+    )
+    expected_company_links = ()
+    if predecessor_id != successor_id:
+        expected_company_links = (
+            CompanyLink(
+                predecessor_id=predecessor_id,
+                successor_id=successor_id,
+                reason=evidence,
+                origin="manual_confirmed",
+                kind="reorganization",
+                effective_on=EVENT,
+            ),
+        )
+    expected = (expected_predecessor, expected_successor, *expected_company_links)
+    if doc is not None:
+        assert DOCUMENT_MARKER in doc.document_text
+        assert DOCUMENT_MARKER not in doc.excerpt
+    confirmed = confirm_path(repository, document=doc, note=note)
+    if doc is not None:
+        for link in confirmed:
+            proof = link.reason if isinstance(link, CompanyLink) else link.evidence
+            assert DOCUMENT_MARKER not in proof
+    assert confirmed == expected
+    assert repository.issuer_cik_links_for_cik(PRED) == (expected_predecessor,)
+    assert repository.issuer_cik_links_for_cik(SUCC) == (expected_successor,)
+    assert repository.company_links(successor_id) == expected_company_links
+    assert repository.company_links(predecessor_id) == expected_company_links
+    assert confirm_path(repository, document=doc, note=note) == expected
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        pytest.param(None, id="none"),
+        pytest.param("", id="empty"),
+        pytest.param("  \t ", id="spaces_and_tab"),
+        pytest.param("\n", id="newline"),
+    ],
+)
+def test_confirmation_requires_nonempty_note(repository, succession_path, with_document, note):
+    confirm_path, predecessor_id, successor_id = succession_path
+    with pytest.raises(ValueError, match="Notiz"):
+        confirm_path(repository, document=document() if with_document else None, note=note)
+    assert repository.issuer_cik_links_for_cik(PRED) == ()
+    assert repository.issuer_cik_links_for_cik(SUCC) == ()
+    assert repository.company_links(predecessor_id) == ()
+    assert repository.company_links(successor_id) == ()
+
+
 def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
     confirm(repository)
     links = repository.issuer_cik_links("xom")
@@ -285,15 +390,6 @@ def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
         (0, PRED, "start"),
         (1, SUCC, "no_continuity"),
     ]
-
-
-def test_document_marker_outside_excerpt_is_not_saved(repository):
-    marker = "UNIQUE_RAW_DOCUMENT_MARKER_94721"
-    doc = document(document_text=f"<p>{EXCERPT}</p><p>{marker}</p>")
-    confirm(repository, document=doc)
-    for link in repository.issuer_cik_links("xom"):
-        assert marker not in link.evidence
-        assert doc.document_text not in link.evidence
 
 
 def test_confirm_with_continuity_criteria_one_series(repository):
@@ -335,23 +431,6 @@ def test_foreign_accession_is_error(repository):
 def test_too_short_excerpt_is_error(repository):
     with pytest.raises(ValueError, match="Auszug"):
         confirm(repository, document=document(excerpt="Rule 12g-3(a)"))
-
-
-def test_manual_confirmation_requires_note(repository):
-    with pytest.raises(ValueError, match="Notiz"):
-        confirm(repository, document=None, note=None)
-    assert repository.issuer_cik_links("xom") == ()
-    confirm(repository, document=None, note="Nutzer prüfte 10-Q Note 1 manuell")
-    links = repository.issuer_cik_links("xom")
-    assert {link.origin for link in links} == {"manual_confirmed"}
-    assert all("Nutzer prüfte 10-Q Note 1 manuell" in link.evidence for link in links)
-
-
-@pytest.mark.parametrize("note", [None, "", "  \t "])
-def test_document_confirmation_requires_nonempty_note(repository, note):
-    with pytest.raises(ValueError, match="Notiz"):
-        confirm(repository, note=note)
-    assert repository.issuer_cik_links("xom") == ()
 
 
 def test_overlap_with_existing_link_is_error_without_writing(repository):
@@ -595,7 +674,7 @@ def test_second_succession_event_does_not_repropose_already_ended_predecessor():
 
 def test_markup_excerpt_is_no_evidence(repository):
     markup = '<span style="font-weight:bold">1. Basis of Financial Statement'
-    with pytest.raises(ValueError, match="Auszug"):
+    with pytest.raises(ValueError, match="^Auszug muss reinen Text ohne Markup enthalten$"):
         confirm(repository, document=document(excerpt=markup))
     assert repository.issuer_cik_links("xom") == ()
 
@@ -823,16 +902,6 @@ def test_old_quarterly_report_outside_annual_window_does_not_make_series_quarter
     rows = [("0000034088-23-000001", "10-Q", "2023-11-01", "2023-09-30"), *ANNUAL_ONLY]
     result = derive_succession_candidates([successor()], predecessors=[pred_submissions(rows)])
     assert result.candidates[0].predecessor_cik == PRED
-
-
-def confirm_company(repository, **changes):
-    values = dict(
-        kind="successor_company",
-        issuer_id="holdings",
-        predecessor_issuer_id="emc",
-        link_kind="reorganization",
-    )
-    return confirm(repository, **(values | changes))
 
 
 def test_successor_company_link_carries_kind_and_effective_on_roundtrip(repository):
