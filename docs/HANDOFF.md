@@ -95,9 +95,9 @@ Protokoll unten höchstens ~7 Tage; Älteres nach `docs/archiv/HANDOFF-<von>-bis
 - **Bestandsaufnahme 12.12.:** Bericht `.local/berichte/bestandsaufnahme-planung-20261212.html`; volle Suite 538f56b 2058 grün, Leak-Scan ohne Fund (`.local/verify-538f56b-20261212`). Keine Produktivdatenbank (nur `var/spikes`); Ingest-Dienste SEC/Kurse existieren, sind aber nicht angebunden → M2.20.
 - **Entscheidungen:** E128 öffentliches Repo (Messwerte, Session-IDs nur `.local/metriken`, `.local/reviews`), E129 Workflow-Übernahmen (Vorlagen ergänzt), E130 Belegsichtbarkeit Option A mit Rückfall B, E131 Plan/Roadmap, E6-Werkzeug nach drei Paketen, E7 Worktree-Bereinigung.
 - **W1.1 erledigt:** `codex-run.sh` (gpt-6.2-sol Standard, Modell/Effort ausdrücklich, Resume mit Ursprungskonfiguration, `.local/metriken/codex-laeufe.tsv`).
-- **Läuft:** M2.14b2e8 (Option-B-Tests Stichtag, Codex gpt-6.2-sol/medium, Worktree `.local/worktrees/M2.14b2e8`). Geparkt: M2.14b2e5/e6/e7, M2.15c, M2.15d (Tags `…-nach-review-2`). **Wartet auf Nutzer: E137** (Weg für F30). E136: Merge Option B nach unabhängiger Freigabe inkl. e8.
+- **Läuft:** M2.14b2e8 Nachbesserung fix-1 (Resume Sol high; Review 1 des Option-B-Gesamtstands: Code erfüllt E132, 4 Testlücken). Danach Review 2 (letzte Runde). Geparkt: M2.14b2e5/e6/e7, M2.15c, M2.15d. **E137 entschieden (Nutzer, Option B) → E138:** M2.15e Mehrklassen-Sperre v0.2; Aktienbasis-Modell M3.0 Pflicht vor je-Aktie-Kennzahlen.
 - **E7 erledigt:** 24 Worktrees gemergter Pakete entfernt (ohne Zwang; Branches/Tags unverändert, Artefaktdateien aus tmp/ gesichert in `.local/sicherung/worktree-tmp-20261212`); Restordner `.local/worktrees/M2.7` (gesperrter pytest-Ordner) → F11.
-- **Nächste Schritte:** M2.14b2e8 → Merge Option B (E136) → M2.14b3 (F28b) → F30 nach E137 → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 → GR4 → M2.24.
+- **Nächste Schritte:** M2.14b2e8 Review 2 → Merge Option B (E136) → M2.14b3 (F28b) → M2.15e (E138) → GR1 → GR2 → M2.20 → M2.21 → GR3 → M2.10 → M2.22 → M2.23 → GR4 → M2.24; v0.3 beginnt mit M3.0.
 - **develop:** Code-Stand wie 538f56b; main = v0.2.0-alpha.1 + öffentliche Projektvorstellung (E126).
 - **Geparkt (bleiben erhalten):** M2.14b2e–e4 (Vorarbeit für v0.6), M2.14b2a, M2.14b2c, M2.18 – jeweils mit Sicherungstag.
 - **Migrationen:** 0001–0009 auf develop; 0010 geplant (M2.14b3).
