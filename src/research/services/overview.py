@@ -59,9 +59,11 @@ def _cutoff(as_of: date | datetime) -> datetime:
     return datetime.combine(as_of, time.max, tzinfo=UTC)
 
 
-def find_security(repository: Repository, security_id: str) -> Security:
-    for company in repository.companies():
-        for security in repository.securities(company.id):
+def find_security(
+    repository: Repository, security_id: str, *, as_of: datetime | None = None
+) -> Security:
+    for company in repository.companies(as_of=as_of):
+        for security in repository.securities(company.id, as_of=as_of):
             if security.id == security_id:
                 return security
     raise SecurityNotFound("Security not found")
@@ -79,7 +81,9 @@ def security_prices(
     """Price bars of one basis as known at ``as_of``; optional inclusive trading-day range."""
     if start is not None and end is not None and start > end:
         raise ValueError("Start after end")
-    bars = repository.prices_as_of(security_id, _cutoff(as_of), basis=PriceBasis(basis))
+    cutoff = _cutoff(as_of)
+    find_security(repository, security_id, as_of=cutoff)
+    bars = repository.prices_as_of(security_id, cutoff, basis=PriceBasis(basis))
     return tuple(
         b
         for b in bars
@@ -168,7 +172,7 @@ def _facts_by_cik(
 ) -> dict[str | int, tuple[FinancialFact, ...]]:
     """Facts per CIK: stored under a Company with this CIK or under ``sec:<cik>`` (SEC
     ingest without Company row). Facts of one CIK under two ids are a conflict."""
-    companies = repository.companies()
+    companies = repository.companies(as_of=cutoff)
     result: dict[str | int, tuple[FinancialFact, ...]] = {}
     for cik in ciks:
         ids = _unique([*(c.id for c in companies if c.cik == cik), f"sec:{cik}"])
@@ -192,7 +196,7 @@ def company_overview(
 ) -> CompanyOverview:
     """Data basis and data quality of ``company_id`` as known at ``as_of`` (README)."""
     cutoff = _cutoff(as_of)
-    if all(c.id != company_id for c in repository.companies()):
+    if all(c.id != company_id for c in repository.companies(as_of=cutoff)):
         raise CompanyNotFound("Company not found")
 
     family, sections, links, continuity, recorded = _identity(repository, company_id, cutoff)
@@ -252,7 +256,7 @@ def company_overview(
         # No CIK section known at as_of: company master data as in the M2.6 report pipeline.
         facts = repository.facts_as_of(company_id, cutoff)
 
-    securities = repository.securities(company_id)
+    securities = repository.securities(company_id, as_of=cutoff)
     security_note: Literal["no_security", "multiple_securities"] | None = None
     if security_id is not None:
         if all(s.id != security_id for s in securities):

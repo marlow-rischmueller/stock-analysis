@@ -305,7 +305,7 @@ def test_capture_time_is_inclusive_at_the_exact_instant(xom):
 
 
 def test_legacy_identity_rows_flag_lookback_risk(writer):
-    repo = DuckDBRepository(writer, clock=Clock(T_EVIDENCE))
+    repo = DuckDBRepository(writer, clock=Clock(T_CHANGE))
     repo.write_batch([XOM, *old_facts(), *new_facts()])
     with writer._cursor() as db:  # rows stored before migration 0009: recorded_at NULL
         db.execute(
@@ -336,9 +336,9 @@ def test_legacy_identity_rows_flag_lookback_risk(writer):
 
 def test_versions_and_byte_identical_repetition(xom, writer):
     first = company_overview(xom, "xom", AFTER)
-    assert SERVICE_VERSION == "1.0.0"
+    assert SERVICE_VERSION == "1.0.1"
     assert first.versions.model_dump() == {
-        "service": "1.0.0",
+        "service": "1.0.1",
         "normalization": "1.1.0",
         "quality": "1.5.0",
         "history": "1.1.0",
@@ -379,13 +379,13 @@ def test_single_security_prices_at_as_of_unadjusted_by_default(xom):
 
 def test_several_securities_need_an_explicit_choice(xom):
     xom.put(Security(id="xom-pref", company_id="xom", share_class="pref", trading_currency="USD"))
-    result = company_overview(xom, "xom", BEFORE)
+    result = company_overview(xom, "xom", AFTER)
     assert (result.security_id, result.security_note) == (None, "multiple_securities")
     assert result.price_count == 0 and result.action_count == 0
-    chosen = company_overview(xom, "xom", BEFORE, security_id="xom-pref")
+    chosen = company_overview(xom, "xom", AFTER, security_id="xom-pref")
     assert (chosen.security_id, chosen.price_count) == ("xom-pref", 0)
     with pytest.raises(SecurityNotFound):
-        company_overview(xom, "xom", BEFORE, security_id="other-common")
+        company_overview(xom, "xom", AFTER, security_id="other-common")
 
 
 def test_security_prices_filter_basis_as_of_and_day_range(xom):

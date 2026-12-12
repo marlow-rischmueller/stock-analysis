@@ -209,7 +209,7 @@ def schema(client):
 
 def test_info_version_and_exact_operations(client):
     doc = schema(client)
-    assert doc["info"]["version"] == "1.1.0"
+    assert doc["info"]["version"] == "1.1.1"
     got = {(path, method) for path, item in doc["paths"].items() for method in item}
     assert got == EXPECTED_OPERATIONS
 

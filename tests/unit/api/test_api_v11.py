@@ -171,7 +171,7 @@ def client(setup):
 def test_securities_of_company(client):
     response = client.get(f"{P}/companies/xom/securities")
     assert response.status_code == 200
-    assert response.headers["X-API-Contract-Version"] == "1.1.0"
+    assert response.headers["X-API-Contract-Version"] == "1.1.1"
     assert response.json() == {
         "company_id": "xom",
         "items": [
@@ -298,7 +298,7 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     assert body["company_id"] == "xom"
     assert datetime.fromisoformat(body["as_of"]) == datetime(2026, 9, 30, 23, 59, 59, tzinfo=UTC)
     assert body["versions"] == {
-        "service": "1.0.0",
+        "service": "1.0.1",
         "normalization": "1.1.0",
         "quality": "1.5.0",
         "history": "1.1.0",
@@ -388,9 +388,11 @@ def test_quality_shows_lookback_risk_of_legacy_rows(setup):
         ("9999-12-31T23:59:59Z", 422),  # more than two days after the clock
         ("2026-12-10T09:30:00.000001Z", 422),
         ("2026-12-10T09:30:00Z", 200),
-        ("0001-01-01T00:00:00Z", 200),
+        ("0001-01-01T00:00:00Z", 404),  # valid cutoff, before the company was recorded
     ],
 )
 def test_quality_as_of_range(client, as_of, status):
     response = client.get(f"{P}/companies/empty/quality", params={"as_of": as_of})
     assert response.status_code == status
+    if status == 404:
+        assert response.json()["error"]["code"] == "company_not_found"

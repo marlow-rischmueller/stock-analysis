@@ -1,4 +1,4 @@
-# research.services – Lesedienst Datenbasis (M2.19, `SERVICE_VERSION` 1.0.0)
+# research.services – Lesedienst Datenbasis (`SERVICE_VERSION` 1.0.1)
 
 Reine Orchestrierung vorhandener Module, keine neue Fachlogik oder Formel, kein Netz, kein
 Schreiben in die DB. Grundlage für API (`/companies/{id}/quality`) und spätere UI/M2.10.
@@ -13,6 +13,8 @@ overview = company_overview(repository, "xom", date(2026, 9, 30))
 
 1. **Stichtag:** Datum = ganzer UTC-Tag (`23:59:59.999999`), Zeitpunkt muss zonenbehaftet sein
    (gleiche Konvention wie Normalisierung/Historie). Effektives `as_of` steht im Ergebnis.
+   Die Firma muss bis einschließlich zum Stichtag erfasst sein, sonst `CompanyNotFound`.
+   Stammdaten mit unbekannter Erfassungszeit sind bei Stichtagsabfragen ausgeblendet.
 2. **Identität (nur zum Stichtag bekannte Einträge):** `CompanyLink` des Emittenten und
    transitiv seiner Vorgänger, `IssuerCikLink` dieser Familie und der direkten Nachfolger
    (Kontext für Aufspaltung/Erbe in `history_segments`), `HistoryContinuity` der Familie.
@@ -24,7 +26,8 @@ overview = company_overview(repository, "xom", date(2026, 9, 30))
    erfassten Einträgen, `tests/unit/services/test_overview_oracle.py`). Gelesen wird ohne
    `as_of`, gefiltert über `identity_recorded_at`, weil die `as_of`-Leser Altzeilen ausblenden.
 3. **Fakten je CIK** (`facts_as_of` zum Stichtag): gespeichert unter einer `Company` mit dieser
-   CIK oder unter `sec:<cik>` (SEC-Import ohne Company-Zeile). Fakten einer CIK unter zwei
+   CIK, die bis zum Stichtag erfasst wurde, oder unter `sec:<cik>` (SEC-Import ohne
+   Company-Zeile). Fakten einer CIK unter zwei
    IDs → `IdentityConflict` (wie `build_series`, keine stille Auswahl). Nur CIKs der Familie.
 4. **Reihen und Qualität:** `build_series` → aktuelle (jüngste) Reihe (E102) → `normalize` →
    `schedule_assessment` (Einreichungsplan, Grund bei „nicht bewertbar“ in `schedule_note`) →
@@ -39,10 +42,9 @@ overview = company_overview(repository, "xom", date(2026, 9, 30))
    `SecurityNotFound`); sonst das einzige Wertpapier; bei mehreren oder keinem keines
    (`security_note` = `multiple_securities`/`no_security`, keine Kurse, Splits erklären keinen
    Aktienzahlsprung). Kein geratenes „Hauptwertpapier“.
-   **Bekannte Grenze:** `Security` hat keine Erfassungszeit (Schema). Die Wertpapierwahl ist
-   daher nicht stichtagsfest: Ein später angelegtes zweites Wertpapier ändert rückwirkend
-   `single` → `multiple_securities` (dann keine Kurse). Kurse und Kapitalmaßnahmen selbst sind
-   über `retrieved_at` stichtagsfest. Behebung nur mit Migration (eigenes Paket).
+   Seit 1.0.1 (M2.14b3) stehen für die Auswahl bis einschließlich zum Stichtag
+   erfasste Wertpapiere zur Verfügung. Für Kurse und Kapitalmaßnahmen gilt weiterhin
+   der Abrufzeitpunkt `retrieved_at`.
 7. **Kursbasis** Standard `unadjusted` (konfigurierbar): Die M2.5-Plausibilität nimmt Sprünge an
    Split-Tagen aus und ist damit für unbereinigte Kurse ausgelegt; Yahoo speichert
    `unadjusted` und `split_and_dividend_adjusted` (Basis nie gemischt).
@@ -54,5 +56,8 @@ Deterministisch: gleicher DB-Stand und Stichtag → byteidentisches `model_dump_
 SIC-Code liegt nicht in der DB → Normalisierung ohne Sektorprofil (offen).
 
 `security_prices(repository, security_id, as_of, *, basis, start=None, end=None)`: Kurse einer
-Basis zum Stichtag (`prices_as_of`), optional Handelstage `[start, end]` inklusiv;
-`find_security` sucht über alle Firmen (`SecurityNotFound`).
+Basis zum Stichtag (`prices_as_of`), optional Handelstage `[start, end]` inklusiv.
+`find_security(repository, security_id, as_of=...)` verlangt, dass Firma und
+Wertpapier zum Stichtag sichtbar sind. Fehlt eines davon, meldet auch
+`security_prices` einen `SecurityNotFound`. Ohne Stichtag durchsucht
+`find_security` den gesamten Bestand.

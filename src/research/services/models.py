@@ -9,7 +9,7 @@ from research.domain import PriceBasis
 from research.domain.models import UtcTimestamp
 from research.quality import QualityResult
 
-SERVICE_VERSION: Final = "1.0.0"
+SERVICE_VERSION: Final = "1.0.1"
 type IdentityKind = Literal["issuer_cik_link", "company_link", "history_continuity"]
 
 
@@ -58,7 +58,7 @@ class CompanyOverview(ServiceModel):
     entries without capture time were used (approximation, F21/F25).
     """
 
-    service_version: Literal["1.0.0"] = SERVICE_VERSION
+    service_version: Literal["1.0.1"] = SERVICE_VERSION
     company_id: str
     as_of: UtcTimestamp
     versions: Versions

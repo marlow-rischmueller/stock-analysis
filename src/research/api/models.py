@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-API_CONTRACT_VERSION = "1.1.0"
+API_CONTRACT_VERSION = "1.1.1"
 
 
 class Response(BaseModel):

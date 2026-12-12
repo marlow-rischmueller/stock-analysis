@@ -21,7 +21,7 @@ URL = "https://investor.example.com/rss"
 @pytest.fixture
 def real_client(tmp_path):
     with WriterService(tmp_path / "api.duckdb") as writer:
-        repository = DuckDBRepository(writer)
+        repository = DuckDBRepository(writer, clock=lambda: datetime(2025, 1, 1, tzinfo=UTC))
         repository.write_batch(
             [
                 make_company(),

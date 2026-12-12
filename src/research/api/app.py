@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from importlib import metadata
 from typing import Annotated, Protocol
@@ -35,7 +35,6 @@ from research.services import (
     IdentityConflict,
     SecurityNotFound,
     company_overview,
-    find_security,
     security_prices,
 )
 from research.storage import Repository
@@ -423,8 +422,8 @@ def _as_of(services: Services, value: datetime | None) -> datetime:
 def _router(services: Services) -> APIRouter:
     router = APIRouter(prefix=PREFIX, responses={422: {"model": ErrorResponse}})
 
-    def known(company_id: str) -> None:
-        if all(c.id != company_id for c in services.repository.companies()):
+    def known(company_id: str, *, as_of: datetime | None = None) -> None:
+        if all(c.id != company_id for c in services.repository.companies(as_of=as_of)):
             raise CompanyNotFound
 
     @router.get("/health")
@@ -452,9 +451,9 @@ def _router(services: Services) -> APIRouter:
         concept: str | None = None,
         as_of: AwareDatetime | None = None,
     ) -> FactsResponse:
-        known(company_id)
         # No revision history in the contract: always the point-in-time view (default: now, UTC).
         chosen = _as_of(services, as_of)
+        known(company_id, as_of=chosen)
         rows = services.repository.facts_as_of(
             company_id, chosen, None if concept is None else [concept]
         )
@@ -467,10 +466,10 @@ def _router(services: Services) -> APIRouter:
         mode: IrQueryMode = IrQueryMode.AS_KNOWN_AT,
         include_unverified: bool = False,
     ) -> IrSourcesResponse:
-        known(company_id)
         if day == date.max:  # E91: the day ends at the following day 00:00 UTC
             raise InvalidParameter
         chosen = day or _utc_now(services).date()
+        known(company_id, as_of=datetime.combine(chosen, time.max, tzinfo=UTC))
         items = services.ir.active_sources(
             company_id, chosen, include_unverified=include_unverified, mode=mode
         )
@@ -491,7 +490,6 @@ def _router(services: Services) -> APIRouter:
 
     @router.get("/companies/{company_id}/quality", responses={404: {"model": ErrorResponse}})
     def quality(company_id: str, as_of: AwareDatetime | None = None) -> QualityResponse:
-        known(company_id)
         overview = company_overview(services.repository, company_id, _as_of(services, as_of))
         return _quality(overview)
 
@@ -506,7 +504,6 @@ def _router(services: Services) -> APIRouter:
         if from_day is not None and to_day is not None and from_day > to_day:
             raise InvalidParameter
         chosen = _as_of(services, as_of)
-        find_security(services.repository, security_id)
         bars = security_prices(
             services.repository, security_id, chosen, basis=basis, start=from_day, end=to_day
         )

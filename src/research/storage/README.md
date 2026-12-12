@@ -186,6 +186,23 @@ gespeichertem Eintrag die Erfassungszeit bzw. `None` (Altbestand); nicht gespeic
 Einträge fehlen. Diese Abbildung ist für `research.history.build_series(recorded_at=...)`
 gedacht, das Altbestand mit der dokumentierten Näherung nutzt und kennzeichnet.
 
+## Erfassungszeitpunkt der Stammdaten (M2.14b3, Migration 0010, F28b)
+
+`0010_company_security_recorded_at.sql` ergänzt `company` und `security` um
+`recorded_at TIMESTAMPTZ`. Altzeilen behalten NULL (Erfassungszeit unbekannt).
+`put(model)` und `write_batch(models)` übernehmen bei neuen Stammdatenzeilen
+den Zeitpunkt der injizierten Uhr. Alle neuen Stammdaten- und Identitätszeilen
+eines Batches teilen sich eine Transaktion und eine Erfassungszeit (E76).
+
+Identische Wiederholungen lassen die erste Erfassungszeit einschließlich NULL
+bestehen. Abweichende Daten zum gleichen Primärschlüssel, etwa ein neuer
+Firmenname, lösen `StorageError` und einen Rollback der Transaktion aus. Damit
+bleibt die zum früheren Stichtag gelesene Fassung erhalten.
+
+`companies(as_of=...)` und `securities(company_id, as_of=...)` verwenden
+einen zonenbehafteten Stichtag und zeigen nur Zeilen mit `recorded_at <= as_of`.
+Ohne Stichtag bleiben auch Altzeilen sichtbar.
+
 ## IR-Registry (M2.9, Migration 0006)
 
 Additive Migration `0006_ir_registry.sql` legt `ir_source_event` (nur Einfügungen,

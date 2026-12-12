@@ -90,7 +90,7 @@ class FakeRepository:
         self._facts = tuple(facts)
         self.as_of_calls = []
 
-    def companies(self):
+    def companies(self, *, as_of=None):
         return self._companies
 
     def facts(self, company_id):
