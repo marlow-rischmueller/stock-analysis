@@ -247,21 +247,26 @@ def confirm(repository, **changes):
         successor=[successor()],
         predecessors=predecessor(),
         document=document(),
+        note="Manuell geprüft",
     )
     return confirm_succession(candidate(), repository, **(values | changes))
 
 
-def test_confirm_cik_change_with_valid_excerpt_is_official_filing(repository):
+def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
     confirm(repository)
     links = repository.issuer_cik_links("xom")
     assert [(link.cik, link.valid_from, link.valid_to, link.origin) for link in links] == [
-        (PRED, date(2001, 3, 1), EVENT, "official_filing"),
-        (SUCC, EVENT, None, "official_filing"),
+        (PRED, date(2001, 3, 1), EVENT, "manual_confirmed"),
+        (SUCC, EVENT, None, "manual_confirmed"),
     ]
     old, new = links
     assert "0001193125-26-291990" in new.evidence
     assert "0002115436-26-000020" in new.evidence
     assert "12g-3(a)" in new.evidence
+    assert EXCERPT in new.evidence
+    assert "ungeprüftes Zitat (Sichtbarkeit ungeprüft)" in new.evidence
+    assert "Manuell geprüft" in new.evidence
+    assert "8b544925935b3d697b2835221b207a2d134933dc18168ba8c1e5c8626e93bfce" in new.evidence
     assert "2001-03-01" in old.evidence and "Untergrenze" in old.evidence
     assert cik_at(links, "xom", date(2026, 6, 30)) == PRED
     assert cik_at(links, "xom", EVENT) == SUCC
@@ -318,12 +323,19 @@ def test_too_short_excerpt_is_error(repository):
 
 def test_manual_confirmation_requires_note(repository):
     with pytest.raises(ValueError, match="Notiz"):
-        confirm(repository, document=None)
+        confirm(repository, document=None, note=None)
     assert repository.issuer_cik_links("xom") == ()
     confirm(repository, document=None, note="Nutzer prüfte 10-Q Note 1 manuell")
     links = repository.issuer_cik_links("xom")
     assert {link.origin for link in links} == {"manual_confirmed"}
     assert all("Nutzer prüfte 10-Q Note 1 manuell" in link.evidence for link in links)
+
+
+@pytest.mark.parametrize("note", [None, "", "  \t "])
+def test_document_confirmation_requires_nonempty_note(repository, note):
+    with pytest.raises(ValueError, match="Notiz"):
+        confirm(repository, note=note)
+    assert repository.issuer_cik_links("xom") == ()
 
 
 def test_overlap_with_existing_link_is_error_without_writing(repository):
@@ -423,7 +435,7 @@ def test_confirm_successor_company_creates_company_link(repository):
             predecessor_id="emc",
             successor_id="holdings",
             reason=repository.company_links("holdings")[0].reason,
-            origin="official_filing",
+            origin="manual_confirmed",
             kind="reorganization",
             effective_on=EVENT,
         ),
@@ -474,6 +486,7 @@ def test_ambiguous_candidate_needs_explicit_choice_from_options(repository):
         successor=[successor(data)],
         predecessors=predecessor(),
         document=document(),
+        note="Manuell geprüft",
     )
     with pytest.raises(ValueError, match="Vorgänger"):
         confirm_succession(ambiguous, repository, **common)
@@ -492,6 +505,7 @@ def test_candidate_without_predecessor_needs_explicit_cik(repository):
         successor=[successor()],
         predecessors=predecessor(),
         document=document(),
+        note="Manuell geprüft",
     )
     with pytest.raises(ValueError, match="Vorgänger"):
         confirm_succession(bare, repository, **common)
@@ -653,7 +667,7 @@ def test_excerpt_only_in_head_title_is_no_evidence(repository, head):
     assert repository.issuer_cik_links("xom") == ()
 
 
-def test_visible_excerpt_in_inline_xbrl_document_is_official_filing(repository):
+def test_visible_excerpt_in_inline_xbrl_document_is_manual_confirmed(repository):
     text = html_doc(
         '<div style="display:none"><ix:header><ix:hidden>secret</ix:hidden></ix:header></div>'
         "<!-- a > b -->"
@@ -664,7 +678,7 @@ def test_visible_excerpt_in_inline_xbrl_document_is_official_filing(repository):
     )
     confirm(repository, document=document(document_text=text))
     links = repository.issuer_cik_links("xom")
-    assert {link.origin for link in links} == {"official_filing"}
+    assert {link.origin for link in links} == {"manual_confirmed"}
     assert "12g-3(a)" in links[1].evidence
 
 
@@ -674,7 +688,7 @@ def test_visible_text_after_closed_hidden_block_still_counts(repository):
         f"<script>x = 1 > 0;</script><p>{EXCERPT}</p>"
     )
     confirm(repository, document=document(document_text=text))
-    assert {link.origin for link in repository.issuer_cik_links("xom")} == {"official_filing"}
+    assert {link.origin for link in repository.issuer_cik_links("xom")} == {"manual_confirmed"}
 
 
 def pred_submissions(rows):
@@ -811,7 +825,7 @@ def test_successor_company_link_carries_kind_and_effective_on_roundtrip(reposito
     assert (link.kind, link.effective_on, link.origin) == (
         "reorganization",
         EVENT,
-        "official_filing",
+        "manual_confirmed",
     )
     assert link in models
     assert repository.company_links("emc") == (link,)
