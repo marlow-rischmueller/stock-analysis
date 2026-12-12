@@ -56,8 +56,10 @@ class Repository(Protocol):
 
     def put(self, model: StorageModel) -> None: ...
     def write_batch(self, models: Iterable[StorageModel]) -> None: ...
-    def companies(self) -> tuple[Company, ...]: ...
-    def securities(self, company_id: str) -> tuple[Security, ...]: ...
+    def companies(self, *, as_of: datetime | None = None) -> tuple[Company, ...]: ...
+    def securities(
+        self, company_id: str, *, as_of: datetime | None = None
+    ) -> tuple[Security, ...]: ...
     def ticker_assignments(
         self, ticker: str, exchange: str, *, as_of: datetime | None = None
     ) -> tuple[TickerAssignment, ...]: ...
@@ -248,7 +250,7 @@ class DuckDBRepository:
         self.write_batch([model])
 
     def write_batch(self, models: Iterable[StorageModel]) -> None:
-        """One transaction; identity entries share one capture time (``recorded_at``)."""
+        """One transaction and one capture time for new master data and identity entries."""
 
         def persist(connection: duckdb.DuckDBPyConnection) -> None:
             recorded_at = _aware(self._clock())
@@ -293,7 +295,7 @@ class DuckDBRepository:
                 [model.issuer_id, model.cik],
             ).fetchall()
             validate_issuer_cik_links([*(_decode(IssuerCikLink, row) for row in rows), model])
-        if isinstance(model, _IDENTITY):
+        if isinstance(model, (Company, Security, *_IDENTITY)):
             values["recorded_at"] = recorded_at
         names = ", ".join(f'"{column}"' for column in values)
         placeholders = ", ".join("?" for _ in values)
@@ -331,13 +333,13 @@ class DuckDBRepository:
             pass
         raise StorageError("storage read failed")
 
-    def companies(self) -> tuple[Company, ...]:
-        return self._read(Company)
+    def companies(self, *, as_of: datetime | None = None) -> tuple[Company, ...]:
+        return self._read_recorded(Company, "TRUE", (), as_of)
 
-    def securities(self, company_id: str) -> tuple[Security, ...]:
-        return self._read(Security, "company_id = ?", [company_id])
+    def securities(self, company_id: str, *, as_of: datetime | None = None) -> tuple[Security, ...]:
+        return self._read_recorded(Security, "company_id = ?", [company_id], as_of)
 
-    def _read_identity[T: BaseModel](
+    def _read_recorded[T: BaseModel](
         self,
         model: type[T],
         where: str,
@@ -355,21 +357,21 @@ class DuckDBRepository:
     def ticker_assignments(
         self, ticker: str, exchange: str, *, as_of: datetime | None = None
     ) -> tuple[TickerAssignment, ...]:
-        return self._read_identity(
+        return self._read_recorded(
             TickerAssignment, "ticker = ? AND exchange = ?", [ticker, exchange], as_of
         )
 
     def company_links(
         self, company_id: str, *, as_of: datetime | None = None
     ) -> tuple[CompanyLink, ...]:
-        return self._read_identity(
+        return self._read_recorded(
             CompanyLink, "predecessor_id = ? OR successor_id = ?", [company_id, company_id], as_of
         )
 
     def issuer_cik_links(
         self, issuer_id: str, *, as_of: datetime | None = None
     ) -> tuple[IssuerCikLink, ...]:
-        return self._read_identity(
+        return self._read_recorded(
             IssuerCikLink, "issuer_id = ?", [issuer_id], as_of, "valid_from, seq"
         )
 
@@ -377,14 +379,14 @@ class DuckDBRepository:
         self, cik: str, *, as_of: datetime | None = None
     ) -> tuple[IssuerCikLink, ...]:
         # Same zero padding as the Cik contract type; no other normalization.
-        return self._read_identity(
+        return self._read_recorded(
             IssuerCikLink, "cik = ?", [str(cik).zfill(10)], as_of, "valid_from, issuer_id, seq"
         )
 
     def history_continuity(
         self, issuer_id: str, *, as_of: datetime | None = None
     ) -> tuple[HistoryContinuity, ...]:
-        return self._read_identity(
+        return self._read_recorded(
             HistoryContinuity,
             "from_issuer_id = ? OR to_issuer_id = ?",
             [issuer_id, issuer_id],

@@ -3,7 +3,7 @@
 Dünne FastAPI-Schicht, nur Loopback. Keine Geschäftslogik, kein SQL, keine Formeln: ruft injizierte Services
 (`Services(repository, jobs, ir, clock)`) auf und bildet auf eigene, geschlossene Antwortmodelle ab.
 
-- Vertrag `API_CONTRACT_VERSION = "1.1.0"` (1.1.0 additiv, M2.19), Pfad `/api/v1`, Header `X-API-Contract-Version`; Schema unter `/api/v1/openapi.json`.
+- Vertrag `API_CONTRACT_VERSION = "1.1.1"`, Pfad `/api/v1`, Header `X-API-Contract-Version`; Schema unter `/api/v1/openapi.json`.
   Vertragsänderungen nur bewusst (Snapshot in `tests/unit/api/test_api_contract.py`).
 - Decimal als Festkomma-String, Zeitpunkte ISO 8601 mit Zone, Provenienz und `recorded_at` unverändert.
 - GET: `/health`, `/companies`, `/companies/{id}`, `/companies/{id}/facts?concept=&as_of=`,
@@ -15,9 +15,13 @@ Dünne FastAPI-Schicht, nur Loopback. Keine Geschäftslogik, kein SQL, keine For
   `security_not_found`); `GET /companies/{id}/quality?as_of=` (Ausgabe von
   `research.services.company_overview`: Reihen mit Brüchen, `lookback_risk`/`recorded_unknown`,
   Qualität der jüngsten Reihe mit Befunden – Regel, Schwere, Status, Text, Messwerte, Beleg –,
-  Sperrgründen, Versionen; widersprüchliche Identitätsdaten → 409 `data_conflict`). Bekannte Grenze:
-  `Security` hat keine Erfassungszeit, Wertpapierliste und Wertpapierwahl der Qualität sind nicht
-  stichtagsfest (später angelegte Wertpapiere wirken rückwirkend); Kurse selbst sind stichtagsfest.
+  Sperrgründen, Versionen; widersprüchliche Identitätsdaten → 409 `data_conflict`).
+- 1.1.1 (M2.14b3) begrenzt die Stammdaten auf den Stichtag. Fakten, Qualität und IR-Quellen
+  melden 404, wenn die Firma zum Stichtag noch nicht erfasst war oder ihre Erfassungszeit
+  unbekannt ist. Bei Kursen müssen Firma und Wertpapier sichtbar sein. Die Qualitätsantwort
+  zieht stichtagsfeste Stammdaten für Faktenzuordnung und Wertpapierwahl heran.
+  Bei IR-Quellen gilt für die Firma das angefragte UTC-Tagesende in beiden Modi.
+  Die Firmenliste, Firmendetails und Wertpapierliste liefern weiterhin den aktuellen Bestand.
 - Stichtage (F20): `as_of` ohne Angabe = Uhr (UTC); muss zonenbehaftet sein und in UTC in den
   Jahren 1–9999 liegen, sonst 422 (statt 500). Für alle `as_of`-Endpunkte (facts, prices, quality)
   gilt zudem eine Obergrenze: höchstens 2 Tage nach der injizierten Uhr (UTC, inklusiv), sonst 422
