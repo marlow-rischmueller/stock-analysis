@@ -20,6 +20,8 @@ from .conftest import LOOPBACK, FakeIr, FakeJobs, make_company, make_fact
 
 P = "/api/v1"
 CUTOFF = datetime(2026, 8, 1, 23, 59, 59, 999999, tzinfo=UTC)
+MIDNIGHT = datetime(2026, 8, 2, tzinfo=UTC)
+NOON = datetime(2026, 8, 1, 12, tzinfo=UTC)
 SECOND = timedelta(seconds=1)
 OFFSET = timezone(timedelta(hours=5, minutes=30))
 COMPANY = make_company()
@@ -35,16 +37,22 @@ BASIS = PriceBasis.UNADJUSTED
 
 @pytest.fixture(
     params=[
-        pytest.param((CUTOFF - SECOND, CUTOFF, True), id="older"),
-        pytest.param((CUTOFF, CUTOFF, True), id="equal"),
-        pytest.param((CUTOFF + SECOND, CUTOFF, False), id="later-one-second"),
-        pytest.param((CUTOFF, CUTOFF.astimezone(OFFSET), True), id="offset-equal"),
-        pytest.param((CUTOFF + SECOND, CUTOFF.astimezone(OFFSET), False), id="offset-later"),
-        pytest.param((None, CUTOFF, False), id="legacy-null"),
+        # E76/E114: instants use capture time at full precision. E91: a UTC civil day
+        # ends just before the next midnight, which belongs entirely to the next day.
+        # Each case specifies expected visibility at the instant and for its UTC date.
+        pytest.param((CUTOFF - SECOND, CUTOFF, True, True), id="older"),
+        pytest.param((CUTOFF, CUTOFF, True, True), id="equal"),
+        pytest.param((CUTOFF + SECOND, CUTOFF, False, False), id="later-one-second"),
+        pytest.param((CUTOFF, CUTOFF.astimezone(OFFSET), True, True), id="offset-equal"),
+        pytest.param((CUTOFF + SECOND, CUTOFF.astimezone(OFFSET), False, False), id="offset-later"),
+        pytest.param((None, CUTOFF, False, False), id="legacy-null"),
+        pytest.param((NOON, NOON - SECOND, False, True), id="intraday-before"),
+        pytest.param((NOON, NOON + SECOND, True, True), id="intraday-after"),
+        pytest.param((MIDNIGHT, CUTOFF, False, False), id="following-midnight"),
     ]
 )
 def scenario(tmp_path, request):
-    captured, cutoff, visible = request.param
+    captured, cutoff, visible, visible_by_day = request.param
     with WriterService(tmp_path / "master.duckdb") as writer:
         now = CUTOFF - timedelta(days=1)
         repo = DuckDBRepository(writer, clock=lambda: now)
@@ -89,11 +97,11 @@ def scenario(tmp_path, request):
         else:
             now = captured.astimezone(OFFSET)
             repo.write_batch([COMPANY, SECURITY])
-        yield repo, cutoff, visible
+        yield repo, cutoff, visible, visible_by_day
 
 
 def test_repository_matrix(scenario):
-    repo, cutoff, visible = scenario
+    repo, cutoff, visible, _ = scenario
     assert repo.companies(as_of=cutoff) == ((ANCHOR, COMPANY) if visible else (ANCHOR,))
     assert repo.securities(ANCHOR.id, as_of=cutoff) == ((SECURITY,) if visible else ())
     assert repo.companies() == (ANCHOR, COMPANY)
@@ -104,8 +112,11 @@ def test_repository_matrix(scenario):
         repo.securities(ANCHOR.id, as_of=cutoff.replace(tzinfo=None))
 
 
-def test_overview_company_and_security_matrix(scenario):
-    repo, cutoff, visible = scenario
+@pytest.mark.parametrize("date_only", [False, True], ids=["instant", "utc-day"])
+def test_overview_company_and_security_matrix(scenario, date_only):
+    repo, instant, visible_at_instant, visible_by_day = scenario
+    cutoff = instant.astimezone(UTC).date() if date_only else instant
+    visible = visible_by_day if date_only else visible_at_instant
     anchor = company_overview(repo, ANCHOR.id, cutoff)
     assert (anchor.security_id, anchor.security_note) == (
         (SECURITY.id, None) if visible else (None, "no_security")
@@ -126,7 +137,7 @@ def test_overview_company_and_security_matrix(scenario):
 
 @pytest.mark.parametrize("security", [SECURITY, KNOWN_SECURITY], ids=["security", "parent"])
 def test_security_lookup_and_prices_matrix(scenario, security):
-    repo, cutoff, visible = scenario
+    repo, cutoff, visible, _ = scenario
     assert find_security(repo, security.id) == security
     if visible:
         assert find_security(repo, security.id, as_of=cutoff) == security
@@ -136,6 +147,17 @@ def test_security_lookup_and_prices_matrix(scenario, security):
             find_security(repo, security.id, as_of=cutoff)
         with pytest.raises(SecurityNotFound):
             security_prices(repo, security.id, cutoff, basis=BASIS)
+
+
+@pytest.mark.parametrize("security", [SECURITY, KNOWN_SECURITY], ids=["security", "parent"])
+def test_security_prices_on_utc_day(scenario, security):
+    repo, cutoff, _, visible = scenario
+    day = cutoff.astimezone(UTC).date()
+    if visible:
+        assert security_prices(repo, security.id, day, basis=BASIS, start=day, end=day) == ()
+    else:
+        with pytest.raises(SecurityNotFound):
+            security_prices(repo, security.id, day, basis=BASIS, start=day, end=day)
 
 
 @pytest.mark.parametrize(
@@ -158,15 +180,18 @@ def test_security_lookup_and_prices_matrix(scenario, security):
     ],
 )
 def test_api_as_of_matrix(scenario, path, params, error):
-    repo, cutoff, visible = scenario
+    repo, cutoff, visible, visible_by_day = scenario
     services = Services(
         repository=repo, jobs=FakeJobs(), ir=FakeIr(), clock=lambda: CUTOFF + SECOND
     )
     if path.endswith("/ir-sources"):
-        # E91: day includes its entire UTC day, even for an equivalent offset instant.
+        visible = visible_by_day
         query = params | {"day": cutoff.astimezone(UTC).date().isoformat()}
     else:
         query = params | {"as_of": cutoff.isoformat()}
+        if path.endswith("/prices"):
+            trading_day = cutoff.astimezone(UTC).date().isoformat()
+            query.update({"from": trading_day, "to": trading_day})
     with TestClient(create_app(services), base_url=LOOPBACK) as client:
         response = client.get(P + path, params=query)
         assert response.status_code == (200 if visible else 404)
@@ -184,14 +209,16 @@ def test_api_as_of_matrix(scenario, path, params, error):
     ],
 )
 def test_default_cutoff_uses_the_api_clock(scenario, path, params):
-    repo, _, visible = scenario
-    services = Services(repository=repo, jobs=FakeJobs(), ir=FakeIr(), clock=lambda: CUTOFF)
+    repo, cutoff, visible, visible_by_day = scenario
+    if path.endswith("/ir-sources"):
+        visible = visible_by_day
+    services = Services(repository=repo, jobs=FakeJobs(), ir=FakeIr(), clock=lambda: cutoff)
     with TestClient(create_app(services), base_url=LOOPBACK) as client:
         assert client.get(P + path, params=params).status_code == (200 if visible else 404)
 
 
 def test_api_current_lists_and_quality_security_selection(scenario):
-    repo, cutoff, visible = scenario
+    repo, cutoff, visible, _ = scenario
     services = Services(repository=repo, jobs=FakeJobs(), ir=FakeIr(), clock=lambda: CUTOFF)
     with TestClient(create_app(services), base_url=LOOPBACK) as client:
         assert [c["id"] for c in client.get(P + "/companies").json()["items"]] == [

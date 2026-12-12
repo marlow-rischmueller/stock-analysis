@@ -1,16 +1,17 @@
 """M2.14b3: upgrade, write contract and independently computed visibility."""
 
 import random
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
+from itertools import count
 from shutil import copyfile
 
 import duckdb
 import pytest
 
-from research.domain import Company, Security
+from research.domain import Company, Security, TickerAssignment
 from research.storage import DuckDBRepository, StorageError, WriterService
 
-from .test_identity_recorded_storage import MIGRATIONS
+from .test_identity_recorded_storage import BRIDGE, LINK, MIGRATIONS, NEW, TICKER
 
 STAMP = datetime(2026, 8, 1, 12, tzinfo=UTC)
 SECOND = timedelta(seconds=1)
@@ -65,38 +66,127 @@ def test_migration_0010_preserves_0009_rows_and_history(tmp_path):
         assert rows[9][:3] == (10, "0010_company_security_recorded_at.sql", PINNED_0010)
 
 
-@pytest.mark.parametrize("model_type", [Company, Security])
+_COMPANY_FIELDS = {
+    "id": "different-company",
+    "name": "Later name",
+    "cik": "0000000009",
+    "reporting_currency": "EUR",
+    "lei": "5493001KJTIIGC8Y1R12",
+    "sector": "Technology",
+}
+_SECURITY_FIELDS = {
+    "id": "different-security",
+    "company_id": "different-company",
+    "share_class": "preferred",
+    "trading_currency": "EUR",
+    "isin": "US5949181045",
+    "mic": "XNAS",
+}
+
+
+@pytest.mark.parametrize(
+    "model_type,field,value",
+    [
+        pytest.param(model_type, field, value, id=f"{model_type.__name__}-{field}")
+        for model_type, fields in ((Company, _COMPANY_FIELDS), (Security, _SECURITY_FIELDS))
+        for field, value in fields.items()
+    ],
+)
 @pytest.mark.parametrize("method", ["put", "write_batch"])
-def test_capture_time_and_immutable_repeats(tmp_path, model_type, method):
+def test_capture_time_and_immutable_repeats(tmp_path, model_type, field, value, method):
+    # E49/E76: immutable input rows and their first capture time survive every retry.
+    # With a changed internal ID, the unchanged unique CIK/ISIN still identifies the row.
+    assert _COMPANY_FIELDS.keys() == Company.model_fields.keys()
+    assert _SECURITY_FIELDS.keys() == Security.model_fields.keys()
     company = _company(0)
-    security = _security(0, company)
+    security = Security(
+        id="s-0",
+        company_id=company.id,
+        share_class="common",
+        trading_currency="USD",
+        isin="US0378331005",
+        mic="XNYS",
+    )
     model = company if model_type is Company else security
-    changes = {"name": "Later name"} if model_type is Company else {"share_class": "preferred"}
+    changed = model_type.model_validate(model.model_dump() | {field: value})
+    assert changed != model
     table = "company" if model_type is Company else "security"
     stamps = iter([STAMP.astimezone(timezone(timedelta(hours=-5))), STAMP + SECOND, STAMP + SECOND])
     with WriterService(tmp_path / "write.duckdb") as writer:
         repo = DuckDBRepository(writer, clock=lambda: next(stamps))
+        marker = _company(1)
         write = repo.put if method == "put" else lambda item: repo.write_batch([item])
         write(model)
         write(model)
         with pytest.raises(StorageError, match="transaction rolled back"):
-            write(model.model_copy(update=changes))
+            if method == "write_batch":
+                repo.write_batch([marker, changed])
+            else:
+                repo.put(changed)
         with writer._cursor() as db:
             assert db.execute(f"SELECT recorded_at FROM {table}").fetchall() == [(STAMP,)]
         if model_type is Company:
             assert repo.companies(as_of=STAMP) == (model,)
+            assert repo.companies() == (model,)
         else:
             assert repo.securities(company.id, as_of=STAMP) == (model,)
+            assert repo.securities(company.id) == (model,)
+            assert repo.companies() == ()
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("ticker", "ALT"),
+        ("exchange", "XNAS"),
+        ("valid_from", date(2027, 1, 1)),
+        ("security_id", "other-security"),
+        ("valid_to", date(2026, 9, 1)),
+    ],
+)
+def test_ticker_assignment_keys_and_immutable_payload(tmp_path, field, value):
+    # Ticker and exchange belong to the independently versioned assignment (0009).
+    # An unoccupied key is a new row; a conflicting payload for an occupied key fails.
+    changed = TickerAssignment.model_validate(TICKER.model_dump() | {field: value})
+    # Moving only the start of this open-ended assignment would overlap its old interval.
+    new_key = field in {"ticker", "exchange"}
+    ticks = count()
+    with WriterService(tmp_path / "ticker.duckdb") as writer:
+        repo = DuckDBRepository(writer, clock=lambda: STAMP + next(ticks) * SECOND)
+        repo.put(TICKER)
+        repo.put(TICKER)
+        lookup = (changed.ticker, changed.exchange)
+        if new_key:
+            repo.put(changed)
+            assert changed not in repo.ticker_assignments(*lookup, as_of=STAMP)
+            assert changed in repo.ticker_assignments(*lookup, as_of=STAMP + 2 * SECOND)
+            conflict = changed.model_copy(update={"security_id": "other-security"})
+        else:
+            conflict = changed
+        marker = _company(1)
+        with pytest.raises(StorageError, match="transaction rolled back"):
+            repo.write_batch([marker, conflict])
+        assert repo.ticker_assignments(TICKER.ticker, TICKER.exchange, as_of=STAMP) == (TICKER,)
+        expected = {TICKER: STAMP, changed: STAMP + 2 * SECOND} if new_key else {TICKER: STAMP}
+        assert repo.identity_recorded_at([TICKER, changed, conflict]) == expected
+        assert repo.companies() == ()
 
 
 def test_batch_uses_one_instant_and_rolls_back_on_conflict(tmp_path):
     company = _company(0)
     security = _security(0, company)
     other = _company(1)
-    stamps = iter([STAMP, STAMP + SECOND])
+    ticks = count()
+    identity = [NEW, TICKER, BRIDGE, LINK]
     with WriterService(tmp_path / "batch.duckdb") as writer:
-        repo = DuckDBRepository(writer, clock=lambda: next(stamps))
-        repo.write_batch([company, security])
+        repo = DuckDBRepository(writer, clock=lambda: STAMP + next(ticks) * SECOND)
+        # E76: commit of one batch is a single capture event across 0009 and 0010.
+        repo.write_batch([company, NEW, security, TICKER, BRIDGE, LINK])
+        assert next(ticks) == 1
+        with writer._cursor() as db:
+            assert db.execute("SELECT recorded_at FROM company").fetchall() == [(STAMP,)]
+            assert db.execute("SELECT recorded_at FROM security").fetchall() == [(STAMP,)]
+        assert repo.identity_recorded_at(identity) == dict.fromkeys(identity, STAMP)
         with pytest.raises(StorageError, match="transaction rolled back"):
             repo.write_batch([other, company.model_copy(update={"name": "Later name"})])
         assert repo.companies(as_of=STAMP) == (company,)
