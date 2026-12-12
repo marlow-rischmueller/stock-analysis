@@ -194,6 +194,54 @@ def test_batch_uses_one_instant_and_rolls_back_on_conflict(tmp_path):
         assert repo.companies() == (company,)
 
 
+@pytest.mark.parametrize("microsecond", [123456, 987654])
+@pytest.mark.parametrize(
+    "zone", [UTC, timezone(timedelta(hours=5, minutes=45))], ids=["utc", "offset"]
+)
+def test_batch_preserves_capture_time_to_the_microsecond(tmp_path, microsecond, zone):
+    # E76/E114: capture time is an instant. Rounding in either direction would move
+    # the visibility boundary. Fractions below and above half cover both roundings.
+    captured = STAMP.replace(microsecond=microsecond)
+    just_before = captured - timedelta(microseconds=1)
+    company = Company(id=NEW.issuer_id, name="Issuer", cik=NEW.cik, reporting_currency="USD")
+    security = Security(
+        id=TICKER.security_id, company_id=company.id, share_class="common", trading_currency="USD"
+    )
+    identity = [NEW, TICKER, BRIDGE, LINK]
+    with WriterService(tmp_path / "microseconds.duckdb") as writer:
+        repo = DuckDBRepository(writer, clock=lambda: captured.astimezone(zone))
+        repo.write_batch([company, security, *identity])
+        with writer._cursor() as db:
+            for table in (
+                "company",
+                "security",
+                "issuer_cik_link",
+                "ticker_assignment",
+                "history_continuity",
+                "company_link",
+            ):
+                assert db.execute(f"SELECT recorded_at FROM {table}").fetchall() == [(captured,)], (
+                    table
+                )
+        assert repo.identity_recorded_at(identity) == dict.fromkeys(identity, captured)
+        for cutoff, visible in ((just_before, False), (captured, True)):
+            assert repo.companies(as_of=cutoff) == ((company,) if visible else ())
+            assert repo.securities(company.id, as_of=cutoff) == ((security,) if visible else ())
+            assert repo.issuer_cik_links(NEW.issuer_id, as_of=cutoff) == ((NEW,) if visible else ())
+            assert repo.issuer_cik_links_for_cik(NEW.cik, as_of=cutoff) == (
+                (NEW,) if visible else ()
+            )
+            assert repo.ticker_assignments(TICKER.ticker, TICKER.exchange, as_of=cutoff) == (
+                (TICKER,) if visible else ()
+            )
+            assert repo.history_continuity(BRIDGE.from_issuer_id, as_of=cutoff) == (
+                (BRIDGE,) if visible else ()
+            )
+            assert repo.company_links(LINK.successor_id, as_of=cutoff) == (
+                (LINK,) if visible else ()
+            )
+
+
 def test_naive_write_clock_rolls_back_master_data(tmp_path):
     company = _company(0)
     with WriterService(tmp_path / "naive.duckdb") as writer:
