@@ -92,9 +92,14 @@ def document(**changes):
 
 
 @pytest.fixture
-def repository(tmp_path):
+def writer(tmp_path):
     with WriterService(tmp_path / "research.duckdb") as writer:
-        yield DuckDBRepository(writer)
+        yield writer
+
+
+@pytest.fixture
+def repository(writer):
+    return DuckDBRepository(writer)
 
 
 # --- Ableitung ---------------------------------------------------------------
@@ -292,14 +297,50 @@ def with_document(request):
     return request.param
 
 
+@pytest.fixture
+def confirmation_inputs(with_document):
+    if with_document:
+        return document(), "Manuell geprüft"
+    return None, "Nutzer prüfte 10-Q Note 1 manuell"
+
+
+@pytest.fixture(params=["empty", "official_filing", "manual_confirmed", "repeat"])
+def existing_predecessor(request, repository, succession_path, confirmation_inputs):
+    confirm_path, predecessor_id, _ = succession_path
+    if request.param == "empty":
+        return None
+    if request.param == "repeat":
+        doc, note = confirmation_inputs
+        confirm_path(repository, document=doc, note=note)
+        return None
+    existing = IssuerCikLink(
+        issuer_id=predecessor_id,
+        cik=PRED,
+        valid_from=date(1990, 1, 1),
+        valid_to=EVENT,
+        origin=request.param,
+        evidence=f"Bestandsbeleg vor der Nachfolgebestätigung ({request.param})",
+    )
+    repository.put(existing)
+    return existing
+
+
+def succession_rows(writer):
+    with writer._cursor() as db:
+        return (
+            db.execute("SELECT * FROM issuer_cik_link ORDER BY seq").fetchall(),
+            db.execute("SELECT * FROM company_link ORDER BY seq").fetchall(),
+            db.execute("SELECT * FROM history_continuity ORDER BY seq").fetchall(),
+        )
+
+
 def test_confirmation_links_have_complete_manual_evidence(
-    repository, succession_path, with_document
+    writer, repository, succession_path, confirmation_inputs, existing_predecessor
 ):
     confirm_path, predecessor_id, successor_id = succession_path
-    doc = document() if with_document else None
-    note = "Manuell geprüft" if with_document else "Nutzer prüfte 10-Q Note 1 manuell"
-    evidence = EXPECTED_EVIDENCE if with_document else EXPECTED_MANUAL_EVIDENCE
-    expected_predecessor = IssuerCikLink(
+    doc, note = confirmation_inputs
+    evidence = EXPECTED_EVIDENCE if doc is not None else EXPECTED_MANUAL_EVIDENCE
+    expected_predecessor = existing_predecessor or IssuerCikLink(
         issuer_id=predecessor_id,
         cik=PRED,
         valid_from=date(2001, 3, 1),
@@ -331,6 +372,7 @@ def test_confirmation_links_have_complete_manual_evidence(
     if doc is not None:
         assert DOCUMENT_MARKER in doc.document_text
         assert DOCUMENT_MARKER not in doc.excerpt
+    before = succession_rows(writer)
     confirmed = confirm_path(repository, document=doc, note=note)
     if doc is not None:
         for link in confirmed:
@@ -341,7 +383,11 @@ def test_confirmation_links_have_complete_manual_evidence(
     assert repository.issuer_cik_links_for_cik(SUCC) == (expected_successor,)
     assert repository.company_links(successor_id) == expected_company_links
     assert repository.company_links(predecessor_id) == expected_company_links
+    after = succession_rows(writer)
+    for existing_rows, current_rows in zip(before, after, strict=True):
+        assert current_rows[: len(existing_rows)] == existing_rows
     assert confirm_path(repository, document=doc, note=note) == expected
+    assert succession_rows(writer) == after
 
 
 @pytest.mark.parametrize(
@@ -353,14 +399,15 @@ def test_confirmation_links_have_complete_manual_evidence(
         pytest.param("\n", id="newline"),
     ],
 )
-def test_confirmation_requires_nonempty_note(repository, succession_path, with_document, note):
-    confirm_path, predecessor_id, successor_id = succession_path
+def test_confirmation_requires_nonempty_note(
+    writer, repository, succession_path, confirmation_inputs, existing_predecessor, note
+):
+    confirm_path, _, _ = succession_path
+    doc, _ = confirmation_inputs
+    before = succession_rows(writer)
     with pytest.raises(ValueError, match="Notiz"):
-        confirm_path(repository, document=document() if with_document else None, note=note)
-    assert repository.issuer_cik_links_for_cik(PRED) == ()
-    assert repository.issuer_cik_links_for_cik(SUCC) == ()
-    assert repository.company_links(predecessor_id) == ()
-    assert repository.company_links(successor_id) == ()
+        confirm_path(repository, document=doc, note=note)
+    assert succession_rows(writer) == before
 
 
 def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
@@ -410,7 +457,7 @@ def test_confirm_with_continuity_criteria_one_series(repository):
 
 
 def test_excerpt_not_in_document_is_error_and_writes_nothing(repository):
-    with pytest.raises(ValueError, match="Auszug"):
+    with pytest.raises(ValueError, match="^Auszug kommt im Dokumenttext nicht vor$"):
         confirm(
             repository, document=document(excerpt="became the successor registrant of Acme Corp")
         )
@@ -680,7 +727,9 @@ def test_markup_excerpt_is_no_evidence(repository):
 
 
 def test_min_excerpt_length_counts_visible_text_only(repository):
-    with pytest.raises(ValueError, match="zu kurz"):
+    with pytest.raises(
+        ValueError, match=r"^Auszug zu kurz \(mindestens 20 Zeichen ohne Leerraum\)$"
+    ):
         confirm(repository, document=document(excerpt="Rule&#160;12g-3(a)&#160;under"))
 
 
