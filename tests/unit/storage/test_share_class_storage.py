@@ -198,7 +198,7 @@ def test_migration_0008_on_empty_database(tmp_path):
                 "WHERE table_name = 'share_class_count'"
             ).fetchall()
         }
-    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     assert rows[7][1] == "0008_share_classes.sql"
     assert rows[7][2] == _checksum(MIGRATIONS / "0008_share_classes.sql")
     assert {row[1]: row[2] for row in rows[:7]} == PINNED
@@ -238,7 +238,7 @@ def test_migration_0008_on_database_filled_by_0001_to_0007(tmp_path):
         seqs = db.execute(
             "SELECT (SELECT max(seq) FROM company_link), (SELECT min(seq) FROM share_class_mapping)"
         ).fetchone()
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     assert seqs is not None and seqs[0] < seqs[1]  # shared insertion order continues
 
 

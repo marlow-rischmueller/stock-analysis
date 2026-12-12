@@ -162,7 +162,7 @@ def test_migration_0009_on_empty_database(tmp_path):
             )
             for table in TABLES
         }
-    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert [row[0] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     assert rows[8][1] == "0009_identity_recorded_at.sql"
     assert rows[8][2] == _checksum(MIGRATIONS / "0009_identity_recorded_at.sql") == PINNED_0009
     assert {row[1]: row[2] for row in rows[:8]} == PINNED
@@ -198,7 +198,7 @@ def test_migration_0009_keeps_legacy_rows_with_unknown_recorded_at(tmp_path):
     with duckdb.connect(str(path), read_only=True) as db:
         versions = [r[0] for r in db.execute("SELECT version FROM schema_migrations").fetchall()]
         seqs = db.execute("SELECT seq FROM issuer_cik_link ORDER BY seq").fetchall()
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     assert len(seqs) == 3
 
 

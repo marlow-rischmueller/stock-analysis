@@ -216,7 +216,7 @@ def test_head_is_method_not_allowed_with_contract_header(path):
     with _client() as client:
         response = client.head(f"{P}{path}")
     assert response.status_code == 405
-    assert response.headers["X-API-Contract-Version"] == "1.1.0"
+    assert response.headers["X-API-Contract-Version"] == "1.1.1"
 
 
 def test_options_is_method_not_allowed_with_generic_error():
