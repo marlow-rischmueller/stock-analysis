@@ -139,6 +139,7 @@ def test_concurrent_pytest_sessions_preserve_active_tmp_path(tmp_path):
             time.sleep(0.02)
         assert (signal / "path").exists()
         active = Path((signal / "path").read_text())
+        assert (active.parent / ".lock").is_file()
         for _ in range(2):
             result = subprocess.run(
                 [sys.executable, "-m", "pytest", "-q", "test_other.py"],
@@ -200,3 +201,54 @@ def test_size_line_and_exit_code(check_repo, code, du_fails):
     assert str(temp) not in sizes[0] and "/" not in sizes[0] and "\\" not in sizes[0]
     if du_fails:
         assert sizes[0] == "Testtemp: unbekannt"
+
+
+def test_size_line_starts_on_own_line(check_repo):
+    repo, _, env = check_repo
+    (repo / "tools/secret-output.py").write_text("print('unfinished', end='')\n")
+    result = subprocess.run(
+        ["bash", "tools/check.sh"], cwd=repo, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0
+    assert result.stdout.splitlines()[0] == "unfinished"
+    assert result.stdout.splitlines()[-1].startswith("Testtemp: ")
+
+
+@pytest.mark.parametrize("code", [0, 7])
+def test_closed_output_preserves_exit_code(check_repo, code):
+    repo, _, env = check_repo
+    signal = repo / "signal"
+    signal.mkdir()
+    commands = repo / "commands"
+    commands.mkdir()
+    (commands / "du").write_text(
+        '#!/bin/sh\ntouch "$SIGNAL_DIR/ready"\n'
+        'while [ ! -f "$SIGNAL_DIR/release" ]; do sleep 0.02; done\n'
+        "printf '1K\\tignored\\n'\n"
+    )
+    (commands / "du").chmod(0o755)
+    env.update(
+        PATH=str(commands) + os.pathsep + env["PATH"], SIGNAL_DIR=str(signal), STUB_EXIT=str(code)
+    )
+    process = subprocess.Popen(
+        ["bash", "tools/check.sh"],
+        cwd=repo,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        deadline = time.monotonic() + 20
+        while not (signal / "ready").exists() and time.monotonic() < deadline:
+            assert process.poll() is None
+            time.sleep(0.02)
+        assert (signal / "ready").exists()
+        process.stdout.close()
+        (signal / "release").touch()
+        assert process.wait(timeout=20) == code
+    finally:
+        (signal / "release").touch()
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=20)
+        process.stderr.close()
