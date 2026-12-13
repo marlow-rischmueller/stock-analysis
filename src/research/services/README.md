@@ -1,4 +1,4 @@
-# research.services – Lesedienst Datenbasis (`SERVICE_VERSION` 1.0.2)
+# research.services – Lesedienst Datenbasis (`SERVICE_VERSION` 1.0.3)
 
 Reine Orchestrierung vorhandener Module, keine neue Fachlogik oder Formel, kein Netz, kein
 Schreiben in die DB. Grundlage für API (`/companies/{id}/quality`) und spätere UI/M2.10.
@@ -25,10 +25,13 @@ overview = company_overview(repository, "xom", date(2026, 9, 30))
    `IdentityConflict` aus (fix-1: geprüft gegen eine Orakel-DB nur mit bis zum Stichtag
    erfassten Einträgen, `tests/unit/services/test_overview_oracle.py`). Gelesen wird ohne
    `as_of`, gefiltert über `identity_recorded_at`, weil die `as_of`-Leser Altzeilen ausblenden.
+   Vorgänger kommen ab `effective_on` in die Familie. Ein undatierter Link setzt dafür einen
+   bereits sichtbaren Nachfolgerabschnitt voraus.
 3. **Fakten je CIK** (`facts_as_of(include_revisions=True)` zum Stichtag): gespeichert unter einer `Company` mit dieser
    CIK, die bis zum Stichtag erfasst wurde, oder unter `sec:<cik>` (SEC-Import ohne
    Company-Zeile). Fakten einer CIK unter zwei
-   IDs → `IdentityConflict` (wie `build_series`, keine stille Auswahl). Nur CIKs der Familie.
+   IDs → `IdentityConflict` (wie `build_series`, keine stille Auswahl). Nur CIKs aus bis zum
+   Stichtag begonnenen Abschnitten der Familie.
    Alle bis zum Stichtag eingereichten und abgerufenen Revisionen gehen in die Reihenbildung.
 4. **Reihen und Qualität:** `build_series` → aktuelle (jüngste) Reihe (E102) → `normalize` →
    `schedule_assessment` (Einreichungsplan, Grund bei „nicht bewertbar“ in `schedule_note`) →

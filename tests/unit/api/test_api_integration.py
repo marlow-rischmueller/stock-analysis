@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from research.api import Services, create_app
-from research.domain import IssuerCikLink, SourceSnapshot
+from research.domain import CompanyLink, IssuerCikLink, SourceSnapshot
 from research.ir import IrRegistry, IrSource
 from research.jobs import Company as JobCompany
 from research.jobs import JobRequest, JobStore
@@ -16,6 +16,76 @@ from .conftest import LOOPBACK, NOW, POST_HEADERS, STAMP, make_company, make_fac
 
 P = "/api/v1"
 URL = "https://investor.example.com/rss"
+
+
+@pytest.mark.parametrize("conflicting_ids", [False, True])
+@pytest.mark.parametrize("record_early", [False, True])
+def test_quality_acquisition_loads_predecessor_from_effect_and_capture(
+    tmp_path, conflicting_ids, record_early
+):
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    event = datetime(2025, 12, 1, tzinfo=UTC)
+    capture = event + timedelta(days=-1 if record_early else 0, hours=12)
+    boundary = event if record_early else capture
+    old = make_company("old", lei=None)
+    new = make_company("new", cik="0000000901", lei=None)
+    with WriterService(tmp_path / "acquisition.duckdb") as writer:
+        repo = DuckDBRepository(writer, clock=lambda: start)
+        repo.write_batch(
+            [
+                old,
+                new,
+                IssuerCikLink(
+                    issuer_id=old.id,
+                    cik=old.cik,
+                    valid_from=start.date(),
+                    valid_to=event.date(),
+                    origin="manual_confirmed",
+                    evidence="Fixture",
+                ),
+                IssuerCikLink(
+                    issuer_id=new.id,
+                    cik=new.cik,
+                    valid_from=start.date(),
+                    origin="manual_confirmed",
+                    evidence="Fixture",
+                ),
+                make_fact(company_id=old.id),
+                make_fact(company_id=new.id),
+            ]
+        )
+        if conflicting_ids:
+            repo.put(make_fact(company_id=f"sec:{old.cik}"))
+        DuckDBRepository(writer, clock=lambda: capture).put(
+            CompanyLink(
+                predecessor_id=old.id,
+                successor_id=new.id,
+                effective_on=event.date(),
+                kind="merger",
+                origin="manual_confirmed",
+                reason="Fixture",
+            )
+        )
+        services = Services(
+            repository=repo, jobs=JobStore(writer), ir=IrRegistry(writer), clock=lambda: NOW
+        )
+        with TestClient(create_app(services), base_url=LOOPBACK) as client:
+            # Both issuers already filed on their own CIKs. Only after the event and
+            # registration can the predecessor appear in the successor's history.
+            for delta, active in [(-1, False), (0, True), (1, True)]:
+                cutoff = boundary + timedelta(microseconds=delta)
+                response = client.get(
+                    f"{P}/companies/{new.id}/quality", params={"as_of": cutoff.isoformat()}
+                )
+                if active and conflicting_ids:
+                    assert response.status_code == 409
+                    continue
+                assert response.status_code == 200
+                data = response.json()
+                assert data["unassigned_fact_count"] == 0
+                assert sorted((s["ciks"], s["fact_count"]) for s in data["series"]) == (
+                    [([old.cik], 1), ([new.cik], 1)] if active else [([new.cik], 1)]
+                )
 
 
 @pytest.mark.parametrize("with_section", [False, True], ids=["master", "series"])

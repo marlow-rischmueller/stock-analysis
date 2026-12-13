@@ -128,6 +128,8 @@ def _identity(
     stored without capture time (legacy NULL: business validity as flagged approximation).
     Entries recorded later never select the family, the CIKs or the facts (F21). Read
     without as-of because the as-of readers hide legacy rows.
+    Dated company links are effective from their event day. An undated link needs a
+    visible successor section to select its predecessor (same rule as ``build_series``).
     """
     recorded: dict[IssuerCikLink | CompanyLink | HistoryContinuity, datetime | None] = {}
 
@@ -148,17 +150,31 @@ def _identity(
     family = {company_id}
     pending = [company_id]
     links: list[CompanyLink] = []
+    sections_by_issuer: dict[str, tuple[IssuerCikLink, ...]] = {}
+    day = cutoff.date()
     while pending:
         member = pending.pop(0)
+        sections = known(repository.issuer_cik_links(member))
+        sections_by_issuer[member] = sections
+        visible = any(section.valid_from <= day for section in sections)
         for link in known(repository.company_links(member)):
+            if link.effective_on is not None and link.effective_on > day:
+                continue
             links.append(link)
-            if link.successor_id == member and link.predecessor_id not in family:
+            if (
+                link.successor_id == member
+                and link.predecessor_id not in family
+                and (link.effective_on is not None or visible)
+            ):
                 family.add(link.predecessor_id)
                 pending.append(link.predecessor_id)
     unique_links = _unique(links)
     issuers = family | {link.successor_id for link in unique_links if link.predecessor_id in family}
-    sections = known(
-        section for issuer in sorted(issuers) for section in repository.issuer_cik_links(issuer)
+    sections_by_issuer.update(
+        (issuer, known(repository.issuer_cik_links(issuer))) for issuer in sorted(issuers - family)
+    )
+    sections = tuple(
+        section for issuer in sorted(issuers) for section in sections_by_issuer[issuer]
     )
     continuity = known(
         record for member in sorted(family) for record in repository.history_continuity(member)
@@ -215,7 +231,9 @@ def company_overview(
     if own_known:
         # Facts only for CIKs of the issuer and its predecessors (successor sections are
         # context for history_segments, never part of this issuer's series).
-        ciks = _unique(s.cik for s in sections if s.issuer_id in family)
+        ciks = _unique(
+            s.cik for s in sections if s.issuer_id in family and s.valid_from <= cutoff.date()
+        )
         try:
             series_set = build_series(
                 company_id,

@@ -88,6 +88,9 @@ erhalten); 1.2.0 ergänzt additiv `CompanyLink.kind` und `CompanyLink.effective_
   Vorgänger/Nachfolger) mit `comparable`, den Kriterien `same_reporting_entity` und
   `no_structural_break` (keine Abspaltung/Fusion mit Bruch), Grund und Pflichtbeleg.
   `comparable=True` erfordert beide Kriterien. Ohne Eintrag gilt: nicht vergleichbar.
+  Wiederholt sich dasselbe gerichtete CIK-Paar in der Abschnittsfolge eines Emittenten,
+  ist sein Beleg für alle diese Übergänge mehrdeutig (`ambiguous_continuation`, E145).
+  Stichtagsabfragen zählen nur Abschnitte, die zum Stichtag bekannt und begonnen sind.
 - Reine Abfragen: `cik_at`, `issuer_for_cik`, `ticker_at` (alle am Tag gültigen
   Listings einer Security, sortiert nach Börse/Ticker), `security_for_ticker`
   (Ticker-Wiederverwendung zeitlich getrennt) und `history_segments`.

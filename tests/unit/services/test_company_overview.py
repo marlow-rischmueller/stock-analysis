@@ -336,12 +336,12 @@ def test_legacy_identity_rows_flag_lookback_risk(writer):
 
 def test_versions_and_byte_identical_repetition(xom, writer):
     first = company_overview(xom, "xom", AFTER)
-    assert SERVICE_VERSION == "1.0.2"
+    assert SERVICE_VERSION == "1.0.3"
     assert first.versions.model_dump() == {
-        "service": "1.0.2",
+        "service": "1.0.3",
         "normalization": "1.1.1",
         "quality": "1.5.1",
-        "history": "1.1.2",
+        "history": "1.1.3",
     }
     again = company_overview(DuckDBRepository(writer), "xom", AFTER)
     assert again.model_dump_json() == first.model_dump_json()
@@ -629,6 +629,38 @@ def test_company_link_recorded_after_as_of_does_not_extend_the_family(tmp_path):
     result = _same_as_oracle(tmp_path, batches, "new-co", BEFORE)
     assert result.unassigned_fact_count == 0
     assert [s.ciks for s in result.series] == [(NEW,)]
+
+
+@pytest.mark.parametrize("with_undated_predecessor", [False, True])
+def test_future_section_cannot_select_facts(repo, with_undated_predecessor):
+    old = Company(id="old", name="Old Co", cik=OLD, reporting_currency="USD")
+    new = Company(id="new", name="New Co", cik=NEW, reporting_currency="USD")
+    models = [old, new, section(new.id, NEW, D(2027, 1, 1))]
+    if with_undated_predecessor:
+        models.extend(
+            [
+                section(old.id, OLD, D(1990, 1, 1)),
+                CompanyLink(
+                    predecessor_id=old.id,
+                    successor_id=new.id,
+                    origin="manual_confirmed",
+                    reason="Undatierter Übergang",
+                ),
+                *old_facts(old.id),
+                *old_facts(),
+            ]
+        )
+    else:
+        models.extend([*new_facts(new.id), *new_facts(f"sec:{NEW}")])
+    repo.write_batch(models)
+    # A CIK of a future section cannot trigger a conflict. With an undated link
+    # and no visible successor section, the predecessor CIK is excluded as well.
+    result = company_overview(repo, new.id, D(2026, 12, 31))
+    assert result.identity_basis == "issuer_cik_links"
+    assert result.series == ()
+    assert result.unassigned_fact_count == 0
+    with pytest.raises(IdentityConflict):
+        company_overview(repo, new.id, D(2027, 1, 1))
 
 
 def test_conflict_only_from_identity_known_at_as_of(tmp_path):

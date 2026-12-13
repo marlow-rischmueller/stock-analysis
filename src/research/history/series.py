@@ -19,7 +19,7 @@ from research.domain import (
 from research.domain.models import _cik
 from research.domain.queries import Boundary, fact_known_at
 
-HISTORY_VERSION: Final = "1.1.2"
+HISTORY_VERSION: Final = "1.1.3"
 type IdentityEntry = IssuerCikLink | CompanyLink | HistoryContinuity
 # Capture time per identity entry; None = stored without capture time (legacy, unknown).
 type Recorded = Mapping[IdentityEntry, datetime | None]
@@ -206,19 +206,15 @@ def build_series(
     ):
         own = [s for s in segments if s.cik == cik]
         for fact in grouped[cik]:
-            if len({s.series for s in own}) == 1:
-                target: int | None = own[0].series
-            else:
-                # One CIK in several series: the section active on the filing day decides.
-                filed = _eastern_day(fact.filed_at)
-                target = next(
-                    (
-                        s.series
-                        for s in own
-                        if s.valid_from <= filed and (s.valid_to is None or filed < s.valid_to)
-                    ),
-                    None,
-                )
+            filed = _eastern_day(fact.filed_at)
+            target = next(
+                (
+                    s.series
+                    for s in own
+                    if s.valid_from <= filed and (s.valid_to is None or filed < s.valid_to)
+                ),
+                None,
+            )
             if target is None:
                 unassigned.setdefault(cik, []).append(fact)
             else:
