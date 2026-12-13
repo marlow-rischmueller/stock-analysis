@@ -47,4 +47,4 @@ Codex CLI 0.172.0, Python 3.13.16, Git, Firefox vorhanden. App-Host = Entwicklun
 | M1.6 RAG BM25 offline | develop 4fe0c6b | 9 Fragen: Recall@10 2/6 (DE 0/3), Enthaltung nicht trennbar | LIVE (lokal, ohne Embeddings) | `var/spikes/rag/eval-pypdf-bm25/` |
 
 ## Offene fachliche Einschränkungen (v0.2)
-- Mehrklassige Firmen (z. B. BRK, V, F, GOOGL): Aktienzahl in v0.2 konservativ gesperrt (E138, Paket M2.15e); vollständige Aktienbasis erst mit M3.0. Daten werden vollständig importiert, nicht aktienbasisabhängige Werte bleiben nutzbar. Status: geplant, NOT_RUN.
+- Aktienbasis (E154): In v0.2 sind Aktienzahlen für **alle** Firmen keine Berechnungsgrundlage; davon abhängige Kennzahlen und Bewertungen sind mit dem Hinweis „Aktienbasis ungeprüft bis M3.0“ gesperrt (Paket M2.15h, offen). Aktienzahlen und Klassendaten werden vollständig importiert und gekennzeichnet angezeigt; nicht aktienabhängige Daten bleiben verfügbar. Das vollständige Aktienbasis-Modell folgt mit M3.0 (Pflicht in v0.3).
