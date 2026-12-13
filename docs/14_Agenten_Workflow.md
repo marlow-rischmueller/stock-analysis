@@ -72,6 +72,13 @@ Herabstufung erst nach drei fehlerfreien vergleichbaren Paketen. Keine Aufträge
 - Befundgewichtung nach Eintrittswahrscheinlichkeit und Folge: blockierend bei realistischem Eintritt oder schwerer Folge für
   Finanzzahlen, Datenintegrität, Sicherheit oder Reproduzierbarkeit (auch wenn selten), bei selbst eingeführten Regressionen und
   fehlenden Tests zu Abnahmekriterien. Rest als Restrisiko/Backlog (F-Punkt) mit Begründung.
+- Testtemp (E151/E152): pytest behält nur Verzeichnisse fehlgeschlagener Tests (`tmp_path_retention_policy = "failed"`, letzte 3 Läufe);
+  gleichzeitige Sitzungen schützt pytest über eigene Sperrdateien. Manager-Suite mit fester Wurzel `tmp/check` (nicht je Lauf neu),
+  `check.sh` meldet am Ende `Testtemp: <Größe>`. Codex legt Mutationskopien unter `tmp/<paket>/mut` ab. Der Manager löscht
+  `tmp/<paket>` (außer `test.env`) erst, wenn Bericht und Prüfnachweise unter `.local/reviews/` bzw. `.local/verify-*/` liegen und
+  keine Wiederaufnahme oder Fehleranalyse davon abhängt (bei Merge oder Parken). Artefakte fehlgeschlagener oder unterbrochener
+  Pakete bleiben bis Paketende. Von Windows gesperrte Restordner nie erzwungen löschen; nach regulärem Neustart erneut versuchen.
+  Jeder Zwischenbericht enthält eine Speicherzeile (Projekt, `tmp`, `.local/tmp`, Worktrees).
 - Vor jedem Neuschnitt (E26) kurze Bilanz: bisheriger Aufwand, Nutzen der nächsten Runde, neue Fehlerklasse oder nur Variante?
   Machbarkeitsprüfung: gibt es mit den verfügbaren Informationen ein trennendes Merkmal? Sonst begrenzten Anwendungsfall,
   zusätzliche unabhängige Information oder Nutzerentscheidung vorlegen. Abbruchoption vorab festlegen.
