@@ -291,6 +291,35 @@ def test_unknown_security_is_404(client):
 # --- quality ---------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("params", [{}, {"as_of": "2026-10-01T22:00:00Z"}])
+def test_quality_counts_same_gap_fact_from_two_filings_once(tmp_path, params):
+    first = fact("xom", OLD, D(2025, 1, 1), D(2025, 12, 31), 400, D(2026, 8, 4), "FY")
+    second = fact("xom", OLD, D(2025, 1, 1), D(2025, 12, 31), 400, D(2026, 9, 4), "FY")
+    resumed = IssuerCikLink(
+        issuer_id="xom",
+        cik=OLD,
+        valid_from=D(2026, 10, 1),
+        origin="manual_confirmed",
+        evidence="CIK resumed in October",
+    )
+    with WriterService(tmp_path / "gap.duckdb") as writer:
+        repository = DuckDBRepository(writer, clock=lambda: T_CHANGE)
+        repository.write_batch(
+            [
+                Company(id="xom", name="Exxon-like", cik=OLD, reporting_currency="USD"),
+                OLD_SECTION,
+                resumed,
+                first,
+                second,
+            ]
+        )
+        services = Services(repository=repository, jobs=FakeJobs(), ir=FakeIr(), clock=lambda: NOW)
+        with TestClient(create_app(services), base_url=LOOPBACK) as client:
+            response = client.get(f"{P}/companies/xom/quality", params=params)
+    assert response.status_code == 200
+    assert response.json()["unassigned_fact_count"] == 1
+
+
 def test_quality_before_confirmation_shows_break_and_current_series(client):
     response = client.get(f"{P}/companies/xom/quality", params={"as_of": "2026-09-30T23:59:59Z"})
     assert response.status_code == 200
@@ -298,10 +327,10 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     assert body["company_id"] == "xom"
     assert datetime.fromisoformat(body["as_of"]) == datetime(2026, 9, 30, 23, 59, 59, tzinfo=UTC)
     assert body["versions"] == {
-        "service": "1.0.1",
-        "normalization": "1.1.0",
-        "quality": "1.5.0",
-        "history": "1.1.0",
+        "service": "1.0.2",
+        "normalization": "1.1.1",
+        "quality": "1.5.1",
+        "history": "1.1.2",
     }
     assert body["identity_basis"] == "issuer_cik_links"
     assert body["lookback_risk"] is False and body["recorded_unknown"] == []
@@ -329,7 +358,7 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     )
     assert body["quality_note"] is None
     quality = body["quality"]
-    assert quality["quality_version"] == "1.5.0"
+    assert quality["quality_version"] == "1.5.1"
     assert quality["weights_validated"] is False
     assert isinstance(quality["coverage"], str)
     assert isinstance(quality["valuation_blocked"], bool)

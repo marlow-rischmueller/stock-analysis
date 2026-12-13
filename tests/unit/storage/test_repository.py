@@ -1,5 +1,6 @@
 """Round trips and point-in-time selection with independent expected results."""
 
+import json
 import random
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -171,6 +172,74 @@ def test_restatements_boundary_revision_order_and_retrieval_time(repository):
         repository.facts_as_of("company", datetime(2025, 12, 31))
 
 
+@pytest.mark.parametrize("offset", [-5, 0, 5.5])
+@pytest.mark.parametrize("delta", [-1, 0, 1])
+def test_facts_require_both_timestamps_before_revision_selection(repository, offset, delta):
+    observed = STAMP + timedelta(days=1, microseconds=21)
+    original = make_fact(value="100")
+    corrected = make_fact(
+        value="110",
+        provenance=original.provenance.model_copy(
+            update={"snapshot_id": "correction", "retrieved_at": observed}
+        ),
+    )
+    later_filing = make_fact(value="120", filed_at=observed + timedelta(microseconds=1))
+    other_concept = make_fact(concept="Assets")
+    rows = (original, corrected, later_filing, other_concept)
+    repository.write_batch(rows)
+    cutoff = (observed + timedelta(microseconds=delta)).astimezone(
+        timezone(timedelta(hours=offset))
+    )
+
+    # 100 is already known. 110 requires the new download, 120 the later filing.
+    expected = {-1: original, 0: corrected, 1: later_filing}[delta]
+    assert repository.facts_as_of("company", cutoff) == (expected, other_concept)
+    assert repository.facts_as_of("company", cutoff, concepts=["Revenues"]) == (expected,)
+    assert facts_as_of(rows, cutoff) == (expected, other_concept)
+    assert (
+        repository.facts_as_of("company", cutoff, concepts=["Revenues"], include_revisions=True)
+        == (original, corrected, later_filing)[: delta + 2]
+    )
+    assert repository.facts("company") == rows
+
+
+@pytest.mark.parametrize("missing", [True, False], ids=["absent", "null"])
+def test_facts_as_of_excludes_legacy_row_without_retrieval_time(tmp_path, missing):
+    original = make_fact(value="100")
+    legacy = make_fact(value="110")
+    provenance = legacy.provenance.model_dump(mode="json")
+    if missing:
+        del provenance["retrieved_at"]
+    else:
+        provenance["retrieved_at"] = None
+    with WriterService(tmp_path / "legacy.duckdb") as writer:
+        repo = DuckDBRepository(writer)
+        repo.write_batch([original, legacy])
+        writer._write(
+            lambda conn: conn.execute(
+                "UPDATE financial_fact SET provenance = ? WHERE value = '110'",
+                [json.dumps(provenance)],
+            )
+        )
+        assert repo.facts_as_of("company", STAMP) == (original,)
+        assert repo.facts_as_of("company", STAMP, include_revisions=True) == (original,)
+
+
+def test_current_facts_keep_revisions_and_ignore_the_clock(tmp_path):
+    original = make_fact(value="100")
+    corrected = make_fact(
+        value="110",
+        provenance=original.provenance.model_copy(
+            update={"retrieved_at": STAMP + timedelta(microseconds=1)}
+        ),
+    )
+    with WriterService(tmp_path / "current.duckdb") as writer:
+        repo = DuckDBRepository(writer, clock=lambda: STAMP)
+        repo.write_batch([original, corrected])
+        assert repo.facts("company") == (original, corrected)
+        assert repo.facts_as_of("company", STAMP) == (original,)
+
+
 def test_ties_last_insert_wins_first_visible_key_orders_results(repository):
     future_first = make_fact(concept="First", filed_at=datetime(2026, 1, 1, tzinfo=UTC))
     second = make_fact(concept="Second")
@@ -184,10 +253,15 @@ def test_ties_last_insert_wins_first_visible_key_orders_results(repository):
     assert repository.facts_as_of("company", STAMP) == (second, last)
 
 
-def test_generated_sql_equivalence_to_domain(repository):
+def test_generated_sql_and_domain_equivalence_to_reference(repository):
     rng = random.Random(20261205)
     items = []
+    provenance = make_fact().provenance
     for index in range(160):
+        retrieved = STAMP + timedelta(days=rng.randrange(5), microseconds=rng.randrange(2))
+        missing = index % 11 == 0
+        # Give missing rows unique accessions so storage deduplication cannot collapse them.
+        accession_no = index + 10 if missing else rng.randrange(3)
         items.append(
             make_fact(
                 company_id="other" if index % 7 == 0 else "company",
@@ -196,9 +270,10 @@ def test_generated_sql_equivalence_to_domain(repository):
                 unit="shares" if index % 4 == 0 else "USD",
                 period_start=None if index % 5 == 0 else date(2025, 1, 1),
                 period_end=date(2025, rng.choice([6, 9]), 30),
-                value=MissingValue(reason="not_reported") if index % 11 == 0 else str(index),
-                accession=f"0000000001-25-{rng.randrange(3):06}",
+                value=MissingValue(reason="not_reported") if missing else str(index),
+                accession=f"0000000001-25-{accession_no:06}",
                 filed_at=STAMP + timedelta(days=rng.randrange(5)),
+                provenance=provenance.model_copy(update={"retrieved_at": retrieved}),
             )
         )
     repository.write_batch(items)
@@ -206,7 +281,19 @@ def test_generated_sql_equivalence_to_domain(repository):
         cutoff = (STAMP + timedelta(days=day)).astimezone(timezone(timedelta(hours=2)))
         for company in ["company", "other", "absent"]:
             selected = [item for item in items if item.company_id == company]
-            expected = facts_as_of(selected, cutoff)
+            known = [
+                (index, item)
+                for index, item in enumerate(selected)
+                if max(item.filed_at, item.provenance.retrieved_at) <= cutoff
+            ]
+            expected = tuple(
+                max(
+                    (pair for pair in known if fact_key(pair[1]) == key),
+                    key=lambda pair: (pair[1].filed_at, pair[1].accession, pair[0]),
+                )[1]
+                for key in dict.fromkeys(fact_key(item) for _, item in known)
+            )
+            assert facts_as_of(selected, cutoff) == expected
             assert repository.facts_as_of(company, cutoff) == expected
             assert repository.facts_as_of(company, cutoff, concepts=["A", "C"]) == tuple(
                 item for item in expected if item.concept in {"A", "C"}

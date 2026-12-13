@@ -12,13 +12,14 @@ from research.domain import (
     HistoryContinuity,
     HistorySegment,
     IssuerCikLink,
+    facts_as_of,
     history_segments,
     validate_issuer_cik_links,
 )
 from research.domain.models import _cik
-from research.domain.queries import Boundary
+from research.domain.queries import Boundary, fact_known_at
 
-HISTORY_VERSION: Final = "1.1.0"
+HISTORY_VERSION: Final = "1.1.2"
 type IdentityEntry = IssuerCikLink | CompanyLink | HistoryContinuity
 # Capture time per identity entry; None = stored without capture time (legacy, unknown).
 type Recorded = Mapping[IdentityEntry, datetime | None]
@@ -140,8 +141,9 @@ def build_series(
     unknown (conservative: separate series). Entries mapped to None (stored before
     migration 0009) and all entries without a mapping keep the business-validity
     approximation; used ones are listed in ``recorded_unknown`` (look-back risk). Facts of
-    CIKs in one series are merged; equal fact keys become revisions (later filing wins via
-    ``facts_as_of``). Details: README.
+    CIKs in one series are merged with their known facts; equal fact keys become revisions
+    during normalization (later filing wins via ``facts_as_of``). Details: README.
+    For unassigned facts, each CIK keeps the known revision per fact key via ``facts_as_of``.
     """
     cutoff = _cutoff(as_of)
     day = cutoff.date()
@@ -191,13 +193,13 @@ def build_series(
 
     grouped: dict[str, list[FinancialFact]] = {}
     for key, facts in facts_by_cik.items():
-        grouped.setdefault(_cik(key), []).extend(facts)
+        grouped.setdefault(_cik(key), []).extend(f for f in facts if fact_known_at(f, cutoff))
     for facts in grouped.values():
         if len({f.company_id for f in facts}) > 1:
             raise ValueError("Facts of one CIK must share one company_id")
 
     assigned: dict[int, list[tuple[str, FinancialFact]]] = {s.series: [] for s in segments}
-    unassigned: list[tuple[str, FinancialFact]] = []
+    unassigned: dict[str, list[FinancialFact]] = {}
     for cik in sorted(
         grouped,
         key=lambda c: min((i for i, s in enumerate(segments) if s.cik == c), default=len(segments)),
@@ -218,7 +220,7 @@ def build_series(
                     None,
                 )
             if target is None:
-                unassigned.append((cik, fact))
+                unassigned.setdefault(cik, []).append(fact)
             else:
                 assigned[target].append((cik, fact))
 
@@ -265,4 +267,7 @@ def build_series(
     current = (
         next(s for s in ordered if s.series == own_sections[-1].series) if own_sections else None
     )
-    return SeriesSet(issuer_id, cutoff, ordered, current, tuple(unassigned), recorded_unknown)
+    unassigned_revisions = tuple(
+        (cik, fact) for cik, facts in unassigned.items() for fact in facts_as_of(facts, cutoff)
+    )
+    return SeriesSet(issuer_id, cutoff, ordered, current, unassigned_revisions, recorded_unknown)

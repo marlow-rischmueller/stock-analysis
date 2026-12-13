@@ -1,12 +1,12 @@
 """M2.8 integration: the API on a temporary DuckDB with the real services."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
 from research.api import Services, create_app
-from research.domain import SourceSnapshot
+from research.domain import IssuerCikLink, SourceSnapshot
 from research.ir import IrRegistry, IrSource
 from research.jobs import Company as JobCompany
 from research.jobs import JobRequest, JobStore
@@ -16,6 +16,57 @@ from .conftest import LOOPBACK, NOW, POST_HEADERS, STAMP, make_company, make_fac
 
 P = "/api/v1"
 URL = "https://investor.example.com/rss"
+
+
+@pytest.mark.parametrize("with_section", [False, True], ids=["master", "series"])
+def test_facts_and_quality_see_correction_only_from_its_retrieval(tmp_path, with_section):
+    observed = STAMP + timedelta(days=10, microseconds=19)
+    original = make_fact(value="100")
+    correction = make_fact(
+        value="-110",
+        provenance=original.provenance.model_copy(
+            update={"snapshot_id": "correction", "retrieved_at": observed}
+        ),
+    )
+    with WriterService(tmp_path / "correction.duckdb") as writer:
+        repository = DuckDBRepository(writer, clock=lambda: STAMP)
+        company = make_company()
+        repository.write_batch([company, original, correction, make_fact(concept="Assets")])
+        if with_section:
+            repository.put(
+                IssuerCikLink(
+                    issuer_id=company.id,
+                    cik=company.cik,
+                    valid_from=date(2025, 1, 1),
+                    origin="manual_confirmed",
+                    evidence="Fixture",
+                )
+            )
+        services = Services(
+            repository=repository, jobs=JobStore(writer), ir=IrRegistry(writer), clock=lambda: NOW
+        )
+        with TestClient(create_app(services), base_url=LOOPBACK) as client:
+            for delta, expected in [(-1, "100"), (0, "-110"), (1, "-110"), (None, "-110")]:
+                params = {}
+                if delta is not None:
+                    cutoff = (observed + timedelta(microseconds=delta)).astimezone(
+                        timezone(timedelta(hours=5, minutes=30))
+                    )
+                    params["as_of"] = cutoff.isoformat()
+                base = f"{P}/companies/{company.id}"
+                response = client.get(f"{base}/facts", params=params | {"concept": "Revenues"})
+                assert response.status_code == 200
+                assert [item["value"] for item in response.json()["items"]] == [expected]
+                quality = client.get(f"{base}/quality", params=params)
+                assert quality.status_code == 200
+                negative = [
+                    f for f in quality.json()["quality"]["findings"] if f["rule_id"] == "negative"
+                ]
+                assert bool(negative) == (expected == "-110")
+                if negative:
+                    assert {p["snapshot_id"] for f in negative for p in f["provenance"]} == {
+                        "correction"
+                    }
 
 
 @pytest.fixture

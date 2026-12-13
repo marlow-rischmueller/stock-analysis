@@ -29,6 +29,7 @@ from research.domain import (
     revisions,
     validate_ticker_assignments,
 )
+from research.domain.queries import fact_known_at
 from research.domain.schema import MODELS, export_schemas
 
 STAMP = datetime(2025, 10, 30, 12, tzinfo=UTC)
@@ -378,6 +379,21 @@ def test_as_of_excludes_future_restatements_and_includes_exact_boundary():
     assert facts == [restated, original]
     with pytest.raises(ValueError):
         facts_as_of(facts, datetime(2025, 12, 31))
+
+
+def test_domain_fact_visibility_requires_filing_and_retrieval():
+    boundary = STAMP + timedelta(microseconds=19)
+    earlier = boundary - timedelta(microseconds=1)
+    original = fact(value="100")
+    correction = fact(value="110", provenance=provenance(retrieved_at=boundary))
+    later_filing = fact(value="120", filed_at=boundary + timedelta(microseconds=1))
+    assert not fact_known_at(correction, earlier)
+    assert fact_known_at(correction, boundary)
+    assert not fact_known_at(later_filing, boundary)
+    facts = (original, correction, later_filing)
+    assert facts_as_of(facts, earlier) == (original,)
+    assert facts_as_of(facts, boundary) == (correction,)
+    assert facts_as_of(facts, later_filing.filed_at) == (later_filing,)
 
 
 def test_revision_order_and_ties_are_explicit():

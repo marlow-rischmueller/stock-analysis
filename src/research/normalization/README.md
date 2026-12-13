@@ -2,10 +2,11 @@
 
 `normalize(facts, as_of, sic=None, config=None, mapping=None)` verarbeitet die
 `FinancialFact`-Verträge einer Firma. `date` schließt den ganzen UTC-Tag ein,
-`datetime` verlangt eine Zeitzone. Revisionsauswahl entspricht `facts_as_of`:
-letztes `filed_at`, dann höchste Accession, dann letzter Eingabeeintrag.
+`datetime` verlangt eine Zeitzone. `facts_as_of` berücksichtigt die bis zum
+Stichtag eingereichten und abgerufenen Fakten (E143). Es gewinnt das letzte
+`filed_at`, dann die höchste Accession, dann der letzte Eingabeeintrag.
 Fakten mit künftigem Periodenende bleiben ausgeschlossen. Die Ausgabe enthält
-Stichtag, vollständiges Mapping, Konfiguration und `NORMALIZATION_VERSION=1.0.0`.
+Stichtag, vollständiges Mapping, Konfiguration und `NORMALIZATION_VERSION=1.1.1`.
 Alle Ergebnis- und Konfigurationsmodelle sind frozen, `extra=forbid`; enthaltene
 Sammlungen sind Tupel. Domain-Verträge bleiben 1.0.0; keine Speicherung/Migration.
 Nur `load_mapping` liest eine Datei; der übrige Kern benötigt keine Infrastruktur.

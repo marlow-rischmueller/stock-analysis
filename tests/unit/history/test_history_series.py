@@ -7,7 +7,7 @@ Q4/2025 = FY2025 400 - 9M/2025 300 = 100; TTM Q3/2026 = 100 + 105 + 110 + 115 = 
 
 import random
 import socket
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -346,8 +346,8 @@ def test_as_of_before_change_knows_only_the_old_cik():
     current = result.current
     assert current.series_id == f"sec:{OLD}"
     assert current.segments[0].valid_to is None
-    assert {cik for cik, _ in result.unassigned} == {NEW}
-    assert len(result.unassigned) == len(new_facts())
+    # All filings under the new CIK arrive after this cutoff.
+    assert result.unassigned == ()
 
 
 def test_change_day_makes_new_cik_visible():
@@ -562,7 +562,7 @@ def reused_fact(filed, seq):
 
 REUSED_FACTS = {
     "before": reused_fact(D(2024, 5, 31), 1),
-    "boundary_day": reused_fact(D(2024, 6, 1), 2),
+    "boundary_day": reused_fact(D(2024, 6, 1), 2).model_copy(update={"concept": "OtherRevenues"}),
     "gap": reused_fact(D(2025, 1, 15), 3),
     "restart_day": reused_fact(D(2025, 9, 1), 4),
     "after": reused_fact(D(2026, 3, 1), 5),
@@ -598,6 +598,84 @@ def test_cik_in_several_series_is_assigned_by_filing_day():
     assert [f for _, f in result.unassigned] == [REUSED_FACTS["boundary_day"], REUSED_FACTS["gap"]]
     assert {cik for cik, _ in result.unassigned} == {REUSED}
     assert [o.cik for o in middle.origins] == [OTHER]
+
+
+def test_series_keep_only_known_facts_and_resolve_comparatives_within_each_series():
+    original = REUSED_FACTS["before"]
+    old_revision = original.model_copy(update={"value": Decimal(110)})
+    new_filing = REUSED_FACTS["after"]
+    observed = new_filing.filed_at + timedelta(microseconds=1)
+    comparison = original.model_copy(
+        update={
+            "value": Decimal(210),
+            "accession": new_filing.accession,
+            "filed_at": new_filing.filed_at,
+            "provenance": new_filing.provenance.model_copy(update={"retrieved_at": observed}),
+        }
+    )
+    for cutoff, expected in [(new_filing.filed_at, None), (observed, comparison)]:
+        result = build_series(
+            "r", REUSE_SECTIONS, (), (), {REUSED: (original, old_revision, comparison)}, cutoff
+        )
+        first, _, last = result.series
+        assert originals(first) == [original, old_revision]
+        assert originals(last) == ([] if expected is None else [expected])
+        assert result.unassigned == ()
+        selected = value_at(
+            revenue(normalize(first.facts, cutoff)), original.period_start, original.period_end
+        )
+        assert selected.value == 110
+        if expected is not None:
+            selected = value_at(
+                revenue(normalize(last.facts, cutoff)), original.period_start, original.period_end
+            )
+            assert selected.value == 210
+
+
+def test_unassigned_facts_keep_latest_known_revision_across_and_within_accessions():
+    gap = REUSED_FACTS["gap"]
+    different_accession = reused_fact(D(2024, 8, 1), 2)
+    observed = stamp(D(2026, 10, 1)) + timedelta(microseconds=19)
+    correction = gap.model_copy(
+        update={
+            "value": Decimal(110),
+            "provenance": gap.provenance.model_copy(update={"retrieved_at": observed}),
+        }
+    )
+    rows = (gap, different_accession, correction)
+    for delta, expected in [(-1, gap), (0, correction), (1, correction)]:
+        cutoff = observed + timedelta(microseconds=delta)
+        result = build_series("r", REUSE_SECTIONS, (), (), {REUSED: rows}, cutoff)
+        assert result.unassigned == ((REUSED, expected),)
+        assert all(not series.facts for series in result.series)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"concept": "OtherRevenues"},
+        {"unit": "EUR", "currency": "EUR"},
+        {"period_start": D(2023, 1, 2)},
+        {"period_end": D(2023, 3, 30)},
+    ],
+)
+def test_unassigned_facts_keep_distinct_keys(changes):
+    gap = REUSED_FACTS["gap"]
+    other = gap.model_copy(update=changes)
+    result = build_series("r", REUSE_SECTIONS, (), (), {REUSED: (gap, other)}, AFTER_Q3)
+    assert result.unassigned == ((REUSED, gap), (REUSED, other))
+
+
+def test_unassigned_filing_starts_counting_at_its_retrieval():
+    gap = REUSED_FACTS["gap"]
+    observed = stamp(D(2026, 10, 1))
+    delayed = gap.model_copy(
+        update={"provenance": gap.provenance.model_copy(update={"retrieved_at": observed})}
+    )
+    for delta, expected in [(-1, ()), (0, ((REUSED, delayed),)), (1, ((REUSED, delayed),))]:
+        cutoff = observed + timedelta(microseconds=delta)
+        result = build_series("r", REUSE_SECTIONS, (), (), {REUSED: (delayed,)}, cutoff)
+        assert result.unassigned == expected
 
 
 def test_series_sharing_a_cik_get_distinct_series_ids():

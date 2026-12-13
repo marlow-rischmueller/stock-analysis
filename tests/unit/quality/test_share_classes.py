@@ -37,8 +37,8 @@ def _rules(quality, rule: str):  # type: ignore[no-untyped-def]
 
 
 def test_version_is_1_5_0() -> None:
-    assert QUALITY_VERSION == "1.5.0"
-    assert QualityConfig().version == "1.5.0"
+    assert QUALITY_VERSION == "1.5.1"
+    assert QualityConfig().version == "1.5.1"
 
 
 def test_without_class_value_brk_stays_blocked() -> None:

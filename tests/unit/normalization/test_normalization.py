@@ -1,6 +1,6 @@
 """Independent arithmetic: YTD 10/25/45/70 -> quarters 10/15/20/25."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 
 import pytest
@@ -75,7 +75,7 @@ def test_mapping_catalog_and_frozen_models(load_facts):
     }
     assert required <= {m.metric for m in mapping.metrics}
     assert mapping.version == "1.1.0"
-    assert NORMALIZATION_VERSION == "1.1.0"
+    assert NORMALIZATION_VERSION == "1.1.1"
     result = normalize(load_facts(), AS_OF)
     assert result.as_of == AS_OF
     assert result.normalization_version == NORMALIZATION_VERSION
@@ -103,6 +103,36 @@ def test_period_tag_selection_and_as_of_restatement(load_facts):
     assert revised.inputs[0].accession == "0000000001-26-000001"
     assert normalize(facts, AS_OF) == old
     assert facts == load_facts()
+
+
+def test_normalize_selects_revenue_correction_at_its_retrieval_boundary(load_facts):
+    (original,) = [
+        fact
+        for fact in load_facts()
+        if fact.concept == "RevenueFromContractWithCustomerExcludingAssessedTax"
+        and fact.period_end == date(2024, 12, 31)
+        and fact.value == 100
+    ]
+    observed = AS_OF + timedelta(microseconds=19)
+    correction = original.model_copy(
+        update={
+            "value": Decimal(110),
+            "provenance": original.provenance.model_copy(
+                update={"retrieved_at": observed, "snapshot_id": "late-revenue"}
+            ),
+        }
+    )
+    for delta, expected, source in [
+        (-1, 100, original),
+        (0, 110, correction),
+        (1, 110, correction),
+    ]:
+        cutoff = (observed + timedelta(microseconds=delta)).astimezone(
+            timezone(timedelta(hours=5, minutes=30))
+        )
+        revenue = annual(normalize((original, correction), cutoff), "revenue")
+        assert revenue.value == expected
+        assert revenue.inputs == (source,)
 
 
 def test_ytd_quarters_ttm_and_provenance(load_facts):

@@ -86,6 +86,8 @@ class Repository(Protocol):
         company_id: str,
         as_of: datetime,
         concepts: Sequence[str] | None = None,
+        *,
+        include_revisions: bool = False,
     ) -> tuple[FinancialFact, ...]: ...
     def revisions(self, key: FactKey) -> tuple[FinancialFact, ...]: ...
     def prices(self, security_id: str, *, basis: PriceBasis) -> tuple[PriceBar, ...]: ...
@@ -438,16 +440,26 @@ class DuckDBRepository:
         company_id: str,
         as_of: datetime,
         concepts: Sequence[str] | None = None,
+        *,
+        include_revisions: bool = False,
     ) -> tuple[FinancialFact, ...]:
-        if as_of.tzinfo is None or as_of.utcoffset() is None:
-            raise ValueError("as_of must be timezone-aware")
-        parameters: list[Any] = [company_id, as_of.astimezone(UTC)]
-        concept_filter = ""
+        """Return known facts; keep all known revisions for callers forming history series."""
+        cutoff = _aware(as_of)
+        parameters: list[Any] = [company_id, cutoff, cutoff]
+        # A missing retrieval timestamp gives NULL and cannot establish visibility.
+        retrieved = "json_extract_string(provenance, '$.retrieved_at')"
+        where = (
+            "company_id = ? AND filed_at <= ?"
+            f" AND regexp_matches({retrieved}, '(Z|[+-][0-9]{{2}}:[0-9]{{2}})$')"
+            f" AND TRY_CAST({retrieved} AS TIMESTAMPTZ) <= ?"
+        )
         if concepts is not None:
             if not concepts:
                 return ()
-            concept_filter = " AND concept IN (" + ", ".join("?" for _ in concepts) + ")"
+            where += " AND concept IN (" + ", ".join("?" for _ in concepts) + ")"
             parameters.extend(concepts)
+        if include_revisions:
+            return self._read(FinancialFact, where, parameters)
         partition = "company_id, taxonomy, concept, unit, period_start, period_end"
         return self._query(
             FinancialFact,
@@ -458,7 +470,7 @@ class DuckDBRepository:
                     ROW_NUMBER() OVER (PARTITION BY {partition}
                         ORDER BY filed_at DESC, accession DESC, seq DESC) AS winner
                 FROM financial_fact
-                WHERE company_id = ? AND filed_at <= ? {concept_filter}
+                WHERE {where}
             )
             SELECT {_projection(FinancialFact)} FROM visible
             WHERE winner = 1 ORDER BY first_visible

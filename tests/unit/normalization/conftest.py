@@ -37,6 +37,16 @@ def load_facts():
         )
         parsed = parse_companyfacts(body, "fixture-company", snapshot)
         assert parsed.skipped == {}
-        return parsed.facts
+        # These synthetic histories represent facts captured as each filing arrived.
+        return tuple(
+            fact.model_copy(
+                update={
+                    "provenance": fact.provenance.model_copy(
+                        update={"snapshot_id": fact.accession, "retrieved_at": fact.filed_at}
+                    )
+                }
+            )
+            for fact in parsed.facts
+        )
 
     return load
