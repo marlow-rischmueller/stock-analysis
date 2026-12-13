@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_UP, Decimal, localcontext
 
 import pytest
@@ -15,7 +15,7 @@ from research.quality import (
     evaluate,
 )
 
-from .conftest import FIXTURES, result, value
+from .conftest import AS_OF, FIXTURES, result, value
 
 
 def findings(output, rule):
@@ -90,6 +90,31 @@ def test_units_currency_per_share_and_duplicate_conflicts():
     assert findings(output, "currency")
     assert findings(output, "conflict")[0].severity == "critical"
     assert findings(output, "per_share_unit")
+
+
+def test_quality_only_uses_source_evidence_after_retrieval():
+    assets = value("assets", "100", kind="instant")
+    liabilities = value("liabilities", "60", kind="instant")
+    equity = value("equity_including_noncontrolling", "35", kind="instant")
+    (original,) = assets.inputs
+    observed = AS_OF + timedelta(microseconds=1)
+    temporary = original.model_copy(
+        update={
+            "concept": "TemporaryEquityRedemptionValue",
+            "value": Decimal(5),
+            "provenance": original.provenance.model_copy(
+                update={"retrieved_at": observed, "snapshot_id": "late-temporary-equity"}
+            ),
+        }
+    )
+    for cutoff, expected in [(AS_OF, None), (observed, Decimal(5))]:
+        assessed = evaluate(
+            result(assets, liabilities, equity, as_of=cutoff), source_facts=(temporary,)
+        )
+        (balance,) = findings(assessed, "balance")
+        assert dict(balance.measured).get("temporary_equity") == expected
+    with pytest.raises(ValueError, match="as-of"):
+        evaluate(result(assets.model_copy(update={"inputs": (temporary,)})))
 
 
 def test_quarters_and_history_gaps(cases):

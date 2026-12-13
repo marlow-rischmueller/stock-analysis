@@ -1,6 +1,6 @@
 """Manager regressions: explicit NCI evidence, date alignment and as-of assumptions."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -41,6 +41,21 @@ def test_historical_zero_nci_report_blocks_assumption_only_after_filing(load_fac
     assert at(late, "equity_including_noncontrolling", 2024).value is None
     assert at(late, "liabilities", 2024).value is None
     assert normalize(facts, AS_OF) == early
+
+
+def test_equity_assumption_uses_only_retrieved_minority_evidence(load_facts):
+    facts = load_facts("equity_no_nci.json")
+    observed = AS_OF + timedelta(microseconds=1)
+    minority = next(f for f in facts if f.concept == "MinorityInterest")
+    late = minority.model_copy(
+        update={
+            "filed_at": AS_OF,
+            "provenance": minority.provenance.model_copy(update={"retrieved_at": observed}),
+        }
+    )
+    inputs = tuple(f for f in facts if f != minority) + (late,)
+    assert at(normalize(inputs, AS_OF), "equity_including_noncontrolling", 2024).value == 70
+    assert at(normalize(inputs, observed), "equity_including_noncontrolling", 2024).value is None
 
 
 def test_inclusive_equity_is_reported_equity_plus_reported_minority_same_period(load_facts):

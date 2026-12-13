@@ -1,4 +1,5 @@
 import hashlib
+import os
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -261,7 +262,10 @@ def test_balance_diagnostic_explains_nci_or_temporary_equity_without_correction(
 def test_cli_handfixture_current_inputs_and_conflict_origin(tmp_path):
     folder = tmp_path / "companies" / "REVIEW"
     folder.mkdir(parents=True)
-    (folder / "companyfacts.json").write_bytes((FIXTURES / "review_companyfacts.json").read_bytes())
+    source = folder / "companyfacts.json"
+    source.write_bytes((FIXTURES / "review_companyfacts.json").read_bytes())
+    captured = datetime(2025, 5, 15, tzinfo=UTC).timestamp()
+    os.utime(source, (captured, captured))
     out = tmp_path / "review.md"
     assert (
         main(["--companyfacts", str(folder.parent), "--as-of", "2025-05-15", "--out", str(out)])

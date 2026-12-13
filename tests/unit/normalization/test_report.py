@@ -1,14 +1,17 @@
 import csv
 import gzip
 import json
+import os
 import shutil
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from research.normalization.report import main, write_report
 
 from .conftest import FIXTURES
+
+CAPTURED = datetime(2025, 12, 31, tzinfo=UTC).timestamp()
 
 
 @pytest.mark.parametrize("suffix", [".md", ".csv"])
@@ -20,6 +23,7 @@ def test_offline_report_and_no_overwrite(tmp_path, suffix, compressed):
     body = (FIXTURES / "ytd.json").read_bytes()
     path = company / ("companyfacts.json.gz" if compressed else "companyfacts.json")
     path.write_bytes(gzip.compress(body) if compressed else body)
+    os.utime(path, (CAPTURED, CAPTURED))
     original = path.read_bytes()
     out = tmp_path / ("coverage" + suffix)
     write_report(root, date(2025, 12, 31), out, sic={"SYNTH": 6020})
@@ -44,7 +48,9 @@ def test_report_cli_uses_sic_and_reports_empty_input(tmp_path):
     root = tmp_path / "companies"
     company = root / "SYNTH"
     company.mkdir(parents=True)
-    shutil.copyfile(FIXTURES / "ytd.json", company / "companyfacts.json")
+    source = company / "companyfacts.json"
+    shutil.copyfile(FIXTURES / "ytd.json", source)
+    os.utime(source, (CAPTURED, CAPTURED))
     sic = tmp_path / "sic.json"
     sic.write_text(json.dumps({"SYNTH": 6331}), encoding="utf-8")
     out = tmp_path / "report.md"

@@ -336,12 +336,12 @@ def test_legacy_identity_rows_flag_lookback_risk(writer):
 
 def test_versions_and_byte_identical_repetition(xom, writer):
     first = company_overview(xom, "xom", AFTER)
-    assert SERVICE_VERSION == "1.0.1"
+    assert SERVICE_VERSION == "1.0.2"
     assert first.versions.model_dump() == {
-        "service": "1.0.1",
-        "normalization": "1.1.0",
-        "quality": "1.5.0",
-        "history": "1.1.0",
+        "service": "1.0.2",
+        "normalization": "1.1.1",
+        "quality": "1.5.1",
+        "history": "1.1.1",
     }
     again = company_overview(DuckDBRepository(writer), "xom", AFTER)
     assert again.model_dump_json() == first.model_dump_json()
@@ -457,6 +457,59 @@ def test_company_without_identity_links_uses_master_data(repo):
     assert result.series == ()
     assert result.lookback_risk is False
     assert result.quality.company_id == "solo"
+
+
+def test_reused_cik_selects_revisions_after_splitting_the_series(repo):
+    restored = D(2026, 9, 1)
+    original = old_facts("xom")[0]
+    corrected = original.model_copy(update={"value": Decimal(110)})
+    comparison = original.model_copy(
+        update={
+            "value": Decimal(200),
+            "accession": f"{OLD}-26-000010",
+            "filed_at": T_EVIDENCE,
+            "provenance": original.provenance.model_copy(
+                update={"retrieved_at": T_EVIDENCE, "snapshot_id": "comparison"}
+            ),
+        }
+    )
+    later_download = T_EVIDENCE + timedelta(days=1, microseconds=19)
+    corrected_comparison = comparison.model_copy(
+        update={
+            "value": Decimal(-210),
+            "provenance": comparison.provenance.model_copy(
+                update={"retrieved_at": later_download, "snapshot_id": "corrected-comparison"}
+            ),
+        }
+    )
+    repo.write_batch(
+        [
+            XOM.model_copy(update={"cik": OLD}),
+            OLD_SECTION,
+            section("xom", OLD, restored),
+            original,
+            corrected,
+            comparison,
+            corrected_comparison,
+        ]
+    )
+
+    # One period, one winning revision per series. The comparative belongs to the new
+    # series because its filing lies after the break, even though its period is older.
+    for delta, negative in [(-1, False), (0, True), (1, True)]:
+        overview = company_overview(repo, "xom", later_download + timedelta(microseconds=delta))
+        assert [(s.segments[0].valid_from, s.current, s.fact_count) for s in overview.series] == [
+            (OLD_SECTION.valid_from, False, 1),
+            (restored, True, 1),
+        ]
+        assert overview.unassigned_fact_count == 0
+        assert overview.quality is not None
+        findings = [f for f in overview.quality.findings if f.rule_id == "negative"]
+        assert bool(findings) == negative
+        if negative:
+            assert {p.snapshot_id for f in findings for p in f.provenance} == {
+                "corrected-comparison"
+            }
 
 
 def test_issuer_without_section_at_as_of_has_no_quality(repo):

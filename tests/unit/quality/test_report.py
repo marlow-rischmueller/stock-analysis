@@ -1,5 +1,7 @@
 import gzip
 import json
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,8 @@ def test_cli_readonly_new_file_and_sic(tmp_path, compressed, line_ending):
     body = line_ending.join(body.splitlines()) + line_ending
     source = folder / ("companyfacts.json.gz" if compressed else "companyfacts.json")
     source.write_bytes(gzip.compress(body) if compressed else body)
+    captured = datetime(2025, 3, 1, tzinfo=UTC).timestamp()
+    os.utime(source, (captured, captured))
     original = source.read_bytes()
     sic = tmp_path / "sic.json"
     sic.write_bytes(line_ending.join(json.dumps({"BANK": 6020}, indent=2).encode().splitlines()))

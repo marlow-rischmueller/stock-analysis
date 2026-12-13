@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from research.api import Services, create_app
-from research.domain import Company, FinancialFact, Provenance
+from research.domain import Company, FinancialFact, Provenance, facts_as_of
 from research.ir import IrCoverage, IrCoverageStatus, IrQueryMode, IrSourceOnDay
 from research.jobs import Job, JobStatus, JobType, MassIntakeStatus
 
@@ -96,13 +96,16 @@ class FakeRepository:
     def facts(self, company_id):
         return tuple(f for f in self._facts if f.company_id == company_id)
 
-    def facts_as_of(self, company_id, as_of, concepts=None):
+    def facts_as_of(self, company_id, as_of, concepts=None, *, include_revisions=False):
         self.as_of_calls.append((company_id, as_of, concepts))
-        return tuple(
-            f
-            for f in self.facts(company_id)
-            if f.filed_at <= as_of and (concepts is None or f.concept in concepts)
-        )
+        candidates = [
+            f for f in self.facts(company_id) if concepts is None or f.concept in concepts
+        ]
+        if include_revisions:
+            return tuple(
+                f for f in candidates if max(f.filed_at, f.provenance.retrieved_at) <= as_of
+            )
+        return facts_as_of(candidates, as_of)
 
 
 class FakeIr:

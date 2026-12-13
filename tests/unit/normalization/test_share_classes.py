@@ -217,8 +217,8 @@ def at(result, day: date):  # type: ignore[no-untyped-def]
 
 
 def test_version_is_1_1_0() -> None:
-    assert NORMALIZATION_VERSION == "1.1.0"
-    assert normalize((), AS_OF).normalization_version == "1.1.0"
+    assert NORMALIZATION_VERSION == "1.1.1"
+    assert normalize((), AS_OF).normalization_version == "1.1.1"
 
 
 def test_tolerance_default_half_percent_and_configurable() -> None:
