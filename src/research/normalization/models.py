@@ -10,8 +10,8 @@ from research.domain import FinancialFact
 from research.domain.models import ExactDecimal, Text, UtcTimestamp
 from research.shares import EconomicShareCount
 
-NORMALIZATION_VERSION: Final = "1.1.0"
-type NormalizationVersion = Literal["1.0.0", "1.1.0"]
+NORMALIZATION_VERSION: Final = "1.1.1"
+type NormalizationVersion = Literal["1.0.0", "1.1.0", "1.1.1"]
 type ShareClassOutcome = Literal[
     "applied",
     "applied_single_class_reported",

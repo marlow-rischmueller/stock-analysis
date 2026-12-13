@@ -6,6 +6,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 
 from research.domain import FinancialFact, MissingValue, facts_as_of
+from research.domain.queries import fact_known_at
 from research.shares import EconomicShareCount
 
 from .models import (
@@ -649,7 +650,7 @@ def normalize(
         _equity(
             series,
             definitions,
-            tuple(f for f in original if f.filed_at <= cutoff),
+            tuple(f for f in original if fact_known_at(f, cutoff)),
             config,
             na_metrics,
             inclusive_fallback=mapping.version == "1.1.0",

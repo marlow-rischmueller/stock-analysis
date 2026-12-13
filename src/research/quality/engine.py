@@ -13,6 +13,7 @@ from research.domain import (
     Provenance,
     facts_as_of,
 )
+from research.domain.queries import fact_known_at
 from research.normalization.models import (
     NormalizationResult,
     NormalizedValue,
@@ -676,7 +677,7 @@ def evaluate(
             sorted((v for m in result.metrics for v in m.values), key=lambda v: (v.metric, _key(v)))
         )
         if any(
-            f.company_id != result.company_id or f.filed_at > result.as_of
+            f.company_id != result.company_id or not fact_known_at(f, result.as_of)
             for v in values
             for f in v.inputs
         ):

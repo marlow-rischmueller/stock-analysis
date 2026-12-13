@@ -17,6 +17,7 @@ from research.domain import (
     PriceBar,
     PriceBasis,
     Security,
+    facts_as_of,
 )
 from research.history import HISTORY_VERSION, Recorded, build_series
 from research.normalization import NORMALIZATION_VERSION, NormalizationConfig, normalize
@@ -176,7 +177,11 @@ def _facts_by_cik(
     result: dict[str | int, tuple[FinancialFact, ...]] = {}
     for cik in ciks:
         ids = _unique([*(c.id for c in companies if c.cik == cik), f"sec:{cik}"])
-        found = [facts for i in ids if (facts := repository.facts_as_of(i, cutoff))]
+        found = [
+            facts
+            for i in ids
+            if (facts := repository.facts_as_of(i, cutoff, include_revisions=True))
+        ]
         if len(found) > 1:
             raise IdentityConflict("Facts of one CIK under several company ids")
         result[cik] = found[0] if found else ()
@@ -232,7 +237,9 @@ def company_overview(
                 series_id=s.series_id,
                 current=current is not None and s.series == current.series,
                 ciks=s.ciks,
-                fact_count=len(s.facts),
+                # Count winners per source company within this series. Normalization can
+                # additionally reconcile equal keys across CIKs of a confirmed continuation.
+                fact_count=len(facts_as_of((origin.fact for origin in s.origins), cutoff)),
                 segments=tuple(
                     SegmentView(
                         issuer_id=g.issuer_id,

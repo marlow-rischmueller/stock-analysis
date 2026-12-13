@@ -16,9 +16,9 @@ from research.domain import (
     validate_issuer_cik_links,
 )
 from research.domain.models import _cik
-from research.domain.queries import Boundary
+from research.domain.queries import Boundary, fact_known_at
 
-HISTORY_VERSION: Final = "1.1.0"
+HISTORY_VERSION: Final = "1.1.1"
 type IdentityEntry = IssuerCikLink | CompanyLink | HistoryContinuity
 # Capture time per identity entry; None = stored without capture time (legacy, unknown).
 type Recorded = Mapping[IdentityEntry, datetime | None]
@@ -140,8 +140,8 @@ def build_series(
     unknown (conservative: separate series). Entries mapped to None (stored before
     migration 0009) and all entries without a mapping keep the business-validity
     approximation; used ones are listed in ``recorded_unknown`` (look-back risk). Facts of
-    CIKs in one series are merged; equal fact keys become revisions (later filing wins via
-    ``facts_as_of``). Details: README.
+    CIKs in one series are merged with their known facts; equal fact keys become revisions
+    during normalization (later filing wins via ``facts_as_of``). Details: README.
     """
     cutoff = _cutoff(as_of)
     day = cutoff.date()
@@ -191,7 +191,7 @@ def build_series(
 
     grouped: dict[str, list[FinancialFact]] = {}
     for key, facts in facts_by_cik.items():
-        grouped.setdefault(_cik(key), []).extend(facts)
+        grouped.setdefault(_cik(key), []).extend(f for f in facts if fact_known_at(f, cutoff))
     for facts in grouped.values():
         if len({f.company_id for f in facts}) > 1:
             raise ValueError("Facts of one CIK must share one company_id")

@@ -35,11 +35,13 @@ Konstruktoren oder `model_validate`/`model_validate_json` einlesen.
   Zeitkonvention wählen; diese Verträge erfinden keinen Veröffentlichungszeitpunkt.
 - `fact_key` entspricht exakt dem beauftragten Tupel aus Firma, Taxonomie, Tag,
   Einheit, Beginn und Ende. `facts_as_of` liefert ein Tupel in Reihenfolge der
-  ersten bis zum Stichtag sichtbaren Schlüssel. Auswahl: größtes `filed_at <= as_of`,
-  dann lexikografisch größte Accession (festes Format), dann letzter Eingabeeintrag.
+  ersten bis zum Stichtag sichtbaren Schlüssel. Sichtbar sind Fakten mit
+  `filed_at <= as_of` und `provenance.retrieved_at <= as_of` (E143).
+  Unter diesen gewinnt das größte `filed_at`, dann die lexikografisch größte
+  Accession (festes Format), dann der letzte Eingabeeintrag.
   `revisions` sortiert aufsteigend nach Zeitpunkt und Accession; bei identischen
-  Paaren bleibt die Eingabereihenfolge erhalten. Abrufzeitpunkte haben darauf
-  keinen Einfluss. Auch eine fehlende Revision ersetzt eine ältere Zahl sichtbar.
+  Paaren bleibt die Eingabereihenfolge erhalten. Auch eine fehlende Revision
+  ersetzt eine ältere Zahl sichtbar.
   Grundlage: `docs/11_Datenmodell.md`, E44(4), SEC-Spike-README.
 - Zahlen sind endliche Decimal-Werte; float und bool werden abgelehnt.
   JSON serialisiert Decimal als String, einschließlich Nachkommastellen.

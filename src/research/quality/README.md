@@ -1,6 +1,6 @@
 # M2.6 – Datenqualität v1
 
-`QUALITY_VERSION` (aktuell 1.5.0, siehe unten; 1.1.0: Reviewkorrekturen: Periodenauswahl, Sperrumfang,
+`QUALITY_VERSION` (aktuell 1.5.1 mit Faktenstichtag nach E143; 1.1.0: Reviewkorrekturen: Periodenauswahl, Sperrumfang,
 Quartalshistorie und Originalbelege). Reine, deterministische Prüfungen; frozen
 Pydantic-Verträge mit `extra="forbid"`. Keine Korrektur, Speicherung, Settings,
 `.env`, Netzwerkzugriffe oder neuen Abhängigkeiten. M2.4/M2.5 und die

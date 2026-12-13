@@ -95,14 +95,16 @@ Durch die frühere Wert-Deduplizierung bereits verlorene Beobachtungen lassen si
 aus den vorhandenen Datenbankzeilen nicht nachträglich rekonstruieren.
 
 Die monotone `seq` hält die Reihenfolge erfolgreicher Einfügungen fest; Lücken
-durch Rollbacks sind zulässig. SQL-As-of filtert zuerst `filed_at <= as_of`,
-partitioniert exakt nach `fact_key` (auch NULL-Periodenbeginn), wählt größtes
+durch Rollbacks sind zulässig. `facts_as_of` prüft zuerst `filed_at <= as_of` und
+`provenance.retrieved_at <= as_of` (E143). Die Abrufzeit stammt aus der Faktenprovenienz.
+Altzeilen ohne verwertbare Abrufzeit gelten als unbekannt. Die Abfrage partitioniert
+exakt nach `fact_key` (auch NULL-Periodenbeginn), wählt größtes
 `filed_at`, größte Accession, höchste `seq` und sortiert nach erster sichtbarer
-`seq` je Schlüssel. Damit entspricht das Ergebnis der reinen M2.1-Funktion über
-persistierte Fakten in Einfügereihenfolge. `revisions(key)` sortiert aufsteigend
-nach Zeitpunkt, Accession und `seq`. Abrufzeiten entscheiden keine As-of-Auswahl.
-Diese Fakten-As-of-Regel bleibt von den abrufzeitbasierten Kurs-/Action-Abfragen
-getrennt. Alle externen Werte werden gebunden, einschließlich beliebiger Konzeptnamen.
+`seq` je Schlüssel. `include_revisions=True` liefert alle bekannten Revisionen in
+Einfügereihenfolge für die anschließende Bildung von Historienreihen.
+`facts(company_id)` liest den Bestand in Einfügereihenfolge. `revisions(key)` sortiert
+aufsteigend nach Filing-Zeit, Accession und `seq`. Alle externen Werte werden gebunden,
+einschließlich beliebiger Konzeptnamen.
 
 ## Eigentum und Migrationen
 

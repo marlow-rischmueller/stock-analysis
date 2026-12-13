@@ -1,4 +1,4 @@
-# M2.14b2b/M2.14b2f – Faktenreihen je Historienreihe (`HISTORY_VERSION` 1.1.0)
+# M2.14b2b/M2.14b2f – Faktenreihen je Historienreihe (`HISTORY_VERSION` 1.1.1)
 
 Reine, offline arbeitende Funktion `build_series`: aus Emittent, `IssuerCikLink`,
 `CompanyLink`, `HistoryContinuity` und Fakten **je CIK** entstehen die Historienreihen
@@ -33,7 +33,7 @@ quality = evaluate(normalized, history=current.segments)
   zusammengeführt. Tragen sie verschiedene `company_id`, erhält jede Reihenfakt-Kopie die
   Reihen-ID `series:<issuer_id>:<series>`; damit fallen gleiche Schlüssel (Taxonomie, Tag,
   Einheit, Periode) zusammen und gelten als **Revisionen**: spätere Einreichung gewinnt,
-  bei Gleichstand höhere Accession (`facts_as_of`, Stichtagsprinzip unverändert). Das gilt
+  bei Gleichstand höhere Accession (`facts_as_of` in der Normalisierung). Das gilt
   für Vergleichszahlen des neuen CIK zu Perioden vor dem Wechsel ebenso wie für
   Restatements. Nur `company_id` wird in der Kopie ersetzt; Accession, `filed_at` und
   Provenienz bleiben. `HistorySeries.origin_of(fakt)` liefert je Reihenfakt (z. B. aus
@@ -63,7 +63,8 @@ Datum = ganzer UTC-Tag (wie `normalize`). Bekannt ist zum Stichtag:
 - ein `CompanyLink` mit `effective_on` ab diesem Tag; ohne Stichtag nur, wenn der
   Nachfolger bereits einen bekannten Abschnitt hat (sonst betrifft er ein späteres
   Ereignis);
-- `HistoryContinuity` nur zusammen mit beiden Abschnitten.
+- `HistoryContinuity` nur zusammen mit beiden Abschnitten;
+- ein Finanzfakt nach Einreichung und Abruf (beide Zeitpunkte einschließlich, E143).
 
 Erfassungszeitpunkt (F21, Migration 0009): `recorded_at` ist die Abbildung Eintrag →
 Erfassungszeit, aus der DB über `DuckDBRepository.identity_recorded_at(...)`. Dann gilt je
