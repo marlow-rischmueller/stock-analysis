@@ -341,7 +341,7 @@ def test_versions_and_byte_identical_repetition(xom, writer):
         "service": "1.0.2",
         "normalization": "1.1.1",
         "quality": "1.5.1",
-        "history": "1.1.1",
+        "history": "1.1.2",
     }
     again = company_overview(DuckDBRepository(writer), "xom", AFTER)
     assert again.model_dump_json() == first.model_dump_json()
