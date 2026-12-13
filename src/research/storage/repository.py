@@ -535,16 +535,19 @@ class DuckDBRepository:
     ) -> tuple[T, ...]:
         parameters: list[Any] = [security_id]
         where = "security_id = ?"
+        event_day = "ex_date"
         partition = "security_id, kind, ex_date"
         if model is PriceBar:
+            event_day = "trading_day"
             partition = "security_id, trading_day, price_basis"
             where += " AND price_basis = ?"
             parameters.append(basis)
         if as_of is not None:
             if as_of.tzinfo is None or as_of.utcoffset() is None:
                 raise ValueError("as_of must be timezone-aware")
-            where += " AND retrieved_at <= ?"
-            parameters.append(as_of.astimezone(UTC))
+            cutoff = as_of.astimezone(UTC)
+            where += f" AND retrieved_at <= ? AND {event_day} <= ?"
+            parameters.extend([cutoff, cutoff.date()])
         return self._query(
             model,
             f"""
