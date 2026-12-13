@@ -539,6 +539,34 @@ def test_confirmation_requires_nonempty_note(
     assert succession_rows(writer) == before
 
 
+@pytest.mark.parametrize("note", [pytest.param(None, id="missing"), pytest.param("", id="empty")])
+@pytest.mark.parametrize(
+    ("confirm_path", "inputs"),
+    [
+        pytest.param(confirm, {"predecessor_issuer_id": "xom", "document": None}, id="same_issuer"),
+        pytest.param(
+            confirm_company,
+            {
+                "continuity": ContinuityCriteria(
+                    same_reporting_entity=True,
+                    no_structural_break=False,
+                    reason="Strukturbruch durch Wechsel des Konsolidierungskreises",
+                    evidence="Überleitung vor und nach der Umstrukturierung",
+                )
+            },
+            id="structural_break",
+        ),
+    ],
+)
+def test_explicit_same_issuer_or_structural_break_still_requires_note(
+    repository, writer, confirm_path, inputs, note
+):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="Notiz"):
+        confirm_path(repository, note=note, **inputs)
+    assert succession_rows(writer) == before
+
+
 def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
     confirm(repository)
     links = repository.issuer_cik_links("xom")
@@ -644,11 +672,51 @@ def test_document_digest_preserves_raw_utf8_and_line_endings(tmp_path):
     assert digests[0] != digests[1]
 
 
+def test_overridden_cutover_rejects_nonmatching_quote(repository, writer):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="^Auszug kommt im Dokumenttext nicht vor$"):
+        confirm(
+            repository,
+            effective_date=date(2026, 7, 2),
+            effective_date_reason="Wirksamkeit laut Umstrukturierungsbeschluss",
+            document=document(excerpt="became the successor registrant of Acme Corp"),
+        )
+    assert succession_rows(writer) == before
+
+
+def test_overridden_cutover_hashes_original_crlf(repository):
+    raw_lf = f"<p>Annexe: données non citées.</p>\n<p>{EXCERPT}</p>\n"
+    raw_crlf = raw_lf.replace("\n", "\r\n")
+    expected_hash = hashlib.sha256(raw_crlf.encode("utf-8")).hexdigest()
+    normalized_hash = hashlib.sha256(raw_lf.encode("utf-8")).hexdigest()
+    assert expected_hash != normalized_hash
+
+    confirm(
+        repository,
+        effective_date=date(2026, 7, 2),
+        effective_date_reason="Wirksamkeit laut Umstrukturierungsbeschluss",
+        document=document(document_text=raw_crlf),
+    )
+    old, new = repository.issuer_cik_links("xom")
+    for link in (old, new):
+        assert f"SHA-256 {expected_hash}:" in link.evidence
+        assert normalized_hash not in link.evidence
+
+
 @pytest.mark.parametrize("accession", ["0000034088-26-000050", "0002115436-26-999999"])
 def test_foreign_accession_is_error(repository, writer, accession):
     before = succession_rows(writer)
     with pytest.raises(ValueError, match="Accession"):
         confirm(repository, document=document(accession=accession))
+    assert succession_rows(writer) == before
+
+
+def test_merger_rejects_predecessor_accession(repository, writer):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="Accession"):
+        confirm_company(
+            repository, link_kind="merger", document=document(accession="0000034088-26-000050")
+        )
     assert succession_rows(writer) == before
 
 
@@ -831,6 +899,43 @@ def test_ambiguous_candidate_needs_explicit_choice_from_options(repository):
     assert repository.issuer_cik_links("xom") == ()
     confirm_succession(ambiguous, repository, predecessor_cik=PRED, **common)
     assert [link.cik for link in repository.issuer_cik_links("xom")] == [PRED, SUCC]
+
+
+def test_second_valid_predecessor_choice_is_honored(repository):
+    data = add_row(
+        load("successor_submissions.json"),
+        "0000099999-26-000001",
+        "8-K",
+        "2026-07-02",
+        "2026-07-02",
+    )
+    filings = [successor(data)]
+    (ambiguous,) = derive_succession_candidates(filings, known_ciks=[PRED, OTHER]).candidates
+    assert ambiguous.status == "ambiguous"
+    assert ambiguous.predecessor_options == (PRED, OTHER)
+
+    other_history = pred_submissions(
+        [("0000099999-03-000001", "10-K", "2003-03-14", "")], cik=OTHER
+    )
+    confirm(
+        repository,
+        succession_candidate=ambiguous,
+        successor=filings,
+        predecessor_cik=OTHER,
+        predecessors=[*predecessor(), other_history],
+    )
+    old, new = repository.issuer_cik_links("xom")
+    assert (old.cik, old.valid_from, old.valid_to, new.cik) == (
+        OTHER,
+        date(2003, 3, 14),
+        EVENT,
+        SUCC,
+    )
+    assert old.evidence == EXPECTED_EVIDENCE + (
+        "; Beginn 2003-03-14 = frühester belegter Filing-Tag (10-K 0000099999-03-000001) "
+        "in Vorgänger-submissions (belegte Untergrenze, kein tatsächlicher Beginn)"
+    )
+    assert repository.issuer_cik_links_for_cik(PRED) == ()
 
 
 def test_candidate_without_predecessor_needs_explicit_cik(repository):
@@ -1029,11 +1134,11 @@ def test_visible_text_after_closed_hidden_block_still_counts(repository):
     assert {link.origin for link in repository.issuer_cik_links("xom")} == {"manual_confirmed"}
 
 
-def pred_submissions(rows):
+def pred_submissions(rows, *, cik=PRED):
     """Vorgänger-submissions aus (Accession, Form, Filing-Tag, Periodenende)."""
     return parsed(
         {
-            "cik": PRED,
+            "cik": cik,
             "name": "Predecessor",
             "filings": {
                 "recent": {
@@ -1047,7 +1152,7 @@ def pred_submissions(rows):
                 "files": [],
             },
         },
-        PRED,
+        cik,
     )
 
 
