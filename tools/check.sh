@@ -7,9 +7,10 @@ trap 'rc=$?; printf "%s\n" "Fehler: Offline-Prüfung fehlgeschlagen."; exit "$rc
 cleanup() {
     rc=$?
     trap - EXIT ERR
+    trap '' PIPE
     set +e
     size="$(du -sh -- "${TEMP:-}" | cut -f1)" || size=unbekannt
-    printf 'Testtemp: %s\n' "${size:-unbekannt}"
+    printf '\nTesttemp: %s\n' "${size:-unbekannt}" || :
     exit "$rc"
 }
 trap cleanup EXIT
