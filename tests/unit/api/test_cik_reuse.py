@@ -1,6 +1,6 @@
 """E148 acceptance tests through the public API and the overview read service."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from re import escape
@@ -13,7 +13,7 @@ from research.config import Settings
 from research.domain import CompanyLink, HistoryContinuity, IssuerCikLink
 from research.providers.sec.client import SecClient
 from research.providers.sec.service import TICKERS_URL, SecIngestService
-from research.services import IdentityConflict, company_overview
+from research.services import IdentityConflict, company_facts_as_of, company_overview
 from research.storage import DuckDBRepository, RawArchive, WriterService
 
 from .conftest import LOOPBACK, NOW, FakeIr, FakeJobs, make_company, make_fact
@@ -26,6 +26,44 @@ SUCCESSOR_END = date(2026, 8, 1)
 CAPTURE = datetime(2026, 5, 10, 13, tzinfo=UTC)
 BEFORE_CAPTURE = CAPTURE - timedelta(microseconds=1)
 REASON = f"CIK {CIK} is assigned to multiple issuers."
+
+
+@pytest.mark.parametrize("reader", [company_facts_as_of, company_overview])
+@pytest.mark.parametrize(
+    ("cutoff", "blocked"),
+    [
+        (datetime(2026, 4, 30, 23, 30, tzinfo=timezone(-timedelta(hours=8))), True),
+        (datetime(2026, 5, 1, 0, 30, tzinfo=timezone(timedelta(hours=2))), False),
+    ],
+)
+def test_reuse_boundary_uses_utc_day(database, reader, cutoff, blocked):
+    repo, _ = database
+    repo.write_batch(
+        [
+            make_company("former", lei=None),
+            make_company("later", cik=OTHER, lei=None),
+            section("former", CIK, START.date(), REUSE),
+            section("later", CIK, REUSE),
+            make_fact(company_id="former", value="-349"),
+        ]
+    )
+    for instant in (cutoff, cutoff.astimezone(UTC)):
+        if blocked:
+            with pytest.raises(IdentityConflict, match=CIK):
+                reader(repo, "former", instant)
+        else:
+            result = reader(repo, "former", instant)
+            if reader is company_facts_as_of:
+                assert [fact.value for fact in result] == [Decimal("-349")]
+            else:
+                assert result.series[0].fact_count == 1
+
+
+@pytest.mark.parametrize("reader", [company_facts_as_of, company_overview])
+def test_reuse_readers_reject_naive_cutoff(database, reader):
+    repo, _ = database
+    with pytest.raises(ValueError, match="timezone-aware"):
+        reader(repo, "former", datetime(2026, 5, 1))
 
 
 @pytest.fixture
