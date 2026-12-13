@@ -4,13 +4,16 @@ Handgeschriebene, gekürzte Fixtures nach dem Muster einer Holding-Umstrukturier
 (8-K12B, Rule 12g-3(a)); Erwartungswerte sind von Hand festgelegt.
 """
 
+import hashlib
 import json
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from research.domain import CompanyLink, IssuerCikLink, cik_at, history_segments
+from research.domain import CompanyLink, HistoryContinuity, IssuerCikLink, cik_at, history_segments
 from research.providers.sec.succession import (
     ContinuityCriteria,
     DocumentEvidence,
@@ -28,6 +31,25 @@ OTHER = "0000099999"
 AGENT_PREFIX = "0001193125"
 EVENT = date(2026, 7, 1)
 EXCERPT = "became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)"
+DOCUMENT_MARKER = "each EMC share was exchanged one-for-one."
+STRUCTURE_EVENT_KINDS = ("merger", "spin_off", "split_up", "absorption", "reorganization", "other")
+CONTINUITY_REASON = "Gleiche Berichtseinheit nach Sitzverlegung"
+CONTINUITY_EVIDENCE = "Überleitung der konsolidierten Berichtskreise"
+EXPECTED_EVENT = "Nachfolge 8-K12B 0001193125-26-291990 vom 2026-07-01"
+EXPECTED_DOCUMENT_DIGEST_AND_QUOTE = (
+    "SHA-256 8b544925935b3d697b2835221b207a2d134933dc18168ba8c1e5c8626e93bfce: "
+    "„became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)“"
+)
+EXPECTED_MANUAL_EVIDENCE = f"{EXPECTED_EVENT}; Manuell bestätigt: Nutzer prüfte 10-Q Note 1 manuell"
+EXPECTED_EVIDENCE = (
+    f"{EXPECTED_EVENT}; Manuell bestätigt: Manuell geprüft; "
+    "ungeprüftes Zitat (Sichtbarkeit ungeprüft), Accession 0002115436-26-000020, "
+    f"{EXPECTED_DOCUMENT_DIGEST_AND_QUOTE}"
+)
+EXPECTED_PREDECESSOR_SUFFIX = (
+    "; Beginn 2001-03-01 = frühester belegter Filing-Tag (8-K 0000034088-01-000002) "
+    "in Vorgänger-submissions (belegte Untergrenze, kein tatsächlicher Beginn)"
+)
 
 
 def load(name):
@@ -77,9 +99,14 @@ def document(**changes):
 
 
 @pytest.fixture
-def repository(tmp_path):
+def writer(tmp_path):
     with WriterService(tmp_path / "research.duckdb") as writer:
-        yield DuckDBRepository(writer)
+        yield writer
+
+
+@pytest.fixture
+def repository(writer):
+    return DuckDBRepository(writer)
 
 
 # --- Ableitung ---------------------------------------------------------------
@@ -240,28 +267,322 @@ def candidate(**kwargs):
     ).candidates[0]
 
 
-def confirm(repository, **changes):
+def confirm(repository, *, succession_candidate=None, **changes):
     values = dict(
         kind="cik_change",
         issuer_id="xom",
         successor=[successor()],
         predecessors=predecessor(),
         document=document(),
+        note="Manuell geprüft",
     )
-    return confirm_succession(candidate(), repository, **(values | changes))
+    if succession_candidate is None:
+        succession_candidate = candidate()
+    return confirm_succession(succession_candidate, repository, **(values | changes))
 
 
-def test_confirm_cik_change_with_valid_excerpt_is_official_filing(repository):
+def confirm_company(repository, **changes):
+    values = dict(
+        kind="successor_company",
+        issuer_id="holdings",
+        predecessor_issuer_id="emc",
+        link_kind="reorganization",
+    )
+    return confirm(repository, **(values | changes))
+
+
+@pytest.fixture(
+    params=[
+        pytest.param((confirm, "xom", "xom", None), id="cik_change"),
+        *(
+            pytest.param((confirm_company, "emc", "holdings", kind), id=f"successor_company_{kind}")
+            for kind in STRUCTURE_EVENT_KINDS
+        ),
+    ]
+)
+def succession_path(request):
+    return request.param
+
+
+@pytest.fixture(params=[pytest.param(True, id="document"), pytest.param(False, id="no_document")])
+def with_document(request):
+    return request.param
+
+
+@dataclass(frozen=True)
+class FilingCase:
+    inputs: dict[str, Any]
+    filing_date: date
+    predecessor_start: date
+    evidence: str
+    predecessor_suffix: str
+
+
+@pytest.fixture(params=["original_filings", "alternate_filings"])
+def filing_case(request, with_document):
+    if request.param == "original_filings":
+        return FilingCase(
+            inputs={"document": document(), "note": "Manuell geprüft"}
+            if with_document
+            else {"document": None, "note": "Nutzer prüfte 10-Q Note 1 manuell"},
+            filing_date=EVENT,
+            predecessor_start=date(2001, 3, 1),
+            evidence=EXPECTED_EVIDENCE if with_document else EXPECTED_MANUAL_EVIDENCE,
+            predecessor_suffix=EXPECTED_PREDECESSOR_SUFFIX,
+        )
+
+    data = remove_form(remove_form(load("successor_submissions.json"), "8-K12B"), "10-Q")
+    add_row(data, "0001193125-26-200001", "8-K12G3", "2026-06-30")
+    add_row(data, "0002115436-26-000021", "10-Q", "2026-11-03", "2026-09-30")
+    filings = [successor(data)]
+    (alternate_candidate,) = derive_succession_candidates(filings).candidates
+    evidence = (
+        "Nachfolge 8-K12G3 0001193125-26-200001 vom 2026-06-30; "
+        "Manuell bestätigt: Zweite Prüfung durch den Nutzer"
+    )
+    if with_document:
+        evidence += (
+            "; ungeprüftes Zitat (Sichtbarkeit ungeprüft), Accession 0002115436-26-000021, "
+            f"{EXPECTED_DOCUMENT_DIGEST_AND_QUOTE}"
+        )
+    return FilingCase(
+        inputs={
+            "succession_candidate": alternate_candidate,
+            "successor": filings,
+            "predecessor_cik": PRED,
+            "predecessors": [
+                pred_submissions([("0000034088-02-000001", "10-K", "2002-03-15", "")])
+            ],
+            "document": document(accession="0002115436-26-000021") if with_document else None,
+            "note": "Zweite Prüfung durch den Nutzer",
+        },
+        filing_date=date(2026, 6, 30),
+        predecessor_start=date(2002, 3, 15),
+        evidence=evidence,
+        predecessor_suffix=(
+            "; Beginn 2002-03-15 = frühester belegter Filing-Tag (10-K 0000034088-02-000001) "
+            "in Vorgänger-submissions (belegte Untergrenze, kein tatsächlicher Beginn)"
+        ),
+    )
+
+
+@pytest.fixture(params=["standard_cutover", "overridden_cutover"])
+def confirmation_cutover(request, filing_case):
+    if request.param == "standard_cutover":
+        return filing_case.filing_date, {}, ""
+    return (
+        date(2026, 7, 2),
+        {
+            "effective_date": date(2026, 7, 2),
+            "effective_date_reason": "Laut Umstrukturierungsbeschluss wirksam am 2. Juli",
+        },
+        "; Stichtag 2026-07-02: Laut Umstrukturierungsbeschluss wirksam am 2. Juli",
+    )
+
+
+@pytest.fixture(
+    params=[pytest.param(False, id="no_continuity"), pytest.param(True, id="with_continuity")]
+)
+def with_continuity(request):
+    return request.param
+
+
+@pytest.fixture
+def confirmation_inputs(filing_case, confirmation_cutover, succession_path, with_continuity):
+    _, cutover_inputs, _ = confirmation_cutover
+    _, _, _, link_kind = succession_path
+    continuity = None
+    if with_continuity:
+        continuity = ContinuityCriteria(
+            same_reporting_entity=True,
+            no_structural_break=True,
+            reason=CONTINUITY_REASON,
+            evidence=CONTINUITY_EVIDENCE,
+        )
+    return filing_case.inputs | cutover_inputs | {"link_kind": link_kind, "continuity": continuity}
+
+
+@pytest.fixture(params=["empty", "official_filing", "manual_confirmed", "repeat"])
+def existing_predecessor(
+    request, repository, succession_path, confirmation_inputs, confirmation_cutover
+):
+    confirm_path, predecessor_id, _, _ = succession_path
+    cutover, _, _ = confirmation_cutover
+    if request.param == "empty":
+        return None
+    if request.param == "repeat":
+        confirm_path(repository, **confirmation_inputs)
+        return None
+    existing = IssuerCikLink(
+        issuer_id=predecessor_id,
+        cik=PRED,
+        valid_from=date(1990, 1, 1),
+        valid_to=cutover,
+        origin=request.param,
+        evidence=f"Bestandsbeleg vor der Nachfolgebestätigung ({request.param})",
+    )
+    repository.put(existing)
+    return existing
+
+
+def succession_rows(writer):
+    with writer._cursor() as db:
+        return (
+            db.execute("SELECT * FROM issuer_cik_link ORDER BY seq").fetchall(),
+            db.execute("SELECT * FROM company_link ORDER BY seq").fetchall(),
+            db.execute("SELECT * FROM history_continuity ORDER BY seq").fetchall(),
+        )
+
+
+def test_confirmation_links_have_complete_manual_evidence(
+    writer,
+    repository,
+    succession_path,
+    confirmation_inputs,
+    existing_predecessor,
+    filing_case,
+    confirmation_cutover,
+    with_continuity,
+):
+    confirm_path, predecessor_id, successor_id, link_kind = succession_path
+    doc = confirmation_inputs["document"]
+    cutover, _, cutover_suffix = confirmation_cutover
+    evidence = filing_case.evidence + cutover_suffix
+    expected_predecessor = existing_predecessor or IssuerCikLink(
+        issuer_id=predecessor_id,
+        cik=PRED,
+        valid_from=filing_case.predecessor_start,
+        valid_to=cutover,
+        origin="manual_confirmed",
+        evidence=evidence + filing_case.predecessor_suffix,
+    )
+    expected_successor = IssuerCikLink(
+        issuer_id=successor_id,
+        cik=SUCC,
+        valid_from=cutover,
+        valid_to=None,
+        origin="manual_confirmed",
+        evidence=evidence,
+    )
+    expected_company_links = ()
+    if link_kind is not None:
+        expected_company_links = (
+            CompanyLink(
+                predecessor_id=predecessor_id,
+                successor_id=successor_id,
+                reason=evidence,
+                origin="manual_confirmed",
+                kind=link_kind,
+                effective_on=cutover,
+            ),
+        )
+    expected_continuity = ()
+    if with_continuity:
+        expected_continuity = (
+            HistoryContinuity(
+                from_issuer_id=predecessor_id,
+                from_cik=PRED,
+                to_issuer_id=successor_id,
+                to_cik=SUCC,
+                comparable=True,
+                same_reporting_entity=True,
+                no_structural_break=True,
+                reason=CONTINUITY_REASON,
+                evidence=CONTINUITY_EVIDENCE,
+            ),
+        )
+    expected = (
+        expected_predecessor,
+        expected_successor,
+        *expected_company_links,
+        *expected_continuity,
+    )
+    if doc is not None:
+        assert DOCUMENT_MARKER in doc.document_text
+        assert DOCUMENT_MARKER not in doc.excerpt
+    before = succession_rows(writer)
+    confirmed = confirm_path(repository, **confirmation_inputs)
+    if doc is not None:
+        for link in confirmed:
+            if isinstance(link, (CompanyLink, IssuerCikLink)):
+                proof = link.reason if isinstance(link, CompanyLink) else link.evidence
+                assert DOCUMENT_MARKER not in proof
+    assert confirmed == expected
+    assert repository.issuer_cik_links_for_cik(PRED) == (expected_predecessor,)
+    assert repository.issuer_cik_links_for_cik(SUCC) == (expected_successor,)
+    assert repository.company_links(successor_id) == expected_company_links
+    assert repository.company_links(predecessor_id) == expected_company_links
+    assert repository.history_continuity(successor_id) == expected_continuity
+    after = succession_rows(writer)
+    for existing_rows, current_rows in zip(before, after, strict=True):
+        assert current_rows[: len(existing_rows)] == existing_rows
+    assert confirm_path(repository, **confirmation_inputs) == expected
+    assert succession_rows(writer) == after
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        pytest.param(None, id="none"),
+        pytest.param("", id="empty"),
+        pytest.param("  \t ", id="spaces_and_tab"),
+        pytest.param("\n", id="newline"),
+    ],
+)
+def test_confirmation_requires_nonempty_note(
+    writer, repository, succession_path, confirmation_inputs, existing_predecessor, note
+):
+    confirm_path, _, _, _ = succession_path
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="Notiz"):
+        confirm_path(repository, **(confirmation_inputs | {"note": note}))
+    assert succession_rows(writer) == before
+
+
+@pytest.mark.parametrize("note", [pytest.param(None, id="missing"), pytest.param("", id="empty")])
+@pytest.mark.parametrize(
+    ("confirm_path", "inputs"),
+    [
+        pytest.param(confirm, {"predecessor_issuer_id": "xom", "document": None}, id="same_issuer"),
+        pytest.param(
+            confirm_company,
+            {
+                "continuity": ContinuityCriteria(
+                    same_reporting_entity=True,
+                    no_structural_break=False,
+                    reason="Strukturbruch durch Wechsel des Konsolidierungskreises",
+                    evidence="Überleitung vor und nach der Umstrukturierung",
+                )
+            },
+            id="structural_break",
+        ),
+    ],
+)
+def test_explicit_same_issuer_or_structural_break_still_requires_note(
+    repository, writer, confirm_path, inputs, note
+):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="Notiz"):
+        confirm_path(repository, note=note, **inputs)
+    assert succession_rows(writer) == before
+
+
+def test_confirm_cik_change_with_valid_excerpt_is_manual_confirmed(repository):
     confirm(repository)
     links = repository.issuer_cik_links("xom")
     assert [(link.cik, link.valid_from, link.valid_to, link.origin) for link in links] == [
-        (PRED, date(2001, 3, 1), EVENT, "official_filing"),
-        (SUCC, EVENT, None, "official_filing"),
+        (PRED, date(2001, 3, 1), EVENT, "manual_confirmed"),
+        (SUCC, EVENT, None, "manual_confirmed"),
     ]
     old, new = links
+    assert new.evidence == EXPECTED_EVIDENCE
     assert "0001193125-26-291990" in new.evidence
     assert "0002115436-26-000020" in new.evidence
     assert "12g-3(a)" in new.evidence
+    assert EXCERPT in new.evidence
+    assert "ungeprüftes Zitat (Sichtbarkeit ungeprüft)" in new.evidence
+    assert "Manuell geprüft" in new.evidence
+    assert "8b544925935b3d697b2835221b207a2d134933dc18168ba8c1e5c8626e93bfce" in new.evidence
     assert "2001-03-01" in old.evidence and "Untergrenze" in old.evidence
     assert cik_at(links, "xom", date(2026, 6, 30)) == PRED
     assert cik_at(links, "xom", EVENT) == SUCC
@@ -293,37 +614,123 @@ def test_confirm_with_continuity_criteria_one_series(repository):
 
 
 def test_excerpt_not_in_document_is_error_and_writes_nothing(repository):
-    with pytest.raises(ValueError, match="Auszug"):
+    with pytest.raises(ValueError, match="^Auszug kommt im Dokumenttext nicht vor$"):
         confirm(
             repository, document=document(excerpt="became the successor registrant of Acme Corp")
         )
     assert repository.issuer_cik_links("xom") == ()
 
 
-def test_excerpt_wording_must_match_exactly_apart_from_whitespace(repository):
-    with pytest.raises(ValueError, match="Auszug"):
-        confirm(repository, document=document(excerpt=EXCERPT.replace("registrant", "regis trant")))
+@pytest.mark.parametrize(
+    "excerpt",
+    [
+        pytest.param(EXCERPT.replace("registrant", "regis trant"), id="changed_word"),
+        pytest.param(EXCERPT.replace("EMC", "emc"), id="changed_case"),
+    ],
+)
+@pytest.mark.parametrize("confirm_path", [confirm, confirm_company])
+def test_excerpt_wording_must_match_exactly_apart_from_whitespace(
+    repository, writer, confirm_path, excerpt
+):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="^Auszug kommt im Dokumenttext nicht vor$"):
+        confirm_path(repository, document=document(excerpt=excerpt))
+    assert succession_rows(writer) == before
 
 
-def test_foreign_accession_is_error(repository):
+def test_document_digest_preserves_raw_utf8_and_line_endings(tmp_path):
+    raw_lf = (
+        " \t<html>\n  <p>became the  successor registrant of EMC’s\n"
+        "    common stock pursuant to Rule 12g-3(a)</p>\t\n"
+        "  <p>Annexe: données non citées.</p>\n</html> \t\n"
+    )
+    raw_crlf = raw_lf.replace("\n", "\r\n")
+    excerpt = (
+        "\tbecame\u00a0the successor\tregistrant of EMC’s common stock\n pursuant to Rule 12g-3(a) "
+    )
+    digests = []
+    for label, raw in (("lf", raw_lf), ("crlf", raw_crlf)):
+        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        digests.append(digest)
+        proof = (
+            "Nachfolge 8-K12B 0001193125-26-291990 vom 2026-07-01; "
+            "Manuell bestätigt: Manuell geprüft; ungeprüftes Zitat (Sichtbarkeit ungeprüft), "
+            f"Accession 0002115436-26-000020, SHA-256 {digest}: "
+            "„became the successor registrant of EMC’s common stock pursuant to Rule 12g-3(a)“"
+        )
+        with WriterService(tmp_path / f"{label}.duckdb") as writer:
+            repository = DuckDBRepository(writer)
+            confirm_company(repository, document=document(document_text=raw, excerpt=excerpt))
+            (old,) = repository.issuer_cik_links("emc")
+            (new,) = repository.issuer_cik_links("holdings")
+            (company,) = repository.company_links("holdings")
+            assert (old.evidence, new.evidence, company.reason) == (
+                proof + EXPECTED_PREDECESSOR_SUFFIX,
+                proof,
+                proof,
+            )
+    assert digests[0] != digests[1]
+
+
+def test_overridden_cutover_rejects_nonmatching_quote(repository, writer):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="^Auszug kommt im Dokumenttext nicht vor$"):
+        confirm(
+            repository,
+            effective_date=date(2026, 7, 2),
+            effective_date_reason="Wirksamkeit laut Umstrukturierungsbeschluss",
+            document=document(excerpt="became the successor registrant of Acme Corp"),
+        )
+    assert succession_rows(writer) == before
+
+
+def test_overridden_cutover_hashes_original_crlf(repository):
+    raw_lf = f"<p>Annexe: données non citées.</p>\n<p>{EXCERPT}</p>\n"
+    raw_crlf = raw_lf.replace("\n", "\r\n")
+    expected_hash = hashlib.sha256(raw_crlf.encode("utf-8")).hexdigest()
+    normalized_hash = hashlib.sha256(raw_lf.encode("utf-8")).hexdigest()
+    assert expected_hash != normalized_hash
+
+    confirm(
+        repository,
+        effective_date=date(2026, 7, 2),
+        effective_date_reason="Wirksamkeit laut Umstrukturierungsbeschluss",
+        document=document(document_text=raw_crlf),
+    )
+    old, new = repository.issuer_cik_links("xom")
+    for link in (old, new):
+        assert f"SHA-256 {expected_hash}:" in link.evidence
+        assert normalized_hash not in link.evidence
+
+
+@pytest.mark.parametrize("accession", ["0000034088-26-000050", "0002115436-26-999999"])
+def test_foreign_accession_is_error(repository, writer, accession):
+    before = succession_rows(writer)
     with pytest.raises(ValueError, match="Accession"):
-        confirm(repository, document=document(accession="0000034088-26-000050"))
-    assert repository.issuer_cik_links("xom") == ()
+        confirm(repository, document=document(accession=accession))
+    assert succession_rows(writer) == before
+
+
+def test_merger_rejects_predecessor_accession(repository, writer):
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="Accession"):
+        confirm_company(
+            repository, link_kind="merger", document=document(accession="0000034088-26-000050")
+        )
+    assert succession_rows(writer) == before
+
+
+def test_wrong_successor_submissions_are_rejected_without_document(repository, writer):
+    unrelated = parsed({"cik": OTHER}, OTHER)
+    before = succession_rows(writer)
+    with pytest.raises(ValueError, match="submissions gehören nicht zum Nachfolger"):
+        confirm(repository, successor=[unrelated], document=None)
+    assert succession_rows(writer) == before
 
 
 def test_too_short_excerpt_is_error(repository):
     with pytest.raises(ValueError, match="Auszug"):
         confirm(repository, document=document(excerpt="Rule 12g-3(a)"))
-
-
-def test_manual_confirmation_requires_note(repository):
-    with pytest.raises(ValueError, match="Notiz"):
-        confirm(repository, document=None)
-    assert repository.issuer_cik_links("xom") == ()
-    confirm(repository, document=None, note="Nutzer prüfte 10-Q Note 1 manuell")
-    links = repository.issuer_cik_links("xom")
-    assert {link.origin for link in links} == {"manual_confirmed"}
-    assert all("Nutzer prüfte 10-Q Note 1 manuell" in link.evidence for link in links)
 
 
 def test_overlap_with_existing_link_is_error_without_writing(repository):
@@ -404,6 +811,14 @@ def test_effective_date_override_requires_reason(repository):
     assert "Wirksamkeit laut Note 1 am Folgetag" in links[1].evidence
 
 
+@pytest.mark.parametrize("confirm_path", [confirm, confirm_company])
+def test_explicit_standard_cutover_needs_no_reason(repository, writer, confirm_path):
+    explicit = confirm_path(repository, effective_date=EVENT)
+    before = succession_rows(writer)
+    assert confirm_path(repository) == explicit
+    assert succession_rows(writer) == before
+
+
 def test_without_predecessor_submissions_and_existing_link_no_invented_start(repository):
     with pytest.raises(ValueError, match="Vorgänger"):
         confirm(repository, predecessors=[])
@@ -422,20 +837,21 @@ def test_confirm_successor_company_creates_company_link(repository):
         CompanyLink(
             predecessor_id="emc",
             successor_id="holdings",
-            reason=repository.company_links("holdings")[0].reason,
-            origin="official_filing",
+            reason=EXPECTED_EVIDENCE,
+            origin="manual_confirmed",
             kind="reorganization",
             effective_on=EVENT,
         ),
     )
     assert "0001193125-26-291990" in repository.company_links("holdings")[0].reason
     assert [
-        (link.cik, link.valid_from, link.valid_to) for link in repository.issuer_cik_links("emc")
-    ] == [(PRED, date(2001, 3, 1), EVENT)]
+        (link.cik, link.valid_from, link.valid_to, link.origin)
+        for link in repository.issuer_cik_links("emc")
+    ] == [(PRED, date(2001, 3, 1), EVENT, "manual_confirmed")]
     assert [
-        (link.cik, link.valid_from, link.valid_to)
+        (link.cik, link.valid_from, link.valid_to, link.origin)
         for link in repository.issuer_cik_links("holdings")
-    ] == [(SUCC, EVENT, None)]
+    ] == [(SUCC, EVENT, None, "manual_confirmed")]
     links = repository.issuer_cik_links("emc") + repository.issuer_cik_links("holdings")
     segments = history_segments("holdings", links, repository.company_links("holdings"), [])
     assert [(s.series, s.issuer_id, s.boundary) for s in segments] == [
@@ -474,6 +890,7 @@ def test_ambiguous_candidate_needs_explicit_choice_from_options(repository):
         successor=[successor(data)],
         predecessors=predecessor(),
         document=document(),
+        note="Manuell geprüft",
     )
     with pytest.raises(ValueError, match="Vorgänger"):
         confirm_succession(ambiguous, repository, **common)
@@ -484,6 +901,43 @@ def test_ambiguous_candidate_needs_explicit_choice_from_options(repository):
     assert [link.cik for link in repository.issuer_cik_links("xom")] == [PRED, SUCC]
 
 
+def test_second_valid_predecessor_choice_is_honored(repository):
+    data = add_row(
+        load("successor_submissions.json"),
+        "0000099999-26-000001",
+        "8-K",
+        "2026-07-02",
+        "2026-07-02",
+    )
+    filings = [successor(data)]
+    (ambiguous,) = derive_succession_candidates(filings, known_ciks=[PRED, OTHER]).candidates
+    assert ambiguous.status == "ambiguous"
+    assert ambiguous.predecessor_options == (PRED, OTHER)
+
+    other_history = pred_submissions(
+        [("0000099999-03-000001", "10-K", "2003-03-14", "")], cik=OTHER
+    )
+    confirm(
+        repository,
+        succession_candidate=ambiguous,
+        successor=filings,
+        predecessor_cik=OTHER,
+        predecessors=[*predecessor(), other_history],
+    )
+    old, new = repository.issuer_cik_links("xom")
+    assert (old.cik, old.valid_from, old.valid_to, new.cik) == (
+        OTHER,
+        date(2003, 3, 14),
+        EVENT,
+        SUCC,
+    )
+    assert old.evidence == EXPECTED_EVIDENCE + (
+        "; Beginn 2003-03-14 = frühester belegter Filing-Tag (10-K 0000099999-03-000001) "
+        "in Vorgänger-submissions (belegte Untergrenze, kein tatsächlicher Beginn)"
+    )
+    assert repository.issuer_cik_links_for_cik(PRED) == ()
+
+
 def test_candidate_without_predecessor_needs_explicit_cik(repository):
     bare = derive_succession_candidates([successor()]).candidates[0]
     common = dict(
@@ -492,6 +946,7 @@ def test_candidate_without_predecessor_needs_explicit_cik(repository):
         successor=[successor()],
         predecessors=predecessor(),
         document=document(),
+        note="Manuell geprüft",
     )
     with pytest.raises(ValueError, match="Vorgänger"):
         confirm_succession(bare, repository, **common)
@@ -564,13 +1019,15 @@ def test_second_succession_event_does_not_repropose_already_ended_predecessor():
 
 def test_markup_excerpt_is_no_evidence(repository):
     markup = '<span style="font-weight:bold">1. Basis of Financial Statement'
-    with pytest.raises(ValueError, match="Auszug"):
+    with pytest.raises(ValueError, match="^Auszug muss reinen Text ohne Markup enthalten$"):
         confirm(repository, document=document(excerpt=markup))
     assert repository.issuer_cik_links("xom") == ()
 
 
 def test_min_excerpt_length_counts_visible_text_only(repository):
-    with pytest.raises(ValueError, match="zu kurz"):
+    with pytest.raises(
+        ValueError, match=r"^Auszug zu kurz \(mindestens 20 Zeichen ohne Leerraum\)$"
+    ):
         confirm(repository, document=document(excerpt="Rule&#160;12g-3(a)&#160;under"))
 
 
@@ -653,7 +1110,7 @@ def test_excerpt_only_in_head_title_is_no_evidence(repository, head):
     assert repository.issuer_cik_links("xom") == ()
 
 
-def test_visible_excerpt_in_inline_xbrl_document_is_official_filing(repository):
+def test_visible_excerpt_in_inline_xbrl_document_is_manual_confirmed(repository):
     text = html_doc(
         '<div style="display:none"><ix:header><ix:hidden>secret</ix:hidden></ix:header></div>'
         "<!-- a > b -->"
@@ -664,7 +1121,7 @@ def test_visible_excerpt_in_inline_xbrl_document_is_official_filing(repository):
     )
     confirm(repository, document=document(document_text=text))
     links = repository.issuer_cik_links("xom")
-    assert {link.origin for link in links} == {"official_filing"}
+    assert {link.origin for link in links} == {"manual_confirmed"}
     assert "12g-3(a)" in links[1].evidence
 
 
@@ -674,14 +1131,14 @@ def test_visible_text_after_closed_hidden_block_still_counts(repository):
         f"<script>x = 1 > 0;</script><p>{EXCERPT}</p>"
     )
     confirm(repository, document=document(document_text=text))
-    assert {link.origin for link in repository.issuer_cik_links("xom")} == {"official_filing"}
+    assert {link.origin for link in repository.issuer_cik_links("xom")} == {"manual_confirmed"}
 
 
-def pred_submissions(rows):
+def pred_submissions(rows, *, cik=PRED):
     """Vorgänger-submissions aus (Accession, Form, Filing-Tag, Periodenende)."""
     return parsed(
         {
-            "cik": PRED,
+            "cik": cik,
             "name": "Predecessor",
             "filings": {
                 "recent": {
@@ -695,7 +1152,7 @@ def pred_submissions(rows):
                 "files": [],
             },
         },
-        PRED,
+        cik,
     )
 
 
@@ -794,16 +1251,6 @@ def test_old_quarterly_report_outside_annual_window_does_not_make_series_quarter
     assert result.candidates[0].predecessor_cik == PRED
 
 
-def confirm_company(repository, **changes):
-    values = dict(
-        kind="successor_company",
-        issuer_id="holdings",
-        predecessor_issuer_id="emc",
-        link_kind="reorganization",
-    )
-    return confirm(repository, **(values | changes))
-
-
 def test_successor_company_link_carries_kind_and_effective_on_roundtrip(repository):
     models = confirm_company(repository)
     (link,) = repository.company_links("holdings")
@@ -811,7 +1258,7 @@ def test_successor_company_link_carries_kind_and_effective_on_roundtrip(reposito
     assert (link.kind, link.effective_on, link.origin) == (
         "reorganization",
         EVENT,
-        "official_filing",
+        "manual_confirmed",
     )
     assert link in models
     assert repository.company_links("emc") == (link,)
@@ -834,9 +1281,7 @@ def test_successor_company_effective_on_follows_overridden_cutover(repository):
     ]
 
 
-@pytest.mark.parametrize(
-    "kind", ["merger", "spin_off", "split_up", "absorption", "reorganization", "other"]
-)
+@pytest.mark.parametrize("kind", STRUCTURE_EVENT_KINDS)
 def test_successor_company_accepts_each_structure_kind(repository, kind):
     confirm_company(repository, link_kind=kind)
     assert repository.company_links("holdings")[0].kind == kind

@@ -7,6 +7,7 @@ schreibt sie in genau einem Repository-Batch. Vergleichbarkeit entsteht nie
 automatisch.
 """
 
+import hashlib
 import html
 import json
 import re
@@ -112,7 +113,7 @@ class SuccessionResult:
 
 @dataclass(frozen=True)
 class DocumentEvidence:
-    """Accession eines Nachfolger-Dokuments, wörtlicher Auszug und Dokumenttext."""
+    """Nachfolger-Dokument und ungeprüftes Zitat; keine Sichtbarkeitsprüfung (E132)."""
 
     accession: str
     excerpt: str
@@ -386,8 +387,10 @@ _DISPLAY_NONE = re.compile(r"(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?
 
 
 class _VisibleText(HTMLParser):
-    """Sammelt nur angezeigten Text; Kommentare, Deklarationen und unsichtbare Teilbäume
-    (siehe ``_INVISIBLE_TAGS``, ``style="display:none"``, Attribut ``hidden``) entfallen."""
+    """Extrahiert Text mit einfacher Filterung; kein Sichtbarkeitsnachweis (E132).
+
+    Kommentare, Deklarationen und bestimmte Teilbäume werden ausgelassen.
+    """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -425,8 +428,7 @@ class _VisibleText(HTMLParser):
 
 
 def _visible(text: str) -> str:
-    """Sichtbarer Dokumenttext: Markup, Kommentare und nicht angezeigte Teile entfernt,
-    Entitäten aufgelöst, Leerraum normalisiert."""
+    """Textauszug mit einfacher Filterung; kein Sichtbarkeitsnachweis (E132)."""
     parser = _VisibleText()
     parser.feed(text)
     parser.close()
@@ -439,13 +441,17 @@ def _check_document(
     if document.accession not in {record.accession for record in records}:
         raise ValueError("Accession gehört nicht zu den submissions des Nachfolgers")
     if re.search(r"<[^>]*>", document.excerpt):
-        raise ValueError("Auszug enthält Markup; nur sichtbarer Text belegt")
+        raise ValueError("Auszug muss reinen Text ohne Markup enthalten")
     needle = _normalize(html.unescape(document.excerpt))
     if len(needle.replace(" ", "")) < MIN_EXCERPT_CHARS:
-        raise ValueError(f"Auszug zu kurz (mindestens {MIN_EXCERPT_CHARS} sichtbare Zeichen)")
+        raise ValueError(f"Auszug zu kurz (mindestens {MIN_EXCERPT_CHARS} Zeichen ohne Leerraum)")
     if needle not in _visible(document.document_text):
-        raise ValueError("Auszug kommt im sichtbaren Dokumenttext nicht vor")
-    return f"Dokument {document.accession}: „{needle}“"
+        raise ValueError("Auszug kommt im Dokumenttext nicht vor")
+    digest = hashlib.sha256(document.document_text.encode("utf-8")).hexdigest()
+    return (
+        f"ungeprüftes Zitat (Sichtbarkeit ungeprüft), Accession {document.accession}, "
+        f"SHA-256 {digest}: „{needle}“"
+    )
 
 
 def _choose_predecessor(candidate: SuccessionCandidate, chosen: str | None) -> str:
@@ -497,9 +503,9 @@ def confirm_succession(
     ``issuer_id`` beginnt, dazu ``CompanyLink`` mit der vom Aufrufer ausdrücklich
     angegebenen Art ``link_kind`` (Pflicht, kein Standard) und ``effective_on`` =
     Stichtag; bei ``cik_change`` ist ``link_kind`` unzulässig. Stichtag = Filing-Tag des 8-K12B/G3,
-    überschreibbar nur mit Begründung. ``official_filing`` nur mit gültigem
-    Dokumentbeleg, sonst ``manual_confirmed`` mit Pflichtnotiz; ein ungültiger Beleg ist
-    ein Fehler. Fehlt eine alte Verknüpfung, beginnt sie am frühesten belegten
+    überschreibbar nur mit Begründung. Immer ``manual_confirmed`` mit Pflichtnotiz;
+    ein optionales Dokument liefert nur ein ungeprüftes Zitat (E132), ein ungültiger
+    Beleg ist ein Fehler. Fehlt eine alte Verknüpfung, beginnt sie am frühesten belegten
     Filing-Tag der übergebenen Vorgänger-submissions (belegte Untergrenze). Eine
     bestehende offene alte Verknüpfung kann append-only nicht beendet werden (Fehler).
     Rückgabe: die bestätigten Objekte (neu oder bereits identisch vorhanden).
@@ -527,13 +533,12 @@ def confirm_succession(
     old_cik = _choose_predecessor(candidate, predecessor_cik)
 
     event = f"{candidate.form} {candidate.accession} vom {candidate.filing_date.isoformat()}"
+    if note is None or not note.strip():
+        raise ValueError("Eine Notiz ist Pflicht (manual_confirmed)")
+    origin: Literal["manual_confirmed"] = "manual_confirmed"
+    proof = f"Manuell bestätigt: {note.strip()}"
     if document is not None:
-        origin: Literal["official_filing", "manual_confirmed"] = "official_filing"
-        proof = _check_document(candidate, records, document)
-    else:
-        if note is None or not note.strip():
-            raise ValueError("Ohne Dokumentbeleg ist eine Notiz Pflicht (manual_confirmed)")
-        origin, proof = "manual_confirmed", f"Manuell bestätigt: {note.strip()}"
+        proof += f"; {_check_document(candidate, records, document)}"
     cutover = candidate.filing_date
     evidence = f"Nachfolge {event}; {proof}"
     if effective_date is not None and effective_date != candidate.filing_date:
