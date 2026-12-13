@@ -512,6 +512,38 @@ def test_reused_cik_selects_revisions_after_splitting_the_series(repo):
             }
 
 
+def test_overview_counts_one_unassigned_fact_when_a_gap_filing_is_corrected(repo):
+    restart = D(2026, 9, 1)
+    original = fact(
+        "xom", OLD, D(2026, 4, 1), D(2026, 6, 30), 100, filed=D(2026, 8, 3), seq=1, fp="Q2"
+    )
+    observed = T_EVIDENCE + timedelta(microseconds=23)
+    correction = original.model_copy(
+        update={
+            "value": Decimal(110),
+            "provenance": original.provenance.model_copy(
+                update={"retrieved_at": observed, "snapshot_id": "gap-correction"}
+            ),
+        }
+    )
+    repo.write_batch(
+        [
+            XOM.model_copy(update={"cik": OLD}),
+            OLD_SECTION,
+            section("xom", OLD, restart),
+            original,
+            correction,
+        ]
+    )
+
+    # August lies strictly between the sections. Both observations refer to one
+    # accession, concept and period, so the gap represents one fact at every cutoff.
+    for delta in (-1, 0, 1):
+        overview = company_overview(repo, "xom", observed + timedelta(microseconds=delta))
+        assert [series.fact_count for series in overview.series] == [0, 0]
+        assert overview.unassigned_fact_count == 1
+
+
 def test_issuer_without_section_at_as_of_has_no_quality(repo):
     late = Company(id="late", name="Late Inc", cik="0000000555", reporting_currency="USD")
     repo.write_batch([late, section("late", "0000000555", D(2027, 1, 1))])

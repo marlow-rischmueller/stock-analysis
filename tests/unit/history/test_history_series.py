@@ -632,6 +632,31 @@ def test_series_keep_only_known_facts_and_resolve_comparatives_within_each_serie
             assert selected.value == 210
 
 
+def test_unassigned_facts_keep_one_known_revision_per_accession_concept_and_period():
+    gap = REUSED_FACTS["gap"]
+    different_accession = REUSED_FACTS["boundary_day"]
+    other_concept = gap.model_copy(update={"concept": "OtherRevenues"})
+    other_period = gap.model_copy(update={"period_start": D(2023, 1, 2)})
+    observed = stamp(D(2026, 10, 1)) + timedelta(microseconds=19)
+    correction = gap.model_copy(
+        update={
+            "value": Decimal(110),
+            "provenance": gap.provenance.model_copy(update={"retrieved_at": observed}),
+        }
+    )
+    rows = (gap, different_accession, other_concept, other_period, correction)
+    for delta, expected in [(-1, gap), (0, correction), (1, correction)]:
+        cutoff = observed + timedelta(microseconds=delta)
+        result = build_series("r", REUSE_SECTIONS, (), (), {REUSED: rows}, cutoff)
+        assert result.unassigned == (
+            (REUSED, expected),
+            (REUSED, different_accession),
+            (REUSED, other_concept),
+            (REUSED, other_period),
+        )
+        assert all(not series.facts for series in result.series)
+
+
 def test_series_sharing_a_cik_get_distinct_series_ids():
     first, middle, last = reused_series().series
     assert first.series_id == "series:r:0"

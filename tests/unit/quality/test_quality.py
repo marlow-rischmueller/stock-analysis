@@ -113,8 +113,22 @@ def test_quality_only_uses_source_evidence_after_retrieval():
         )
         (balance,) = findings(assessed, "balance")
         assert dict(balance.measured).get("temporary_equity") == expected
+
+
+@pytest.mark.parametrize("timestamp", ["filed_at", "retrieved_at"])
+def test_quality_rejects_normalized_inputs_until_they_are_known(timestamp):
+    assets = value("assets", "100", kind="instant")
+    (original,) = assets.inputs
+    known_at = AS_OF + timedelta(microseconds=1)
+    update = (
+        {"filed_at": known_at}
+        if timestamp == "filed_at"
+        else {"provenance": original.provenance.model_copy(update={"retrieved_at": known_at})}
+    )
+    assets = assets.model_copy(update={"inputs": (original.model_copy(update=update),)})
     with pytest.raises(ValueError, match="as-of"):
-        evaluate(result(assets.model_copy(update={"inputs": (temporary,)})))
+        evaluate(result(assets))
+    assert evaluate(result(assets, as_of=known_at)).as_of == known_at
 
 
 def test_quarters_and_history_gaps(cases):
