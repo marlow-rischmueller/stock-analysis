@@ -600,6 +600,74 @@ def test_cik_in_several_series_is_assigned_by_filing_day():
     assert [o.cik for o in middle.origins] == [OTHER]
 
 
+@pytest.mark.parametrize("event", ["start", "end", "reuse", "capture"])
+def test_reused_cik_and_gap_are_outside_the_earlier_issuers_only_series(event):
+    start, end, restart = D(2024, 1, 1), D(2024, 6, 1), D(2025, 9, 1)
+    old = section("former", REUSED, start, end)
+    new = section("later", REUSED, restart)
+    early = reused_fact(D(2023, 12, 31), 10)
+    owned = reused_fact(start, 11)
+    gap = reused_fact(end, 12)
+    reused = reused_fact(restart, 13)
+    capture = stamp(restart) + timedelta(days=1)
+    recorded = {old: stamp(D(2023, 12, 30)), new: capture}
+    inputs = {REUSED: (early, owned, gap, reused)}
+
+    # One fact key across four filings. Jan 1 belongs to the old issuer, Jun 1
+    # is in the gap, and Sep 1 belongs to the new issuer once its link is known.
+    boundary, old_origins, new_origins, latest_outside_old = {
+        "start": (stamp(start), ([], [owned], [owned]), ([], [], []), (early,) * 3),
+        "end": (stamp(end), ([owned],) * 3, ([], [], []), (early, gap, gap)),
+        "reuse": (stamp(restart), ([owned],) * 3, ([], [], []), (gap, reused, reused)),
+        "capture": (capture, ([owned],) * 3, ([], [reused], [reused]), (reused,) * 3),
+    }[event]
+    for i, delta in enumerate((-1, 0, 1)):
+        cutoff = boundary + timedelta(microseconds=delta)
+        earlier = build_series("former", (old, new), (), (), inputs, cutoff, recorded_at=recorded)
+        later = build_series("later", (old, new), (), (), inputs, cutoff, recorded_at=recorded)
+        assert [o.fact for s in earlier.series for o in s.origins] == old_origins[i]
+        assert [o.fact for s in later.series for o in s.origins] == new_origins[i]
+        assert earlier.unassigned == ((REUSED, latest_outside_old[i]),)
+
+
+@pytest.mark.parametrize("repeat_recorded_late", [False, True])
+def test_continuity_stops_when_a_repeated_transition_becomes_visible(repeat_recorded_late):
+    a1 = section("r", OLD, D(2022, 1, 1), D(2023, 1, 1))
+    b1 = section("r", NEW, D(2023, 1, 1), D(2024, 1, 1))
+    a2 = section("r", OLD, D(2024, 1, 1), D(2025, 1, 1))
+    b2 = section("r", NEW, D(2025, 1, 1))
+    record = comparable(a1, b1)
+    first = datetime.combine(b1.valid_from, datetime.min.time(), tzinfo=UTC)
+    capture = first + timedelta(days=2)
+    repeat = datetime.combine(b2.valid_from, datetime.min.time(), tzinfo=UTC)
+    repeat_capture = repeat + timedelta(days=1) if repeat_recorded_late else capture
+    records = {
+        a1: first - timedelta(days=1),
+        b1: first,
+        a2: capture,
+        b2: repeat_capture,
+        record: capture,
+    }
+    one_bridge = ["start", "continued", "no_continuity"]
+    split = ["start", "ambiguous_continuation", "no_continuity", "ambiguous_continuation"]
+    for boundary, expected in (
+        (first, (["start"], ["start", "no_continuity"], ["start", "no_continuity"])),
+        (capture, (["start", "no_continuity"], ["start", "continued"], ["start", "continued"])),
+        (max(repeat, repeat_capture), (one_bridge, split, split)),
+    ):
+        for delta, boundaries in zip((-1, 0, 1), expected, strict=True):
+            cutoff = boundary + timedelta(microseconds=delta)
+            result = build_series(
+                "r", (a1, b1, a2, b2), (), (record,), {}, cutoff, recorded_at=records
+            )
+            assert [s.boundary for row in result.series for s in row.segments] == boundaries
+            if boundaries == split:
+                assert len(result.series) == 4
+                for index in (1, 3):
+                    reason = result.series[index].reason
+                    assert reason and "Wiederholter CIK-Übergang" in reason
+
+
 def test_series_keep_only_known_facts_and_resolve_comparatives_within_each_series():
     original = REUSED_FACTS["before"]
     old_revision = original.model_copy(update={"value": Decimal(110)})

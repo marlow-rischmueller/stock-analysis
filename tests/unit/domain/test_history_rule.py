@@ -76,6 +76,47 @@ def view(segments):
     return [(s.issuer_id, s.cik[-3:], s.series, s.boundary) for s in segments]
 
 
+@pytest.mark.parametrize("positive", [True, False])
+def test_only_the_repeated_directed_pair_for_the_same_issuer_loses_its_evidence(positive):
+    # A→B repeats. D→B and A→E share an endpoint, and B→A reverses the pair.
+    # The successor's own A→B occurs once. Its reuse of the CIKs is independent.
+    ciks = ("101", "102", "104", "102", "101", "102", "103", "101", "105")
+    parts = tuple(
+        sec("p", cik, date(year, 1, 1), date(year + 1, 1, 1)) for year, cik in enumerate(ciks, 2000)
+    )
+    other_a = sec("s", "101", date(2009, 1, 1), date(2010, 1, 1))
+    other_b = sec("s", "102", date(2010, 1, 1))
+    proof = (
+        rec(parts[0], parts[1], comparable=positive),
+        rec(parts[2], parts[3]),
+        rec(parts[3], parts[4]),
+        rec(parts[7], parts[8]),
+        rec(other_a, other_b),
+    )
+    segments = history_segments(
+        "s",
+        (*parts, other_a, other_b),
+        (link("p", "s", "reorganization", other_a.valid_from),),
+        proof,
+    )
+    assert [s.boundary for s in segments] == [
+        "start",
+        "ambiguous_continuation",
+        "no_continuity",
+        "continued",
+        "continued",
+        "ambiguous_continuation",
+        "no_continuity",
+        "no_continuity",
+        "continued",
+        "no_continuity",
+        "continued",
+    ]
+    assert all(
+        s.reason and "Wiederholter CIK-Übergang" in s.reason for s in (segments[1], segments[5])
+    )
+
+
 D = date
 EVENT = D(2026, 7, 1)
 
