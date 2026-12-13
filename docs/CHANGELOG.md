@@ -1,5 +1,13 @@
 # Änderungsprotokoll
 
+## 2026-12-13 – GR1-Korrekturen: Stichtagstreue und Identität (M2.25a/a2, b, d, g/g2)
+- Gesamtreview GR1 (Stichtag/Datenintegrität) fand Fehler im Zusammenspiel der Pakete; behoben und abschließend unabhängig freigegeben (E143–E149).
+- Fakten zum Stichtag: Filing- und Abrufzeit, Revision je Reihe, Lückenfakten dedupliziert (M2.25a/a2).
+- Identität zum Stichtag: Wirksamkeit von CIK-Kanten, wiederholte CIK-Übergänge fail-closed mit gekennzeichnetem Historienbruch (M2.25b, E145).
+- Markttermine nach Ereignisdatum gefiltert (M2.25d).
+- CIK-Wiederverwendung: Fakten und Qualität liefern `409 cik_reused` für alle betroffenen Emittenten, auch über Vorgänger-CIKs; Stichtag UTC-normalisiert (M2.25g/g2).
+- Entscheidungen E150/E151: SEC-Nachfolge Option B (Neuschnitt M2.14b2e9), zeitunabhängige Mehrklassen-Sperre bis M3.0 (M2.15g), Testtemp-Aufbewahrung (W2.1).
+
 ## 2026-12-13 – Stichtagstreue Stammdaten (M2.14b3, F28b)
 - Migration 0010: Erfassungszeit (`recorded_at`) für Firmen und Wertpapiere; Lesen zum Stichtag blendet später erfasste und Altzeilen ohne Erfassungszeit aus; abweichendes Wiederholschreiben wird zurückgerollt. API-Vertrag 1.1.1, Service 1.0.1.
 - Entscheidungen E137–E140: Mehrklassen-Sperre für v0.2 (M2.15e), Aktienbasis-Modell als Pflichtpaket M3.0, SEC-Nachfolge Option B wartet auf Nutzerentscheidung.
