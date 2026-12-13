@@ -6,6 +6,7 @@
 - Identität zum Stichtag: Wirksamkeit von CIK-Kanten, wiederholte CIK-Übergänge fail-closed mit gekennzeichnetem Historienbruch (M2.25b, E145).
 - Markttermine nach Ereignisdatum gefiltert (M2.25d).
 - CIK-Wiederverwendung: Fakten und Qualität liefern `409 cik_reused` für alle betroffenen Emittenten, auch über Vorgänger-CIKs; Stichtag UTC-normalisiert (M2.25g/g2).
+- SEC-Nachfolge Option B (M2.14b2e6–e9): Nachfolgeverknüpfungen nur noch manuell bestätigt mit Pflichtnotiz; Dokumentauszug als ungeprüftes Zitat mit Accession-Abgleich und SHA-256 über den unveränderten Text („Sichtbarkeit ungeprüft“); keine automatische Verknüpfung aus Textbelegen.
 - Werkzeug W2.1b: pytest bewahrt temporäre Testverzeichnisse nur noch bei Fehlschlag auf; `check.sh` meldet die Testtemp-Größe (volle Suite hinterlässt 2,4 MB statt 2,2 GB).
 - Entscheidungen E150/E151: SEC-Nachfolge Option B (Neuschnitt M2.14b2e9), zeitunabhängige Mehrklassen-Sperre bis M3.0 (M2.15g), Testtemp-Aufbewahrung (W2.1).
 
