@@ -93,6 +93,7 @@ def company_facts_as_of(
     concepts: Sequence[str] | None = None,
 ) -> tuple[FinancialFact, ...]:
     """Read facts by company ID, checking its master CIK and visible own sections."""
+    cutoff = _cutoff(cutoff)
     company = _find_company(repository, company_id, cutoff)
     sections = _visible_cik_links(repository, repository.issuer_cik_links(company_id), cutoff)
     _reject_reused_ciks(repository, (company.cik, *(s.cik for s in sections)), cutoff)
