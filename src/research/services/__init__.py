@@ -9,17 +9,20 @@ from .models import (
     Versions,
 )
 from .overview import (
+    CikReused,
     CompanyNotFound,
     IdentityConflict,
     ReadServiceError,
     SecurityNotFound,
     company_overview,
     find_security,
+    reject_reused_cik,
     security_prices,
 )
 
 __all__ = [
     "SERVICE_VERSION",
+    "CikReused",
     "CompanyNotFound",
     "CompanyOverview",
     "IdentityConflict",
@@ -31,5 +34,6 @@ __all__ = [
     "Versions",
     "company_overview",
     "find_security",
+    "reject_reused_cik",
     "security_prices",
 ]

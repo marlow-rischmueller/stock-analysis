@@ -36,7 +36,7 @@ from .models import (
 
 
 class ReadServiceError(Exception):
-    """Base of read service errors; messages carry no identifiers or data."""
+    """Base of read service errors."""
 
 
 class CompanyNotFound(ReadServiceError, LookupError):
@@ -49,6 +49,34 @@ class SecurityNotFound(ReadServiceError, LookupError):
 
 class IdentityConflict(ReadServiceError, ValueError):
     """Stored identity or fact assignment is contradictory (e.g. one CIK, two company ids)."""
+
+
+class CikReused(IdentityConflict):
+    """A CIK has visible sections for distinct issuers."""
+
+
+def reject_reused_cik(repository: Repository, issuer_id: str, cutoff: datetime) -> None:
+    """Reject CIKs shared across issuers, including disjoint historical sections."""
+    day = cutoff.date()
+
+    def visible(links: Iterable[IssuerCikLink]) -> Iterable[IssuerCikLink]:
+        started = tuple(link for link in links if link.valid_from <= day)
+        if started:
+            # M2.25b also treats stored legacy links without a capture time as known.
+            recorded = repository.identity_recorded_at(started)
+            for link in started:
+                if link in recorded:
+                    stamp = recorded[link]
+                    if stamp is None or stamp <= cutoff:
+                        yield link
+
+    ciks = dict.fromkeys(link.cik for link in visible(repository.issuer_cik_links(issuer_id)))
+    for cik in ciks:
+        others = (
+            link for link in repository.issuer_cik_links_for_cik(cik) if link.issuer_id != issuer_id
+        )
+        if any(visible(others)):
+            raise CikReused(f"CIK {cik} is assigned to multiple issuers.")
 
 
 def _cutoff(as_of: date | datetime) -> datetime:
@@ -220,6 +248,7 @@ def company_overview(
     if all(c.id != company_id for c in repository.companies(as_of=cutoff)):
         raise CompanyNotFound("Company not found")
 
+    reject_reused_cik(repository, company_id, cutoff)
     family, sections, links, continuity, recorded = _identity(repository, company_id, cutoff)
     own_known = any(s.issuer_id == company_id for s in sections)
 

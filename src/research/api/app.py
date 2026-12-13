@@ -29,14 +29,16 @@ from research.ir import IrCoverage, IrQueryMode, IrSourceOnDay
 from research.jobs import Job, JobStatus, JobType, MassIntakeStatus
 from research.normalization import Period
 from research.quality import QualityResult
-from research.services import CompanyNotFound as ServiceCompanyNotFound
 from research.services import (
+    CikReused,
     CompanyOverview,
     IdentityConflict,
     SecurityNotFound,
     company_overview,
+    reject_reused_cik,
     security_prices,
 )
+from research.services import CompanyNotFound as ServiceCompanyNotFound
 from research.storage import Repository
 
 from .models import (
@@ -454,6 +456,7 @@ def _router(services: Services) -> APIRouter:
         # No revision history in the contract: always the point-in-time view (default: now, UTC).
         chosen = _as_of(services, as_of)
         known(company_id, as_of=chosen)
+        reject_reused_cik(services.repository, company_id, chosen)
         rows = services.repository.facts_as_of(
             company_id, chosen, None if concept is None else [concept]
         )
@@ -595,6 +598,10 @@ def create_app(services: Services) -> FastAPI:
     @app.exception_handler(IdentityConflict)
     async def identity_conflict(request: Request, exc: IdentityConflict) -> JSONResponse:
         return _error(409, "data_conflict", "Stored data is contradictory.")
+
+    @app.exception_handler(CikReused)
+    async def cik_reused(request: Request, exc: CikReused) -> JSONResponse:
+        return _error(409, "cik_reused", str(exc))
 
     @app.exception_handler(InvalidParameter)
     async def invalid_parameter(request: Request, exc: InvalidParameter) -> JSONResponse:
