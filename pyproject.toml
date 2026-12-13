@@ -44,6 +44,8 @@ where = ["src"]
 "research.normalization" = ["mapping_v1.json", "mapping_v1_1.json"]
 
 [tool.pytest.ini_options]
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 3
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "--strict-markers -m 'not live'"
