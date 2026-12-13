@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from research.api import Services, create_app
 from research.domain import (
     Company,
+    CorporateAction,
     FinancialFact,
     HistoryContinuity,
     IssuerCikLink,
@@ -135,6 +136,11 @@ BARS = (
     bar(D(2026, 9, 30), "10.25", retrieved=datetime(2026, 10, 1, 9, tzinfo=UTC)),
     bar(D(2026, 9, 28), "5", basis=PriceBasis.SPLIT_AND_DIVIDEND_ADJUSTED),
 )
+EARLY_BAR = bar(
+    D(2026, 9, 30),
+    "11",
+    provenance=BARS[0].provenance.model_copy(update={"snapshot_id": "early-prices"}),
+)
 
 
 @pytest.fixture
@@ -236,6 +242,21 @@ def test_prices_as_of_with_exact_decimal_strings_and_provenance(client):
     assert body["items"][1]["close"] == "10.00000012"
 
 
+def test_prices_exclude_day_after_utc_cutoff_even_if_retrieved(setup):
+    client, writer = setup
+    repository = DuckDBRepository(writer)
+    repository.put(EARLY_BAR)
+    response = client.get(
+        f"{P}/securities/xom-common/prices",
+        params={"basis": "unadjusted", "as_of": "2026-09-30T00:15:30.250000+02:00"},
+    )
+    assert response.status_code == 200
+    assert [item["trading_day"] for item in response.json()["items"]] == [
+        "2026-09-28",
+        "2026-09-29",
+    ]
+
+
 def test_prices_default_as_of_is_clock_and_day_range_is_inclusive(client):
     body = client.get(
         f"{P}/securities/xom-common/prices",
@@ -289,6 +310,33 @@ def test_unknown_security_is_404(client):
 
 
 # --- quality ---------------------------------------------------------------------------------
+
+
+def test_quality_overview_counts_only_market_events_visible_at_cutoff(setup):
+    client, writer = setup
+    repository = DuckDBRepository(writer)
+    before = CorporateAction(
+        security_id=COMMON.id,
+        ex_date=D(2026, 9, 28),
+        kind="cash_dividend",
+        dividend=Decimal("0.5"),
+        currency="USD",
+        provenance=BARS[0].provenance,
+    )
+    on_day = before.model_copy(update={"ex_date": D(2026, 9, 29)})
+    repository.write_batch([before, on_day])
+    url = f"{P}/companies/xom/quality"
+    params = {"as_of": "2026-09-29T22:15:30.250000Z"}
+    baseline = client.get(url, params=params)
+    assert baseline.status_code == 200
+    assert baseline.json()["quality"] is not None
+
+    repository.write_batch([EARLY_BAR, before.model_copy(update={"ex_date": D(2026, 9, 30)})])
+    response = client.get(url, params=params)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["quality"] == baseline.json()["quality"]
+    assert (body["price_count"], body["action_count"]) == (2, 2)
 
 
 @pytest.mark.parametrize("params", [{}, {"as_of": "2026-10-01T22:00:00Z"}])

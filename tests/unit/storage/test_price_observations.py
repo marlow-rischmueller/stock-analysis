@@ -47,6 +47,39 @@ def action(index, value="0.5", kind="cash_dividend"):
     )
 
 
+@pytest.mark.parametrize(
+    "event_day,retrieval_offset,visible",
+    [
+        (date(2025, 1, 10), -1, True),
+        (date(2025, 1, 10), 1, False),
+        (date(2025, 1, 11), -1, True),
+        (date(2025, 1, 11), 0, True),
+        (date(2025, 1, 11), 1, False),
+        (date(2025, 1, 12), -1, False),
+        (date(2025, 1, 12), 1, False),
+    ],
+)
+def test_market_observations_require_both_dates_to_be_visible(
+    repository, event_day, retrieval_offset, visible
+):
+    # 02:00 on January 12 in UTC+14 is still noon on January 11 in UTC.
+    cutoff = datetime(2025, 1, 12, 2, tzinfo=timezone(timedelta(hours=14)))
+    provenance = origin(0).model_copy(
+        update={"retrieved_at": FIRST + timedelta(microseconds=retrieval_offset)}
+    )
+    bar = price(0, trading_day=event_day, provenance=provenance)
+    event = action(0).model_copy(update={"ex_date": event_day, "provenance": provenance})
+    repository.write_batch([bar, event])
+
+    assert repository.prices("security", basis=BASIS) == (bar,)
+    assert repository.corporate_actions("security") == (event,)
+    expected = ((bar,), (event,)) if visible else ((), ())
+    assert (
+        repository.prices_as_of("security", cutoff, basis=BASIS),
+        repository.corporate_actions_as_of("security", cutoff),
+    ) == expected
+
+
 def test_price_reversion_current_as_of_revisions_and_same_snapshot_idempotence(repository):
     items = (price(0), price(1, "103.5"), price(2))
     # Commit order must not substitute for retrieval time.

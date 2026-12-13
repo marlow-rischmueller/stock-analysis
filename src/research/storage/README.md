@@ -75,10 +75,14 @@ bleibt vollständig erhalten; Faktenidentität und Domain-Verträge ändern sich
 Handelstag/Basis bzw. Ex-Tag/Art die größte Abrufzeit `provenance.retrieved_at`.
 Bei exakt gleicher Abrufzeit gewinnt die höchste `seq`; erneutes Einfügen einer
 schon vorhandenen Beobachtung verschiebt diesen Gleichstand nicht.
+Diese Abfragen liefern auch vorab erfasste Beobachtungen mit künftigem
+Handelstag oder Ex-Tag.
 `prices_as_of(security_id, as_of, basis=...)` und
 `corporate_actions_as_of(security_id, as_of)` filtern zuerst inklusiv nach
-`retrieved_at <= as_of`; naive Stichtage sind unzulässig. Auswahl unabhängig von
-der Commit-Reihenfolge, Ergebnis nach erster sichtbarer Einfügung je Schlüssel.
+Abrufzeit und Ereignisdatum. Die Abrufzeit muss spätestens dem Stichtag
+entsprechen, der Handelstag bzw. Ex-Tag spätestens dessen UTC-Datum. Naive
+Stichtage sind unzulässig. Die Auswahl ist unabhängig von der Commit-Reihenfolge.
+Das Ergebnis folgt der ersten sichtbaren Einfügung je Schlüssel.
 `price_revisions(security_id, trading_day, basis=...)` und
 `corporate_action_revisions(security_id, ex_date, kind=...)` liefern alle
 Beobachtungen aufsteigend nach Abrufzeit und `seq`. Preisabfragen verlangen eine
