@@ -93,6 +93,12 @@ class FakeRepository:
     def companies(self, *, as_of=None):
         return self._companies
 
+    def issuer_cik_links(self, issuer_id):
+        return ()
+
+    def issuer_cik_links_for_cik(self, cik):
+        return ()
+
     def facts(self, company_id):
         return tuple(f for f in self._facts if f.company_id == company_id)
 

@@ -3,11 +3,12 @@
 Pure orchestration of existing modules; no formulas, no network, no writes.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time
 from typing import Literal
 
 from research.domain import (
+    Company,
     CompanyLink,
     CorporateAction,
     FinancialFact,
@@ -36,7 +37,7 @@ from .models import (
 
 
 class ReadServiceError(Exception):
-    """Base of read service errors; messages carry no identifiers or data."""
+    """Base of read service errors."""
 
 
 class CompanyNotFound(ReadServiceError, LookupError):
@@ -49,6 +50,54 @@ class SecurityNotFound(ReadServiceError, LookupError):
 
 class IdentityConflict(ReadServiceError, ValueError):
     """Stored identity or fact assignment is contradictory (e.g. one CIK, two company ids)."""
+
+
+class CikReused(IdentityConflict):
+    """A CIK has visible sections for distinct issuers."""
+
+
+def _visible_cik_links(
+    repository: Repository, links: Iterable[IssuerCikLink], cutoff: datetime
+) -> Iterable[IssuerCikLink]:
+    started = tuple(link for link in links if link.valid_from <= cutoff.date())
+    if not started:
+        return
+    # M2.25b also treats stored legacy links without a capture time as known.
+    recorded = repository.identity_recorded_at(started)
+    for link in started:
+        if link in recorded:
+            stamp = recorded[link]
+            if stamp is None or stamp <= cutoff:
+                yield link
+
+
+def _reject_reused_ciks(repository: Repository, ciks: Iterable[str], cutoff: datetime) -> None:
+    """Reject any CIK to be read with visible sections for distinct issuers."""
+    for cik in dict.fromkeys(ciks):
+        links = _visible_cik_links(repository, repository.issuer_cik_links_for_cik(cik), cutoff)
+        if len({link.issuer_id for link in links}) > 1:
+            raise CikReused(f"CIK {cik} is assigned to multiple issuers.")
+
+
+def _find_company(repository: Repository, company_id: str, cutoff: datetime) -> Company:
+    for company in repository.companies(as_of=cutoff):
+        if company.id == company_id:
+            return company
+    raise CompanyNotFound("Company not found")
+
+
+def company_facts_as_of(
+    repository: Repository,
+    company_id: str,
+    cutoff: datetime,
+    concepts: Sequence[str] | None = None,
+) -> tuple[FinancialFact, ...]:
+    """Read facts by company ID, checking its master CIK and visible own sections."""
+    cutoff = _cutoff(cutoff)
+    company = _find_company(repository, company_id, cutoff)
+    sections = _visible_cik_links(repository, repository.issuer_cik_links(company_id), cutoff)
+    _reject_reused_ciks(repository, (company.cik, *(s.cik for s in sections)), cutoff)
+    return repository.facts_as_of(company_id, cutoff, concepts)
 
 
 def _cutoff(as_of: date | datetime) -> datetime:
@@ -184,11 +233,12 @@ def _identity(
 
 def _facts_by_cik(
     repository: Repository,
-    ciks: Iterable[str],
+    ciks: tuple[str, ...],
     cutoff: datetime,
 ) -> dict[str | int, tuple[FinancialFact, ...]]:
     """Facts per CIK: stored under a Company with this CIK or under ``sec:<cik>`` (SEC
     ingest without Company row). Facts of one CIK under two ids are a conflict."""
+    _reject_reused_ciks(repository, ciks, cutoff)
     companies = repository.companies(as_of=cutoff)
     result: dict[str | int, tuple[FinancialFact, ...]] = {}
     for cik in ciks:
@@ -217,8 +267,7 @@ def company_overview(
 ) -> CompanyOverview:
     """Data basis and data quality of ``company_id`` as known at ``as_of`` (README)."""
     cutoff = _cutoff(as_of)
-    if all(c.id != company_id for c in repository.companies(as_of=cutoff)):
-        raise CompanyNotFound("Company not found")
+    company = _find_company(repository, company_id, cutoff)
 
     family, sections, links, continuity, recorded = _identity(repository, company_id, cutoff)
     own_known = any(s.issuer_id == company_id for s in sections)
@@ -279,6 +328,7 @@ def company_overview(
         history = current.segments if current is not None else ()
     else:
         # No CIK section known at as_of: company master data as in the M2.6 report pipeline.
+        _reject_reused_ciks(repository, (company.cik,), cutoff)
         facts = repository.facts_as_of(company_id, cutoff)
 
     securities = repository.securities(company_id, as_of=cutoff)

@@ -9,10 +9,12 @@ from .models import (
     Versions,
 )
 from .overview import (
+    CikReused,
     CompanyNotFound,
     IdentityConflict,
     ReadServiceError,
     SecurityNotFound,
+    company_facts_as_of,
     company_overview,
     find_security,
     security_prices,
@@ -20,6 +22,7 @@ from .overview import (
 
 __all__ = [
     "SERVICE_VERSION",
+    "CikReused",
     "CompanyNotFound",
     "CompanyOverview",
     "IdentityConflict",
@@ -29,6 +32,7 @@ __all__ = [
     "SegmentView",
     "SeriesView",
     "Versions",
+    "company_facts_as_of",
     "company_overview",
     "find_security",
     "security_prices",
