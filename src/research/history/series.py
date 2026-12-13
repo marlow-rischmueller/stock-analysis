@@ -12,6 +12,7 @@ from research.domain import (
     HistoryContinuity,
     HistorySegment,
     IssuerCikLink,
+    facts_as_of,
     history_segments,
     validate_issuer_cik_links,
 )
@@ -142,6 +143,7 @@ def build_series(
     approximation; used ones are listed in ``recorded_unknown`` (look-back risk). Facts of
     CIKs in one series are merged with their known facts; equal fact keys become revisions
     during normalization (later filing wins via ``facts_as_of``). Details: README.
+    For unassigned facts, each CIK and accession keeps its own revision per fact key.
     """
     cutoff = _cutoff(as_of)
     day = cutoff.date()
@@ -197,7 +199,7 @@ def build_series(
             raise ValueError("Facts of one CIK must share one company_id")
 
     assigned: dict[int, list[tuple[str, FinancialFact]]] = {s.series: [] for s in segments}
-    unassigned: list[tuple[str, FinancialFact]] = []
+    unassigned: dict[str, list[FinancialFact]] = {}
     for cik in sorted(
         grouped,
         key=lambda c: min((i for i, s in enumerate(segments) if s.cik == c), default=len(segments)),
@@ -218,7 +220,7 @@ def build_series(
                     None,
                 )
             if target is None:
-                unassigned.append((cik, fact))
+                unassigned.setdefault(cik, []).append(fact)
             else:
                 assigned[target].append((cik, fact))
 
@@ -265,4 +267,9 @@ def build_series(
     current = (
         next(s for s in ordered if s.series == own_sections[-1].series) if own_sections else None
     )
-    return SeriesSet(issuer_id, cutoff, ordered, current, tuple(unassigned), recorded_unknown)
+    unassigned_revisions = tuple(
+        (cik, fact)
+        for cik, facts in unassigned.items()
+        for fact in facts_as_of(facts, cutoff, by_accession=True)
+    )
+    return SeriesSet(issuer_id, cutoff, ordered, current, unassigned_revisions, recorded_unknown)

@@ -44,20 +44,23 @@ def fact_known_at(fact: FinancialFact, as_of: datetime) -> bool:
     return fact.filed_at <= as_of and fact.provenance.retrieved_at <= as_of
 
 
-def facts_as_of(facts: Iterable[FinancialFact], as_of: datetime) -> tuple[FinancialFact, ...]:
+def facts_as_of(
+    facts: Iterable[FinancialFact], as_of: datetime, *, by_accession: bool = False
+) -> tuple[FinancialFact, ...]:
     """Inklusiver Stichtag; höhere accession, dann letzter Eingabeeintrag gewinnt.
 
     Ergebnis in Reihenfolge des ersten bis zum Stichtag sichtbaren Schlüssels.
     Bekannt erst nach Einreichung und Abruf (jeweils einschließlich).
+    Mit ``by_accession`` bleibt je Accession eine Revision pro Faktenschlüssel erhalten.
     """
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("As-of-Zeitpunkt muss timezone-aware sein")
     as_of = as_of.astimezone(UTC)
-    selected: dict[FactKey, FinancialFact] = {}
+    selected: dict[tuple[FactKey, str | None], FinancialFact] = {}
     for fact in facts:
         if not fact_known_at(fact, as_of):
             continue
-        key = fact_key(fact)
+        key = (fact_key(fact), fact.accession if by_accession else None)
         previous = selected.get(key)
         if previous is None or (fact.filed_at, fact.accession) >= (
             previous.filed_at,

@@ -27,8 +27,9 @@ quality = evaluate(normalized, history=current.segments)
   in Eastern Time geführt werden (eine Annahme 21:30 EDT = 01:30 UTC gehört zum Vortag);
   ein reiner Datumswert (00:00:00 UTC, so speichert der SEC-Provider Datumsangaben) bleibt
   unverändert. Fakten ohne zuordenbaren
-  Abschnitt stehen in `unassigned` (sichtbar, nicht verworfen). Eine CIK mit mehreren
-  `company_id` ist ein Fehler (wie `normalize`).
+  Abschnitt stehen in `unassigned`. Pro CIK, Accession und Faktenschlüssel erscheint
+  die zum Stichtag gültige Revision. Eine CIK mit mehreren `company_id` ist ein Fehler
+  (wie `normalize`).
 - **Verbundene Reihe (z. B. XOM-Redomiciliation, E80):** Fakten aller CIKs werden
   zusammengeführt. Tragen sie verschiedene `company_id`, erhält jede Reihenfakt-Kopie die
   Reihen-ID `series:<issuer_id>:<series>`; damit fallen gleiche Schlüssel (Taxonomie, Tag,
