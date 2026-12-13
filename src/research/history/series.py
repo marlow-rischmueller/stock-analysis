@@ -19,7 +19,7 @@ from research.domain import (
 from research.domain.models import _cik
 from research.domain.queries import Boundary, fact_known_at
 
-HISTORY_VERSION: Final = "1.1.1"
+HISTORY_VERSION: Final = "1.1.2"
 type IdentityEntry = IssuerCikLink | CompanyLink | HistoryContinuity
 # Capture time per identity entry; None = stored without capture time (legacy, unknown).
 type Recorded = Mapping[IdentityEntry, datetime | None]
@@ -143,7 +143,7 @@ def build_series(
     approximation; used ones are listed in ``recorded_unknown`` (look-back risk). Facts of
     CIKs in one series are merged with their known facts; equal fact keys become revisions
     during normalization (later filing wins via ``facts_as_of``). Details: README.
-    For unassigned facts, each CIK and accession keeps its own revision per fact key.
+    For unassigned facts, each CIK keeps the known revision per fact key via ``facts_as_of``.
     """
     cutoff = _cutoff(as_of)
     day = cutoff.date()
@@ -268,8 +268,6 @@ def build_series(
         next(s for s in ordered if s.series == own_sections[-1].series) if own_sections else None
     )
     unassigned_revisions = tuple(
-        (cik, fact)
-        for cik, facts in unassigned.items()
-        for fact in facts_as_of(facts, cutoff, by_accession=True)
+        (cik, fact) for cik, facts in unassigned.items() for fact in facts_as_of(facts, cutoff)
     )
     return SeriesSet(issuer_id, cutoff, ordered, current, unassigned_revisions, recorded_unknown)

@@ -1,4 +1,4 @@
-# M2.14b2b/M2.14b2f – Faktenreihen je Historienreihe (`HISTORY_VERSION` 1.1.1)
+# M2.14b2b/M2.14b2f – Faktenreihen je Historienreihe (`HISTORY_VERSION` 1.1.2)
 
 Reine, offline arbeitende Funktion `build_series`: aus Emittent, `IssuerCikLink`,
 `CompanyLink`, `HistoryContinuity` und Fakten **je CIK** entstehen die Historienreihen
@@ -27,8 +27,9 @@ quality = evaluate(normalized, history=current.segments)
   in Eastern Time geführt werden (eine Annahme 21:30 EDT = 01:30 UTC gehört zum Vortag);
   ein reiner Datumswert (00:00:00 UTC, so speichert der SEC-Provider Datumsangaben) bleibt
   unverändert. Fakten ohne zuordenbaren
-  Abschnitt stehen in `unassigned`. Pro CIK, Accession und Faktenschlüssel erscheint
-  die zum Stichtag gültige Revision. Eine CIK mit mehreren `company_id` ist ein Fehler
+  Abschnitt stehen in `unassigned`. Pro CIK und Faktenschlüssel erscheint die zum
+  Stichtag gültige Revision nach derselben Auswahlregel (`facts_as_of`) wie in den
+  Reihen. Eine CIK mit mehreren `company_id` ist ein Fehler
   (wie `normalize`).
 - **Verbundene Reihe (z. B. XOM-Redomiciliation, E80):** Fakten aller CIKs werden
   zusammengeführt. Tragen sie verschiedene `company_id`, erhält jede Reihenfakt-Kopie die
