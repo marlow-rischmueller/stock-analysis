@@ -14,9 +14,9 @@ from .overview import (
     IdentityConflict,
     ReadServiceError,
     SecurityNotFound,
+    company_facts_as_of,
     company_overview,
     find_security,
-    reject_reused_cik,
     security_prices,
 )
 
@@ -32,8 +32,8 @@ __all__ = [
     "SegmentView",
     "SeriesView",
     "Versions",
+    "company_facts_as_of",
     "company_overview",
     "find_security",
-    "reject_reused_cik",
     "security_prices",
 ]

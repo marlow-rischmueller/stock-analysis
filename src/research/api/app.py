@@ -34,8 +34,8 @@ from research.services import (
     CompanyOverview,
     IdentityConflict,
     SecurityNotFound,
+    company_facts_as_of,
     company_overview,
-    reject_reused_cik,
     security_prices,
 )
 from research.services import CompanyNotFound as ServiceCompanyNotFound
@@ -455,10 +455,8 @@ def _router(services: Services) -> APIRouter:
     ) -> FactsResponse:
         # No revision history in the contract: always the point-in-time view (default: now, UTC).
         chosen = _as_of(services, as_of)
-        known(company_id, as_of=chosen)
-        reject_reused_cik(services.repository, company_id, chosen)
-        rows = services.repository.facts_as_of(
-            company_id, chosen, None if concept is None else [concept]
+        rows = company_facts_as_of(
+            services.repository, company_id, chosen, None if concept is None else [concept]
         )
         return FactsResponse(company_id=company_id, as_of=chosen, items=[_fact(f) for f in rows])
 
