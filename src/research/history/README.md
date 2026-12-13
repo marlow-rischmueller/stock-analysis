@@ -1,4 +1,4 @@
-# M2.14b2b/M2.14b2f – Faktenreihen je Historienreihe (`HISTORY_VERSION` 1.1.2)
+# M2.14b2b/M2.14b2f – Faktenreihen je Historienreihe (`HISTORY_VERSION` 1.1.3)
 
 Reine, offline arbeitende Funktion `build_series`: aus Emittent, `IssuerCikLink`,
 `CompanyLink`, `HistoryContinuity` und Fakten **je CIK** entstehen die Historienreihen
@@ -21,8 +21,9 @@ quality = evaluate(normalized, history=current.segments)
 
 - **Zuordnung:** Ein Fakt gehört zur Reihe, deren Abschnitt die CIK trägt, unter der er
   übergeben wurde (`facts_by_cik`; FinancialFact selbst hat keine CIK, Accession-Präfixe
-  können Filing-Agenten sein, E80). Kommt eine CIK in mehreren Reihen vor, entscheidet der
-  am Einreichungstag aktive Abschnitt. Einreichungstag (F23): trägt `filed_at` eine
+  können Filing-Agenten sein, E80). Der Einreichungstag muss im Gültigkeitsintervall
+  `[valid_from, valid_to)` dieses Abschnitts liegen, auch bei einer einzigen sichtbaren
+  Reihe (E143). Einreichungstag (F23): trägt `filed_at` eine
   Uhrzeit, gilt der Kalendertag in US-Ostzeit (America/New_York), weil EDGAR-Annahmezeiten
   in Eastern Time geführt werden (eine Annahme 21:30 EDT = 01:30 UTC gehört zum Vortag);
   ein reiner Datumswert (00:00:00 UTC, so speichert der SEC-Provider Datumsangaben) bleibt
@@ -65,7 +66,9 @@ Datum = ganzer UTC-Tag (wie `normalize`). Bekannt ist zum Stichtag:
 - ein `CompanyLink` mit `effective_on` ab diesem Tag; ohne Stichtag nur, wenn der
   Nachfolger bereits einen bekannten Abschnitt hat (sonst betrifft er ein späteres
   Ereignis);
-- `HistoryContinuity` nur zusammen mit beiden Abschnitten;
+- `HistoryContinuity` nur zusammen mit beiden Abschnitten. Wiederholt sich das gerichtete
+  CIK-Paar in der sichtbaren Abschnittsfolge desselben Emittenten, sind alle seine
+  Übergänge getrennt und der Grund ist sichtbar (E145);
 - ein Finanzfakt nach Einreichung und Abruf (beide Zeitpunkte einschließlich, E143).
 
 Erfassungszeitpunkt (F21, Migration 0009): `recorded_at` ist die Abbildung Eintrag →

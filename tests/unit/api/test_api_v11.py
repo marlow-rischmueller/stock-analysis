@@ -327,10 +327,10 @@ def test_quality_before_confirmation_shows_break_and_current_series(client):
     assert body["company_id"] == "xom"
     assert datetime.fromisoformat(body["as_of"]) == datetime(2026, 9, 30, 23, 59, 59, tzinfo=UTC)
     assert body["versions"] == {
-        "service": "1.0.2",
+        "service": "1.0.3",
         "normalization": "1.1.1",
         "quality": "1.5.1",
-        "history": "1.1.2",
+        "history": "1.1.3",
     }
     assert body["identity_basis"] == "issuer_cik_links"
     assert body["lookback_risk"] is False and body["recorded_unknown"] == []

@@ -1,5 +1,6 @@
 """Reine Auswahlfunktionen; Eingaben bleiben unverändert."""
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -206,6 +207,9 @@ SPLIT_UP_REASON = "Aufspaltung: Vorgänger hat mehrere direkte Nachfolger, nicht
 AMBIGUOUS_REASON = (
     "Mehrere Fortsetzungskandidaten für denselben Vorgängerabschnitt, nicht verbunden"
 )
+REPEATED_TRANSITION_REASON = (
+    "Wiederholter CIK-Übergang, Vergleichbarkeitsbeleg nicht eindeutig zuordenbar"
+)
 INCONSISTENT_REASON = "Strukturereignis widerspricht den Abschnittsdaten, nicht verbunden"
 # Ausdrücklich am CompanyLink erfasste Arten, die immer trennen (E83/E84).
 EXPLICIT_BREAKS: dict[str, tuple[Boundary, str]] = {
@@ -293,8 +297,10 @@ def history_segments(
     ist (eigener Abschnittswechsel oder eindeutig platzierter CompanyLink), Y genau
     einen eingehenden und X genau einen ausgehenden Kandidaten hat, keine trennende
     Art wirkt, der Vorgänger-Emittent ab Y.von nicht fortbesteht, der Emittent von Y
-    nicht gesperrt ist und ``comparable=True`` genau für (X, Y) belegt ist. Sonst
-    beginnt eine neue Reihe mit nachrangig bestimmtem Grund. Details: README.
+    nicht gesperrt ist und ``comparable=True`` genau für (X, Y) belegt ist. Ein
+    Beleg für ein wiederholtes CIK-Paar desselben Emittenten ist mehrdeutig (E145).
+    Fehlt eine der Voraussetzungen, beginnt eine neue Reihe mit nachrangig
+    bestimmtem Grund. Details: README.
     """
     cik_links = tuple(cik_links)
     validate_issuer_cik_links(cik_links)
@@ -312,10 +318,12 @@ def history_segments(
 
     incoming: dict[_SectionKey, list[_Candidate]] = {}
     outgoing: dict[_SectionKey, list[_Candidate]] = {}
+    own_transitions: Counter[tuple[str, str, str]] = Counter()
     blocked: set[str] = set()
     unresolved: set[str] = set()  # E85(2): Link ohne bestimmbares X → p mehrdeutig
     for issuer in sorted(family):
         for previous, current in pairwise(own.get(issuer, [])):
+            own_transitions[issuer, previous.cik, current.cik] += 1
             candidate = _Candidate(previous, current, None)
             incoming.setdefault(_key(current), []).append(candidate)
             outgoing.setdefault(_key(previous), []).append(candidate)
@@ -419,6 +427,11 @@ def history_segments(
             match = records.get((previous.issuer_id, previous.cik, section.issuer_id, section.cik))
             if match is None:
                 boundary, reason = "no_continuity", NO_CONTINUITY_REASON
+            elif (
+                previous.issuer_id == section.issuer_id
+                and own_transitions[section.issuer_id, previous.cik, section.cik] > 1
+            ):
+                boundary, reason = "ambiguous_continuation", REPEATED_TRANSITION_REASON
             elif match.comparable:
                 boundary, reason = "continued", match.evidence
                 series = series_of[_key(previous)]
